@@ -186,7 +186,9 @@ type recorder struct {
 }
 
 const (
-	maxSamplesPerKind = 4
+	// Samples kept per (client, operation, direction, API key, version). Keeping
+	// them per operation is what puts a batch of every codec into the corpus.
+	maxSamplesPerKind = 2
 	maxSampleBytes    = 64 << 10
 )
 
@@ -270,7 +272,7 @@ func (r *recorder) addSample(dir string, key, version int16, frame []byte) {
 	}
 	n := 0
 	for _, s := range r.samples[r.client] {
-		if s.Dir == dir && s.Key == key && s.Version == version {
+		if s.Op == r.op && s.Dir == dir && s.Key == key && s.Version == version {
 			n++
 		}
 	}
