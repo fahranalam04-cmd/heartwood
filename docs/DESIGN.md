@@ -372,6 +372,13 @@ all are retriable and make clients refresh metadata. `OffsetForLeaderEpoch` and 
 - The zero-width marker is this design's one departure from textbook Raft. It needs its
   own simulator invariant (replicas' epoch tables agree on the committed prefix) and a
   planted bug that skips the "own term" commit condition.
+- `Log.TruncateTo(offset)` is offset-only: it keeps a zero-width epoch entry that starts
+  exactly at the cut. Raft truncates to a *position* (offset, epoch), so M3 must extend it
+  to drop markers newer than the position's epoch.
+- Because every restart starts a new epoch, clients that track leader epochs will want to
+  validate their position with OffsetForLeaderEpoch, which is not served yet. The log
+  already answers the question (`EndOffsetFor`); the API arrives with the first test that
+  restarts a broker under a live consumer (M2).
 - Hundreds of groups mean hundreds of `hardstate` files written during an election storm.
   If that is slow, the fallback is one node-wide append-only state log shared by all
   groups, synced once per batch.

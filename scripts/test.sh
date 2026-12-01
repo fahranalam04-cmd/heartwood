@@ -22,6 +22,10 @@ scripts/gen.sh --check
 go run ./cmd/heartwood api-versions --markdown | diff -q - protocol/SUPPORTED.md >/dev/null ||
   { echo "protocol/SUPPORTED.md is stale: go run ./cmd/heartwood api-versions --markdown > protocol/SUPPORTED.md"; exit 1; }
 
+echo "== README numbers match the reports"
+PY="$(command -v python3 || command -v python)"
+"$PY" scripts/render-readme.py --check
+
 echo "== vet"
 go vet ./...
 (cd matrix && go vet ./...)

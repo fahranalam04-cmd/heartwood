@@ -1,0 +1,39 @@
+{
+  "crash_durability": {
+    "acknowledged_batches_checked": 31212,
+    "acknowledged_batches_lost": 0,
+    "crash_trials": 400,
+    "fsync_policy": "always",
+    "what": "single node on the simulated disk: crash with lost and torn unsynced writes, restart, every acknowledged batch is at its acknowledged offset"
+  },
+  "crash_durability_negative_control": {
+    "condition": "fsync=never: acknowledgements do not wait for a sync",
+    "crash_trials": 200,
+    "trials_where_checker_fired": 200
+  },
+  "determinism": {
+    "outputs_hashed_per_pass": 17212,
+    "restarts_and_crashes_per_pass": 372,
+    "runs_per_seed": 2,
+    "seeds": 40,
+    "seeds_with_differing_runs": 0,
+    "steps_per_seed": 500,
+    "what": "single-node core: same seed, same output bytes and same disk bytes"
+  },
+  "determinism_negative_control": {
+    "planted_bug": "a handler ranges over a map (Config.TestPlantMapOrder)",
+    "seeds": 20,
+    "seeds_detected": 20
+  },
+  "meta": {
+    "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10)",
+    "cpus": 16,
+    "date": "2026-12-01T22:55:15Z",
+    "git_commit": "3dc146e4356f31879d2f6daf5943b91ab4ce94fe",
+    "git_dirty": "false",
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "os": "windows/amd64",
+    "written_by": "go test, through internal/testreport"
+  }
+}

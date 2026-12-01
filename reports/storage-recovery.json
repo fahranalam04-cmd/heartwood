@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10)",
+    "cpus": 16,
+    "date": "2026-12-01T22:56:08Z",
+    "git_commit": "3dc146e4356f31879d2f6daf5943b91ab4ce94fe",
+    "git_dirty": "false",
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "os": "windows/amd64",
+    "written_by": "go test, through internal/testreport"
+  },
+  "negative_control": {
+    "planted_bug": "recovery skips CRC-32C validation (Config.TestSkipCRC)",
+    "same_seeds_without_the_bug": {
+      "trials": 20000,
+      "violations": 0
+    },
+    "trials": 20000,
+    "trials_that_corrupted_data": 14015,
+    "trials_where_checker_fired": 13107
+  },
+  "real_files": {
+    "batches_recovered": 5571,
+    "batches_synced": 5337,
+    "batches_written": 5719,
+    "trials": 240,
+    "trials_by_damage": {
+      "append-garbage": 60,
+      "append-zeros": 60,
+      "corrupt": 60,
+      "truncate": 60
+    },
+    "unsynced_batches_discarded": 148,
+    "violations": 0
+  },
+  "simulated_disk": {
+    "batches_recovered": 1397358,
+    "batches_synced": 1358020,
+    "batches_written": 1442261,
+    "trials": 60000,
+    "trials_by_damage": {
+      "append-garbage": 10000,
+      "append-zeros": 10000,
+      "corrupt": 10000,
+      "crash": 10000,
+      "torn-crash": 10000,
+      "truncate": 10000
+    },
+    "unsynced_batches_discarded": 44903,
+    "violations": 0
+  }
+}

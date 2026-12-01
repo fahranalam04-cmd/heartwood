@@ -47,6 +47,7 @@ func TestSettingsRejectNonsense(t *testing.T) {
 		{"--fsync", "sometimes"}, {"--fsync", "interval=0"}, {"--node-id", "one"},
 		{"--listen", "0.0.0.0:0"}, // port 0 cannot be advertised to clients
 		{"--advertise", "nohostport"},
+		{"--listen", "0.0.0.0:9092"}, // listening everywhere needs an explicit address to advertise
 	} {
 		v, err := settings(args, none)
 		if err == nil {

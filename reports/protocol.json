@@ -1,0 +1,136 @@
+{
+  "captured_frames": {
+    "distinct_client_direction_api_version_kinds": 90,
+    "frames_by_client": {
+      "confluent-kafka-python": 101,
+      "franz-go": 82,
+      "java-tools": 108,
+      "kafka-python": 88,
+      "kafkajs": 36,
+      "sarama": 94
+    },
+    "request_frames_from_real_clients": 220,
+    "response_frames_from_real_kafka": 289,
+    "what": "frames recorded between unmodified clients and Apache Kafka 4.4.0 decode fully and re-encode to the identical bytes"
+  },
+  "captured_record_batches": {
+    "batches_built_by_real_clients": 116,
+    "batches_served_by_real_kafka": 13,
+    "by_codec": {
+      "gzip": 17,
+      "lz4": 14,
+      "none": 70,
+      "snappy": 14,
+      "zstd": 14
+    }
+  },
+  "meta": {
+    "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10)",
+    "cpus": 16,
+    "date": "2026-12-01T22:55:15Z",
+    "git_commit": "3dc146e4356f31879d2f6daf5943b91ab4ce94fe",
+    "git_dirty": "false",
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "os": "windows/amd64",
+    "written_by": "go test, through internal/testreport"
+  },
+  "round_trip": {
+    "failures": 0,
+    "message_types": 197,
+    "random_values": 38520,
+    "type_version_pairs": 642,
+    "what": "every generated message type at every valid version: encode, decode, compare, encode again, compare bytes"
+  },
+  "round_trip_negative_control": {
+    "pairs_where_checker_fired": 169,
+    "planted_bug": "a null string in a flexible version is written as an empty string",
+    "type_version_pairs": 642
+  },
+  "served_apis": [
+    {
+      "Key": 0,
+      "Name": "Produce",
+      "Min": 7,
+      "Max": 13,
+      "Why": "min: KafkaJS sends v7. max: v13, topic ids implemented. Kafka itself advertises 0-13 while rejecting 0-2, a workaround for old librdkafka releases (KAFKA-18659); the librdkafka 2.16.0 in the matrix passes every cell against 7-13, so the workaround is not copied."
+    },
+    {
+      "Key": 1,
+      "Name": "Fetch",
+      "Min": 12,
+      "Max": 18,
+      "Why": "min: Sarama and kafka-python send v12 (KafkaJS's v11 arrives with consumer groups in M2). max: v18; the fields added after v13 concern follower replicas and tiered storage, which a consumer fetch does not use."
+    },
+    {
+      "Key": 2,
+      "Name": "ListOffsets",
+      "Min": 3,
+      "Max": 8,
+      "Why": "min: KafkaJS sends v3. max: v8 (max-timestamp and local-log-start lookups); v9 and later ask about tiered storage, which Heartwood does not have."
+    },
+    {
+      "Key": 3,
+      "Name": "Metadata",
+      "Min": 6,
+      "Max": 13,
+      "Why": "min: KafkaJS sends v6. max: v13."
+    },
+    {
+      "Key": 10,
+      "Name": "FindCoordinator",
+      "Min": 2,
+      "Max": 6,
+      "Why": "min: librdkafka sends v2. max: v6. Served ahead of the group APIs (M2) because librdkafka decides whether it may use LZ4 from the presence of this key; without it the client silently sent uncompressed batches. The answer is already true: this node is the coordinator of every group."
+    },
+    {
+      "Key": 18,
+      "Name": "ApiVersions",
+      "Min": 0,
+      "Max": 5,
+      "Why": "all versions: clients fall back to low versions of this one request during negotiation (KIP-511). Captured: v2 to v5."
+    },
+    {
+      "Key": 19,
+      "Name": "CreateTopics",
+      "Min": 3,
+      "Max": 7,
+      "Why": "min: KafkaJS sends v3. max: v7."
+    },
+    {
+      "Key": 20,
+      "Name": "DeleteTopics",
+      "Min": 1,
+      "Max": 6,
+      "Why": "min: KafkaJS sends v1. max: v6, deletion by topic id implemented."
+    },
+    {
+      "Key": 32,
+      "Name": "DescribeConfigs",
+      "Min": 4,
+      "Max": 4,
+      "Why": "v4 only: sent by kafka-topics --describe. Topic resources only."
+    },
+    {
+      "Key": 46,
+      "Name": "ListPartitionReassignments",
+      "Min": 0,
+      "Max": 0,
+      "Why": "v0 only: sent by kafka-topics --describe. There are never reassignments in progress, so the answer is always empty."
+    },
+    {
+      "Key": 60,
+      "Name": "DescribeCluster",
+      "Min": 2,
+      "Max": 2,
+      "Why": "v2 only: sent by the Java admin client."
+    },
+    {
+      "Key": 75,
+      "Name": "DescribeTopicPartitions",
+      "Min": 0,
+      "Max": 0,
+      "Why": "v0 only: sent by kafka-topics --describe."
+    }
+  ]
+}

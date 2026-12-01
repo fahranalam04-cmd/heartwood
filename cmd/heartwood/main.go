@@ -177,6 +177,9 @@ func coreConfig(values map[string]string) (core.Config, error) {
 	if err != nil || host == "" || port == 0 {
 		return cc, fmt.Errorf("--advertise: %q must be host:port with a host clients can reach and a fixed port", advertise)
 	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		return cc, fmt.Errorf("--advertise: clients cannot connect to %s; when listening on every interface, set --advertise to an address they can reach", host)
+	}
 	cc.AdvertisedHost, cc.AdvertisedPort = host, int32(port)
 	return cc, nil
 }
