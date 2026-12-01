@@ -18,6 +18,7 @@ library. The items below are inputs, test tools and test clients.
 | Sarama | see `matrix/go.mod` | MIT | matrix client |
 | confluent-kafka-python (bundles librdkafka) | 2.16.2 | Apache-2.0 (librdkafka: BSD-2-Clause) | matrix client |
 | kafka-python | 3.0.13 | Apache-2.0 | matrix client |
+| python-snappy, cramjam, lz4, zstandard | see `matrix/clients/kafkapython/requirements.txt` | BSD, MIT, BSD, BSD-3-Clause (as their package metadata states) | codec libraries kafka-python delegates to |
 | KafkaJS | 2.2.4 | MIT | matrix client |
 
 No code was copied from another Kafka-protocol implementation. Design influences are

@@ -31,5 +31,5 @@ if grep -q '^require' go.mod; then echo "go.mod has acquired a dependency"; exit
 
 echo "== tests"
 go test "$@" ./...
-(cd matrix && go build ./...)
+(cd matrix && go build ./... && go test ./runner)
 echo "fast suite passed"
