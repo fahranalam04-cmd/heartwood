@@ -1,0 +1,60 @@
+{
+  "about": "Gate G1: the client-compatibility matrix. 6 clients x 18 operations = 108 cells. The denominator is fixed. A cell passes only if the same scripted test passes against real Apache Kafka (the pinned oracle) and against Heartwood, using the unmodified client. This file was committed before the broker code that makes cells pass; later edits must say why in the commit message.",
+  "clients": [
+    {"id": "java-tools", "name": "Apache Kafka command-line tools", "version": "4.4.0", "runtime": "Java"},
+    {"id": "franz-go", "name": "franz-go", "version": "v1.22.3", "runtime": "Go"},
+    {"id": "sarama", "name": "Sarama", "version": "v1.62.0", "runtime": "Go"},
+    {"id": "confluent-kafka-python", "name": "confluent-kafka-python (librdkafka)", "version": "2.16.2", "runtime": "Python"},
+    {"id": "kafka-python", "name": "kafka-python", "version": "3.0.13", "runtime": "Python"},
+    {"id": "kafkajs", "name": "KafkaJS", "version": "2.2.4", "runtime": "Node.js"}
+  ],
+  "operations": [
+    {"id": "topic-create", "milestone": 1, "kafka_leg": "local",
+     "check": "The client's own admin API creates a 3-partition topic. The harness then sees the topic with 3 partitions through an independent reader, and a second create of the same name fails with TOPIC_ALREADY_EXISTS."},
+    {"id": "topic-describe", "milestone": 1, "kafka_leg": "local",
+     "check": "The client describes a topic the harness created with 3 partitions and reports partitions 0, 1, 2, each with a live leader."},
+    {"id": "topic-delete", "milestone": 1, "kafka_leg": "ci-linux",
+     "check": "The client deletes a topic the harness created; the harness then finds the topic gone. Kafka leg runs only in Linux CI: Apache Kafka on Windows shuts down on its first file deletion (spike report section 1)."},
+    {"id": "produce-acks-0", "milestone": 1, "kafka_leg": "local",
+     "check": "The client produces 500 keyed records with acks=0 to a 3-partition topic. An independent reader then finds exactly those 500 (key, value) pairs, with gap-free offsets from 0 in each partition."},
+    {"id": "produce-acks-1", "milestone": 1, "kafka_leg": "local",
+     "check": "As produce-acks-0 with acks=1; the client must also report all 500 acknowledged."},
+    {"id": "produce-acks-all", "milestone": 1, "kafka_leg": "local",
+     "check": "As produce-acks-1 with acks=all (idempotence explicitly off where the client turns it on by default)."},
+    {"id": "produce-gzip", "milestone": 1, "kafka_leg": "local",
+     "check": "As produce-acks-all with gzip batches; the independent reader must also see the gzip codec bits on every stored batch, which shows the client compressed and the broker kept the batch as sent."},
+    {"id": "produce-snappy", "milestone": 1, "kafka_leg": "local", "check": "As produce-gzip with snappy."},
+    {"id": "produce-lz4", "milestone": 1, "kafka_leg": "local", "check": "As produce-gzip with lz4."},
+    {"id": "produce-zstd", "milestone": 1, "kafka_leg": "local", "check": "As produce-gzip with zstd."},
+    {"id": "fetch-earliest", "milestone": 1, "kafka_leg": "local",
+     "check": "The harness writes 300 records to a 1-partition topic. The client, with no consumer group, reads from the earliest offset and must return all 300 in order with offsets 0..299 and the exact keys and values."},
+    {"id": "fetch-latest", "milestone": 1, "kafka_leg": "local",
+     "check": "The harness writes 300 records. The client positions at the latest offset, 50 more records are produced, and the client must return exactly those 50 with offsets 300..349."},
+    {"id": "fetch-offset", "milestone": 1, "kafka_leg": "local",
+     "check": "The harness writes 300 records. The client reads from offset 123 and must return offsets 123..299 exactly."},
+    {"id": "offset-for-timestamp", "milestone": 1, "kafka_leg": "local",
+     "check": "The harness writes 300 uncompressed records with timestamps T0 + i seconds. The client asks for the offset at timestamp T0 + 100 s (exact hit) and T0 + 100.5 s (between records) and must get 100 and 101."},
+    {"id": "group-rebalance", "milestone": 2, "kafka_leg": "local",
+     "check": "Two members of one consumer group share a 4-partition topic; a third joins and one leaves. After each change every partition is owned by exactly one live member, and every record is consumed."},
+    {"id": "commit-resume", "milestone": 2, "kafka_leg": "local",
+     "check": "A group consumer reads part of a topic and commits; the broker is restarted; a new consumer in the same group resumes at the committed offset, neither earlier nor later."},
+    {"id": "idempotent-produce", "milestone": 2, "kafka_leg": "local",
+     "check": "The client produces with idempotence on while a proxy in front of the broker drops produce responses to force retries; the log must contain each record exactly once, in order."},
+    {"id": "failover-produce", "milestone": 3, "kafka_leg": "ci-linux",
+     "check": "The client produces with acks=all to a 3-node cluster while the partition leader is killed; the client must carry on without intervention and every acknowledged record must be readable afterwards. Kafka leg in Linux CI: three Kafka JVMs do not fit in this laptop's memory."}
+  ],
+  "not_applicable": [
+    {"client": "kafkajs", "operation": "produce-snappy",
+     "reason": "KafkaJS 2.2.4 ships only the gzip codec. Snappy needs a separate third-party package registered by the application, so the cell would test that package, not KafkaJS."},
+    {"client": "kafkajs", "operation": "produce-lz4",
+     "reason": "As produce-snappy: no LZ4 codec in KafkaJS itself."},
+    {"client": "kafkajs", "operation": "produce-zstd",
+     "reason": "As produce-snappy: no ZSTD codec in KafkaJS itself."}
+  ],
+  "overrides": [
+    {"client": "kafkajs", "operation": "fetch-earliest", "milestone": 2,
+     "reason": "KafkaJS has no consumer API without a group: consumer() requires a groupId and always joins. The cell therefore needs the group coordinator and is attempted in milestone 2."},
+    {"client": "kafkajs", "operation": "fetch-latest", "milestone": 2, "reason": "As fetch-earliest."},
+    {"client": "kafkajs", "operation": "fetch-offset", "milestone": 2, "reason": "As fetch-earliest."}
+  ]
+}

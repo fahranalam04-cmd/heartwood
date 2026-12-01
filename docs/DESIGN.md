@@ -1,0 +1,418 @@
+# Heartwood design
+
+This document covers the whole architecture across all five milestones. It was written
+before the broker code. Sections describing later milestones are plans, and each says so;
+the "Status" line under each heading records what exists today. When the code and this
+document disagree, that is a bug in one of them and gets fixed, not explained away.
+
+## 1. Goals and non-goals
+
+Goals:
+
+1. Unmodified Kafka clients and Apache Kafka's own tools work against it (gate G1).
+2. A replicated, crash-safe log: an acknowledged `acks=all` record survives the loss of a
+   minority of nodes and a crash of any node (gate G3).
+3. The whole cluster can be run inside a deterministic simulator, where a seed fixes the
+   entire execution, so rare interleavings of crashes, partitions and disk faults can be
+   found and replayed (gate G3).
+4. One static binary with no runtime dependencies.
+
+Non-goals:
+
+- Feature parity with Kafka. No Kafka Streams server side, share groups, tiered storage,
+  quotas, ACLs, delegation tokens or KRaft-controller compatibility. ApiVersions
+  advertises exactly what is implemented, so clients find out during the handshake, not
+  half way through a workload.
+- Cluster membership changes after bootstrap (adding or removing voters) and partition
+  reassignment. A cluster's node set is fixed when it is formed.
+- Beating Kafka on throughput. The target is "within the same order of magnitude on one
+  node, much smaller and faster to start" (gate G4), reported whichever way it lands.
+
+## 2. The central decision: a deterministic, event-driven core
+
+Status: implemented for the single-node broker (M1). The simulator that exploits it is M3.
+
+### 2.1 Shape
+
+Everything that decides behaviour lives in `internal/core` and the packages it uses
+(`internal/storage`, `internal/record`, `kmsg`). The core is a single-threaded state
+machine with this surface:
+
+```go
+node := core.New(cfg, fs, rnd)          // disk and randomness are injected
+node.Start(now)                         // recover logs, replay metadata
+node.Handle(ev)                         // one input event; mutates state, buffers outputs
+node.EndBatch(now)                      // group commit: fsync, advance commit points
+outs := node.TakeOutputs()              // responses, peer messages, connection actions
+next := node.NextDeadline()             // when the core next needs a Tick
+```
+
+Input events are plain values: a decoded client request on a connection, a connection
+closing, a message from a peer node (M3), or a tick. Every event carries the current time.
+Outputs are plain values too. The core never blocks, never starts a goroutine, never reads
+a clock and never talks to a socket.
+
+The four things a broker normally reaches out to the world for are behind interfaces:
+
+| World     | In the core                                                        | Real server                    | Simulator / browser (M3, M5)        |
+|-----------|--------------------------------------------------------------------|--------------------------------|-------------------------------------|
+| Time      | `Now` on every event (monotonic ns and wall-clock ms); `NextDeadline()` | `time.Now`, one `time.Timer`  | virtual clock advanced by the event queue |
+| Network   | request, response and peer-message values                          | TCP, one reader and one writer goroutine per connection | in-memory queues with seeded delay, drop, duplication, reordering, partitions |
+| Disk      | `storage.FS` and `storage.File` (write, read, sync, truncate, rename, remove, sync-dir) | `os` files          | `memfs`: tracks synced versus unsynced bytes; a crash loses or tears the unsynced suffix |
+| Randomness| `core.Rand` (a seeded PCG owned by the node)                       | seeded from `crypto/rand`      | seeded from the simulation seed     |
+
+A host is a small loop around this. The real server (`internal/server`) is: read events
+from a channel, call `Handle` for everything that is waiting, call `EndBatch` once, then
+dispatch the outputs. The simulator will be: pop the next event from a priority queue
+ordered by (virtual time, sequence number), deliver it to its node, push the outputs back
+as future events.
+
+### 2.2 The rules that make it deterministic
+
+1. Core packages do not import `time` (except the `Duration` type via our own alias),
+   `net`, `os`, `sync`, `math/rand`, `crypto/rand` or `runtime`, and contain no `go`
+   statement, no `select`, and no channel. A test (`internal/detlint`) parses the core
+   packages and fails the build if any of this appears.
+2. No behaviour may depend on Go's map iteration order. Maps are used for lookup only;
+   anything iterated (partitions, waiters, topics in a response) lives in a slice or is
+   iterated through sorted keys. `detlint` flags every `range` over a map in the core
+   unless the line carries a `// detlint:ordered` comment naming why order cannot leak.
+3. All randomness (topic ids, election jitter in M3, member ids in M2) comes from the
+   node's own seeded generator.
+4. The proof is a test, not an argument: `core` runs a scripted workload twice on `memfs`
+   from the same seed and requires an identical hash over every output and every byte
+   written to disk. M3 extends this to whole-cluster runs with faults.
+
+### 2.3 Alternatives considered
+
+- **Goroutine per connection with locks around shared state** (the conventional Go
+  design). Faster to write and uses all cores, but the schedule is chosen by the Go
+  runtime and the OS, so a failure seen once cannot be replayed, and simulated time is
+  impossible. Rejected: reproducible fault testing is the point of the project.
+- **One actor (goroutine + mailbox) per partition.** Keeps some parallelism and each
+  actor is deterministic in isolation, but the interleaving between actors is not, and
+  cross-partition operations (a produce request touching several partitions, group
+  offsets, transactions) need a second coordination layer.
+- **Asynchronous disk I/O with completion events** (as TigerBeetle does). It lets the
+  core keep working while an fsync is in flight. It also turns every storage call into a
+  callback and multiplies the state space. Rejected for now in favour of synchronous disk
+  calls with one fsync per batch of events (2.4); the cost is that the loop stalls for the
+  duration of an fsync. If G4 shows that stall dominates, the fallback is a dedicated
+  sync thread and a `SyncDone` event, which the event model already accommodates.
+
+The price of the choice: the core uses one CPU. Work that is a pure function of its input
+is done outside the core, on connection goroutines: frame reading, request decoding and
+response encoding. A pure function cannot break determinism wherever it runs.
+
+### 2.4 Batches of events and group commit
+
+The host feeds the core every event that is ready, then calls `EndBatch`. Appends made
+while handling those events are written to the file but not yet durable. `EndBatch` syncs
+every dirty file once, then advances each partition's durable offset, then its high
+watermark, then completes whatever was waiting on that (2.5). Under load many produce
+requests share one fsync. That is group commit, and it falls out of the loop structure
+with no extra machinery. The simulator chooses batch boundaries from its seed, so both
+"one event per batch" and "many events per batch" get exercised.
+
+Fsync policy (`--fsync`): `always` (default; nothing is acknowledged before it is synced),
+`interval=<ms>` (sync on a timer; acknowledgements do not wait, as in Kafka's default) and
+`never`. Under the last two a crash can lose acknowledged records on that node; in a
+cluster the other replicas cover it, which is exactly Kafka's trade-off. The benchmark
+(G4) compares like for like and says which policy each number used.
+
+### 2.5 Requests complete on events, never inline
+
+A handler never answers a write directly. It validates, appends, registers a *waiter* and
+returns. The response is emitted later, when the condition the waiter names becomes true:
+
+- Produce with `acks=all`: high watermark >= last offset of the appended batch.
+- Produce with `acks=1`: the leader's own durable offset >= last offset.
+- Produce with `acks=0`: no response at all; the connection is released immediately.
+- Fetch (long poll): `min_bytes` available below the high watermark, or the deadline.
+- Topic create and delete: the metadata command has been committed and applied.
+
+There is one waiter mechanism (`core/waiters.go`) for all of these, with a deadline heap
+for timeouts. In M1 the high watermark advances when the local log is durable, because a
+single node is a quorum of one. In M3 it advances when Raft commits. No handler changes
+between the two: that is the point of doing it this way from the start. Fetch never
+returns data above the high watermark, in M1 as in M3.
+
+Per-connection ordering: Kafka clients may pipeline requests and expect responses in
+order. The host does not hand the core a connection's next request until the core has
+emitted the response to the previous one (or a "no response" output for `acks=0`).
+
+## 3. Wire protocol
+
+Status: implemented (M1).
+
+`internal/kgen` reads Apache Kafka's JSON message definitions, vendored unmodified from
+tag 4.4.0 into `protocol/definitions/` (Apache-2.0; see `THIRD_PARTY.md`), and writes the
+Go package `kmsg`: one struct per message and nested type, with `Encode`, `Decode` and
+`SetDefaults`, for every valid version, including flexible versions, compact encodings,
+tagged fields (known and unknown; unknown ones are retained and written back) and the
+per-field `flexibleVersions` override in the request header. All 203 definition files are
+generated, not only the ones the broker serves, so the property tests exercise every
+feature the definition language has.
+
+Heartwood's own formats (metadata commands, and later group records and Raft messages)
+are defined in the same JSON language under `protocol/internal/` and go through the same
+generator, so they get versioning, tagged fields and the round-trip tests for free. No
+codec in the repository is written by hand.
+
+Version policy: the set of (API key, min version, max version) the broker serves is one
+table in `core/apis.go`, attached to the handlers themselves. The ApiVersions response,
+the committed `protocol/SUPPORTED.md` table and the dispatch check are all derived from
+it, and a test fails if they differ. A version is advertised only if its semantics are
+implemented (for example leader-epoch fencing for Fetch v9+), and the minimum is the
+lowest version any client in the matrix was observed to send, so every advertised range is
+anchored to captured traffic.
+
+Fetch sessions (KIP-227) are not implemented: the broker always answers with session id 0,
+which the protocol defines as "no session, send full requests", and every client handles.
+
+Alternative considered: a reflection- or table-driven codec interpreting the schemas at
+run time. Much less generated code, but slower, and errors surface at run time instead of
+compile time. Generated straight-line code is also easier to read in a debugger.
+
+## 4. Storage engine
+
+Status: implemented (M1), except compaction (M2).
+
+### 4.1 Layout
+
+```
+<data>/node.json                          cluster id, node id, format version
+<data>/LOCK                               held while a process owns the directory
+<data>/metadata/                          the metadata log (same engine as a partition)
+<data>/topics/<topic-id>-<partition>/
+    00000000000000000000.log              record batches, Kafka format v2, as produced
+    00000000000000000000.index            sparse offset index: (relative offset u32, position u32)
+    00000000000000000000.timeindex        sparse time index: (max timestamp i64, relative offset u32)
+    epochs                                leader-epoch table: (epoch, start offset) pairs
+    hardstate                             current term and vote (4.4, section 6)
+```
+
+Segment and index files use Kafka's own on-disk formats and naming, so Kafka's
+`kafka-dump-log` tool can verify Heartwood's files; the test harness does this.
+
+A record batch is stored exactly as the client sent it, with only the base offset and the
+partition leader epoch rewritten. Both fields sit outside the batch CRC by design of the
+format, so no checksum is recomputed and no payload is decompressed.
+
+### 4.2 Invariants
+
+- I1. A segment is a sequence of whole batches. The base offsets strictly increase, and
+  `batch[i+1].base > batch[i].last`.
+- I2. Every batch in the log passed CRC-32C validation when it was appended.
+- I3. Only the last segment (the active one) can contain bytes that were written but not
+  synced. A segment is synced, with its indexes, before the next one is created.
+- I4. `log start <= high watermark <= durable offset <= log end` when the fsync policy is
+  `always` (otherwise `durable offset` is defined as `log end`).
+- I5. The epoch table is strictly increasing in both epoch and start offset order, and no
+  entry starts beyond the log end.
+- I6. Index entries are advisory. A lookup uses them to find a starting position and then
+  walks batch headers, so a missing index entry costs time, never correctness.
+
+### 4.3 Recovery
+
+On open, sealed segments are trusted (I3) after a sanity check of their index files
+(rebuilt by a scan if absent or inconsistent). The active segment is scanned from its
+start: each batch must have a sane length, magic 2, the expected base offset ordering and
+a correct CRC. The scan stops at the first batch that fails, the file is truncated there,
+and the active segment's indexes are rebuilt from the scan. The epoch table is then cut
+back to the log end (I5). A clean-shutdown marker skips the scan.
+
+This keeps every batch that was fully written and synced, because a synced batch is
+intact on disk, and removes anything torn or never completed. The G3 storage test checks
+exactly that claim by cutting and corrupting files at random positions, and a deliberately
+broken recovery (CRC check disabled behind a test-only flag) shows the test can fail.
+
+Known limit: corruption *inside* synced data in the active segment (bit rot, not a torn
+tail) cannot be told apart from a torn tail without a durable checkpoint, and is handled
+the same way, by truncation. On a single node that silently loses whatever followed. In a
+Raft group it is worse in principle: a replica that drops an entry it had acknowledged
+can help elect a leader that lacks it. Most Raft implementations share this assumption
+that synced data stays intact. The fix would be a recovery-point checkpoint plus refusing
+to vote until re-synced from the leader. Not planned; written down so nobody assumes it.
+
+### 4.4 Epochs, truncation and what Raft needs from the log
+
+The log API is designed for Raft now, though M1 only exercises part of it:
+
+```go
+Append(batch, epoch) (base, last)       // leader path: assigns offsets
+AppendAt(batch)                         // follower path (M3): offsets already assigned
+TruncateTo(offset)                      // drop a suffix (M3: conflicting uncommitted entries)
+StartEpoch(epoch)                       // record (epoch, current log end) in the epoch table
+EpochAt(offset), EndOffsetFor(epoch)    // position checks
+LastPosition() (epoch, logEnd)          // the log's "last entry" for elections
+Read(offset, maxBytes, upTo)            // whole batches below a bound (the high watermark)
+OffsetForTimestamp(ts)
+Sync()                                  // make everything appended so far durable
+DeleteSegmentsBefore / retention
+```
+
+### 4.5 Retention and compaction
+
+Retention deletes whole segments from the front, by total size (`retention.bytes`) and by
+age (`retention.ms`, judged by the segment's maximum timestamp), never the active segment.
+Files are closed before they are renamed or removed and nothing is memory-mapped, which is
+what makes this work on Windows where Kafka itself cannot delete a segment.
+
+Compaction (M2) is implemented for the internal `__consumer_offsets` log only, whose
+batches the broker writes itself, uncompressed. Compaction of arbitrary topics would need
+the broker to decompress client batches; it is a stretch goal and would bring in the first
+third-party dependency (for snappy, lz4 and zstd).
+
+Consequence of never decompressing, stated here because it is a real difference from
+Kafka: for a *compressed* batch the broker validates the header and CRC but not the
+records inside, and a timestamp lookup that lands inside a compressed batch resolves to
+that batch's first offset instead of the exact record.
+
+## 5. Metadata
+
+Status: single-node form implemented (M1). Replicated in M3 without changing its users.
+
+Cluster metadata (topics, their ids, partition counts, configs; in M3 replica assignments
+and node registrations; in M2 producer-id blocks) is a state machine fed by a log of
+commands. The commands are records in an ordinary log (`<data>/metadata/`), encoded with
+generated codecs. A change is *proposed* (appended), and takes effect only when it is
+*committed and applied*; the request that asked for it is completed by the apply step
+(2.5). On restart the log is replayed to rebuild the image. In M3 this log becomes a Raft
+group and "committed" becomes "committed by a quorum". Snapshots of the image, so the log
+can be trimmed, are M3 work.
+
+Topics are identified by a 16-byte id generated at creation, as in Kafka; names map to
+ids. Partition directories are named by id, so deleting a topic and recreating one with
+the same name cannot confuse old data with new.
+
+## 6. Replication (M3 plan)
+
+Status: not implemented. The storage and waiter interfaces above were shaped for it.
+
+### 6.1 Layout
+
+One Raft group per partition, plus one Raft group for the metadata log. The alternative,
+a single Raft group for the whole broker, is simpler, but every partition would share one
+leader and one log, so there is no spreading of load and one slow disk stalls everything;
+it also would not look like Kafka to clients, which expect per-partition leaders. The cost
+of per-partition groups is per-group overhead (timers, heartbeats); heartbeats are
+coalesced into one message per node pair per interval, the standard mitigation.
+
+The partition's Kafka log *is* the Raft log. There is no second log and no translation
+between Raft indexes and Kafka offsets:
+
+- **Entries** are record batches. A batch's `PartitionLeaderEpoch` is the Raft term of the
+  leader that appended it.
+- **Term and vote** persist in the partition's `hardstate` file, replaced atomically
+  (write temporary, sync, rename, sync directory) before any message that depends on them
+  is sent.
+- **Positions.** A position in the log is the pair (offset, epoch of the last entry at or
+  before it). The epoch table (4.1) gives the epoch of any offset. AppendEntries carries
+  the previous position; a follower accepts if it holds that position, else it reports
+  its own end so the leader can back up, and conflicting suffixes are removed with
+  `TruncateTo`. Elections compare `LastPosition()` lexicographically by (epoch, offset).
+- **The new leader's no-op.** Raft requires a leader to commit an entry of its own term
+  before it may count earlier entries as committed. Appending a control batch would do
+  it, as KRaft does on its metadata log, but it would consume an offset on every
+  election, so offsets would differ from Kafka's from the first election on. Instead the
+  no-op is a zero-width entry: the epoch-table record (term, log end at election). It is
+  replicated and made durable like any entry, and it changes a log's last position from
+  (X, old term) to (X, new term) without occupying an offset. Positions stay unique
+  because every entry, data or marker, strictly increases the (epoch, offset) pair.
+- **Commit and the high watermark.** The leader's commit point is the highest position
+  held durably by a quorum, and it only moves once that position's epoch is the leader's
+  own term (the marker or anything after it). The high watermark is the offset part of
+  the commit point. Followers learn it from AppendEntries.
+- **M1 is the degenerate case**: one voter, which starts a new epoch on every start-up,
+  writes the marker, and commits as soon as its own log is durable.
+
+Leader changes reach clients the way Kafka's do: Metadata responses name the current
+leader and epoch; a request to a non-leader gets `NOT_LEADER_OR_FOLLOWER`; a request
+carrying a stale or too-new epoch gets `FENCED_LEADER_EPOCH` or `UNKNOWN_LEADER_EPOCH`;
+all are retriable and make clients refresh metadata. `OffsetForLeaderEpoch` and the
+`DivergingEpoch` field of Fetch are answered from the epoch table.
+
+### 6.2 Risks recorded now
+
+- The zero-width marker is this design's one departure from textbook Raft. It needs its
+  own simulator invariant (replicas' epoch tables agree on the committed prefix) and a
+  planted bug that skips the "own term" commit condition.
+- Hundreds of groups mean hundreds of `hardstate` files written during an election storm.
+  If that is slow, the fallback is one node-wide append-only state log shared by all
+  groups, synced once per batch.
+
+## 7. Consumer groups and offsets (M2 plan)
+
+Status: not implemented.
+
+The classic group protocol (JoinGroup, SyncGroup, Heartbeat, LeaveGroup), which is what
+every client in the matrix uses by default. A group is coordinated by the leader of the
+`__consumer_offsets` partition its id hashes to, as in Kafka, so coordinator fail-over is
+just partition leader fail-over. Group state transitions and committed offsets are records
+appended to that partition and acknowledged when committed; a new coordinator rebuilds its
+groups by replaying the partition. Session and rebalance timeouts are deadlines in the
+same heap as every other waiter. The newer consumer protocol (KIP-848) is a stretch goal:
+no client in the matrix uses it by default.
+
+## 8. Idempotent producer (M2 plan)
+
+Status: not implemented; InitProducerId is not advertised, and M1 rejects batches that
+carry a producer id, so nothing can believe it has idempotence when it does not.
+
+Producer ids are handed out from blocks allocated through the metadata log. Each
+partition keeps a table: producer id -> (epoch, the last five batches' sequence ranges and
+offsets). It is updated on append and is a pure function of the log, so followers build
+the same table by applying the same batches, and it survives leader change with no extra
+protocol. On recovery it is rebuilt by scanning batch headers from a periodic snapshot.
+
+## 9. Simulator and checker (M3 plan), browser build (M5 plan)
+
+Status: not implemented. `memfs` with crash and torn-write injection exists (M1) because
+the storage-recovery test needs it.
+
+The simulator owns N cores, N `memfs` disks and one seeded generator. Faults: crash and
+restart (discarding or tearing unsynced writes), partitions, message delay, loss,
+duplication and reordering, slow disk (modelled as the node being busy until a later
+virtual time). Simulated clients issue produce, fetch and group requests through the same
+request values the real server decodes. The checker consumes the history of acknowledged
+operations and observed reads and checks the invariants listed in gate G3. Each planted
+bug is a test-only flag on the core, and its detection rate is reported over the same
+seeds. The browser build compiles the same simulator with `GOOS=js GOARCH=wasm` and
+exposes it through `syscall/js`; nothing in the core changes.
+
+## 10. The real server
+
+Status: implemented (M1).
+
+- One loop goroutine owns the core. Each connection has a reader goroutine (frame, decode,
+  post event, wait for its turn) and a writer goroutine (encode, write).
+- Frames larger than `socket.request.max.bytes` close the connection before allocation.
+- A request for an API or version that is not served gets the protocol's
+  `UNSUPPORTED_VERSION` answer where one exists (ApiVersions), else the connection closes,
+  which is what Kafka does.
+- Configuration by flags, environment (`HEARTWOOD_*`) and an optional file. Structured
+  logs. Metrics, health endpoints and the console are M5.
+
+## 11. Failure handling summary
+
+| Failure | Behaviour |
+|---|---|
+| Torn or partial write at the log tail | Truncated at recovery (4.3) |
+| Crash between segment roll steps | Empty or missing newest segment is recreated; orphan index files removed |
+| Disk write or sync error | The partition is marked failed and answers `KAFKA_STORAGE_ERROR`; the node does not pretend the write happened |
+| Corrupt batch from a client | Rejected with `CORRUPT_MESSAGE`; nothing appended |
+| Second process on the same data directory | Refuses to start (`LOCK`) |
+| Client stalls reading a response | Only its own writer goroutine blocks; the loop does not |
+| Node crash, leader loss, partition (M3) | Raft election; clients fail over on retriable errors |
+
+## 12. What I would do differently with more time
+
+- Parallelism: shard partitions across several cores, each a deterministic state machine,
+  with cross-shard messages as events. Needed to scale past one CPU; not needed for the
+  gates.
+- Zero-copy fetch: have the core answer with (file, position, length) references and let
+  the writer goroutine use `sendfile`. Committed data is immutable, so it is safe; it
+  needs a reference count so retention cannot remove a segment being sent.
+- Decompress on the broker, to validate inner records and compact any topic.
+- Dynamic membership and partition reassignment.
