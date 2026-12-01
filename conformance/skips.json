@@ -2,15 +2,9 @@
   "about": "Every cell of the G1 matrix that is not a pass on both legs, with its reason. Written by hw-matrix -summary from reports/matrix.json; do not edit.",
   "by_status": {
     "not_applicable": 3,
-    "not_run": 27,
-    "passed_heartwood_kafka_leg_pending_ci": 6
+    "not_run": 27
   },
   "cells": [
-    {
-      "cell": "java-tools/topic-delete",
-      "status": "passed_heartwood_kafka_leg_pending_ci",
-      "reason": "Passes against Heartwood. The Kafka leg of this operation runs only in Linux CI (see matrix.json), and that CI job has not run yet, so the test is not yet proven against Kafka."
-    },
     {
       "cell": "java-tools/group-rebalance",
       "status": "not_run",
@@ -30,11 +24,6 @@
       "cell": "java-tools/failover-produce",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "franz-go/topic-delete",
-      "status": "passed_heartwood_kafka_leg_pending_ci",
-      "reason": "Passes against Heartwood. The Kafka leg of this operation runs only in Linux CI (see matrix.json), and that CI job has not run yet, so the test is not yet proven against Kafka."
     },
     {
       "cell": "franz-go/group-rebalance",
@@ -57,11 +46,6 @@
       "reason": "Not attempted: belongs to milestone 3."
     },
     {
-      "cell": "sarama/topic-delete",
-      "status": "passed_heartwood_kafka_leg_pending_ci",
-      "reason": "Passes against Heartwood. The Kafka leg of this operation runs only in Linux CI (see matrix.json), and that CI job has not run yet, so the test is not yet proven against Kafka."
-    },
-    {
       "cell": "sarama/group-rebalance",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 2."
@@ -80,11 +64,6 @@
       "cell": "sarama/failover-produce",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "confluent-kafka-python/topic-delete",
-      "status": "passed_heartwood_kafka_leg_pending_ci",
-      "reason": "Passes against Heartwood. The Kafka leg of this operation runs only in Linux CI (see matrix.json), and that CI job has not run yet, so the test is not yet proven against Kafka."
     },
     {
       "cell": "confluent-kafka-python/group-rebalance",
@@ -107,11 +86,6 @@
       "reason": "Not attempted: belongs to milestone 3."
     },
     {
-      "cell": "kafka-python/topic-delete",
-      "status": "passed_heartwood_kafka_leg_pending_ci",
-      "reason": "Passes against Heartwood. The Kafka leg of this operation runs only in Linux CI (see matrix.json), and that CI job has not run yet, so the test is not yet proven against Kafka."
-    },
-    {
       "cell": "kafka-python/group-rebalance",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 2."
@@ -130,11 +104,6 @@
       "cell": "kafka-python/failover-produce",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "kafkajs/topic-delete",
-      "status": "passed_heartwood_kafka_leg_pending_ci",
-      "reason": "Passes against Heartwood. The Kafka leg of this operation runs only in Linux CI (see matrix.json), and that CI job has not run yet, so the test is not yet proven against Kafka."
     },
     {
       "cell": "kafkajs/produce-snappy",
@@ -187,7 +156,7 @@
       "reason": "Not attempted: belongs to milestone 3."
     }
   ],
-  "listed_here": 36,
+  "listed_here": 30,
   "other_skips": [
     "version sweep, kafka leg: skipped [DeleteTopics v1 DeleteTopics v2 DeleteTopics v3 DeleteTopics v4 DeleteTopics v5 DeleteTopics v6]: Kafka on Windows shuts down on topic deletion; this API's Kafka leg runs in Linux CI"
   ],

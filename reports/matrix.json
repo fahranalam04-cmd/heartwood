@@ -1,4 +1,42 @@
 {
+  "linux_ci_evidence": {
+    "file": "reports/matrix-ci.json",
+    "heartwood": {
+      "ci_run": "46768558986",
+      "ci_sha": "3f362376458b29c2ccea0a71b080edfdacce716e",
+      "command": "hw-matrix -target heartwood -dump-log -sweep -report /home/runner/work/heartwood/heartwood/reports/matrix-ci.json",
+      "cpus": 2,
+      "date": "2026-12-01T23:22:17Z",
+      "git_commit": "3f362376458b29c2ccea0a71b080edfdacce716e",
+      "git_dirty": false,
+      "go": "go1.27.4",
+      "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+      "machine": "AMD EPYC 7763 64-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
+      "node": "v24.22.3",
+      "oracle": "Apache Kafka 4.4.0 (see conformance/PINS.md)",
+      "os": "linux/amd64",
+      "python": "Python 3.14.10",
+      "target": "heartwood"
+    },
+    "kafka": {
+      "ci_run": "46768558986",
+      "ci_sha": "3f362376458b29c2ccea0a71b080edfdacce716e",
+      "command": "hw-matrix -target kafka -sweep -report /home/runner/work/heartwood/heartwood/reports/matrix-ci.json",
+      "cpus": 2,
+      "date": "2026-12-01T23:20:07Z",
+      "git_commit": "3f362376458b29c2ccea0a71b080edfdacce716e",
+      "git_dirty": false,
+      "go": "go1.27.4",
+      "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+      "machine": "AMD EPYC 7763 64-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
+      "node": "v24.22.3",
+      "oracle": "Apache Kafka 4.4.0 (see conformance/PINS.md)",
+      "os": "linux/amd64",
+      "python": "Python 3.14.10",
+      "target": "kafka"
+    },
+    "what": "the same matrix run by the CI workflow on Linux; used only for the Kafka leg of operations marked ci-linux"
+  },
   "about": "Gate G1 client matrix. Written by matrix/runner (hw-matrix); do not edit. A cell passes only if the same test passed against real Apache Kafka and against Heartwood.",
   "legs": {
     "heartwood": {
@@ -943,7 +981,8 @@
     "not_run": 27,
     "passed": 72,
     "passed_heartwood_kafka_leg_not_run": 0,
-    "passed_heartwood_kafka_leg_pending_ci": 6,
+    "passed_heartwood_kafka_leg_pending_ci": 0,
+    "passed_kafka_leg_proven_in_linux_ci": 6,
     "total": 108
   },
   "cells": {
@@ -963,7 +1002,7 @@
     "confluent-kafka-python/produce-snappy": "passed",
     "confluent-kafka-python/produce-zstd": "passed",
     "confluent-kafka-python/topic-create": "passed",
-    "confluent-kafka-python/topic-delete": "passed_heartwood_kafka_leg_pending_ci",
+    "confluent-kafka-python/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "confluent-kafka-python/topic-describe": "passed",
     "franz-go/commit-resume": "not_run",
     "franz-go/failover-produce": "not_run",
@@ -981,7 +1020,7 @@
     "franz-go/produce-snappy": "passed",
     "franz-go/produce-zstd": "passed",
     "franz-go/topic-create": "passed",
-    "franz-go/topic-delete": "passed_heartwood_kafka_leg_pending_ci",
+    "franz-go/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "franz-go/topic-describe": "passed",
     "java-tools/commit-resume": "not_run",
     "java-tools/failover-produce": "not_run",
@@ -999,7 +1038,7 @@
     "java-tools/produce-snappy": "passed",
     "java-tools/produce-zstd": "passed",
     "java-tools/topic-create": "passed",
-    "java-tools/topic-delete": "passed_heartwood_kafka_leg_pending_ci",
+    "java-tools/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "java-tools/topic-describe": "passed",
     "kafka-python/commit-resume": "not_run",
     "kafka-python/failover-produce": "not_run",
@@ -1017,7 +1056,7 @@
     "kafka-python/produce-snappy": "passed",
     "kafka-python/produce-zstd": "passed",
     "kafka-python/topic-create": "passed",
-    "kafka-python/topic-delete": "passed_heartwood_kafka_leg_pending_ci",
+    "kafka-python/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "kafka-python/topic-describe": "passed",
     "kafkajs/commit-resume": "not_run",
     "kafkajs/failover-produce": "not_run",
@@ -1035,7 +1074,7 @@
     "kafkajs/produce-snappy": "not_applicable",
     "kafkajs/produce-zstd": "not_applicable",
     "kafkajs/topic-create": "passed",
-    "kafkajs/topic-delete": "passed_heartwood_kafka_leg_pending_ci",
+    "kafkajs/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "kafkajs/topic-describe": "passed",
     "sarama/commit-resume": "not_run",
     "sarama/failover-produce": "not_run",
@@ -1053,7 +1092,7 @@
     "sarama/produce-snappy": "passed",
     "sarama/produce-zstd": "passed",
     "sarama/topic-create": "passed",
-    "sarama/topic-delete": "passed_heartwood_kafka_leg_pending_ci",
+    "sarama/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "sarama/topic-describe": "passed"
   }
 }

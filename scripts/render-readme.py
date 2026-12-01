@@ -34,6 +34,10 @@ kf = "matrix:legs.kafka.extras."
 values = {
     "PASSED": n(m + "passed"),
     "PENDING": n(m + "passed_heartwood_kafka_leg_pending_ci"),
+    "CI_PROVEN": n(m + "passed_kafka_leg_proven_in_linux_ci"),
+    "PASSED_ALL": f"{get(m + 'passed') + get(m + 'passed_kafka_leg_proven_in_linux_ci'):,}",
+    "CI_RUN": str(get("matrix:linux_ci_evidence.kafka.ci_run")),
+    "CI_SHA": str(get("matrix:linux_ci_evidence.kafka.ci_sha"))[:7],
     "NOTRUN": n(m + "not_run"),
     "SWEEP_HW": n(hw + "version-sweep.api_versions_passed"),
     "SWEEP_TOTAL": n(hw + "version-sweep.api_versions_total"),

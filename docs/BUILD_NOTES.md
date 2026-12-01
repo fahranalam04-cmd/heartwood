@@ -142,4 +142,5 @@ two seconds, only for the two error codes a foreign handle causes, which is what
 own toolchain does for the same reason. A test reproduces the situation on purpose: it
 holds the destination open for 150 ms and requires the atomic write to succeed, then
 holds it for good and requires an error after the bound. It failed before the fix. The
-full suite then ran N times in a row without a failure (see the commit message for N).
+full suite then ran 12 times in a row without a failure, where before it had failed 2
+runs in 8 (if nothing had changed, 12 clean runs would have about a 3% chance).

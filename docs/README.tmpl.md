@@ -53,8 +53,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 
 | What | Result |
 |---|---|
-| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **@PASSED@ passed** against both Apache Kafka 4.4.0 and Heartwood; @PENDING@ passed against Heartwood with their Kafka leg waiting for Linux CI; @NOTRUN@ not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
-| ... of the @M1_SCOPE@ applicable cells in this milestone's scope | @PASSED@ passed on both brokers; @PENDING@ (topic deletion) not yet proven against Kafka; @M1_DEFERRED@ (KafkaJS fetch) deferred to milestone 2 [1] |
+| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **@PASSED_ALL@ passed**: @PASSED@ against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and @CI_PROVEN@ (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run @CI_RUN@; @PENDING@ waiting for CI evidence; @NOTRUN@ not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
 | Every advertised version of the main APIs, exercised by franz-go pinned to that version | @SWEEP_HW@ of @SWEEP_TOTAL@ (API, version) pairs pass against Heartwood; @SWEEP_K@ against Kafka, where the proxy confirmed the pinned version on the wire (the other @SWEEP_SKIP@ are DeleteTopics, Linux CI only) [2] |
 | Kafka's `kafka-dump-log` reading files Heartwood wrote | @DL_SEG@ segments, @DL_BATCH@ batches, @DL_REC@ records, @DL_IDX@ index files: all valid [3] |
 | **Codec round trip (gate G2)**: every generated message type at every valid version | @RT_TYPES@ types, @RT_PAIRS@ (type, version) pairs, @RT_VALUES@ random values, 0 failures; the planted encoding bug is caught in @RT_NEG@ pairs [4] |
@@ -65,7 +64,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 | Single-node crash durability, `fsync=always` | @CR_TRIALS@ crash trials, @CR_ACKED@ acknowledged batches, 0 lost; with `fsync=never` the same checker reports losses in @CR_NEG@ of @CR_NEG_T@ trials [9] |
 | Determinism of the core | @DET_SEEDS@ seeds x @DET_STEPS@ steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in @DET_NEG@ of @DET_NEG_T@ seeds [10] |
 
-1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`.
+1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run @CI_RUN@ at commit `@CI_SHA@`, where all 78 milestone-1 cells passed on both brokers.
 2. `reports/matrix.json`, `legs.heartwood.extras.version-sweep` and `legs.kafka.extras.version-sweep`.
 3. `reports/matrix.json`, `legs.heartwood.extras.kafka-dump-log`.
 4. `reports/protocol.json`, `round_trip` and `round_trip_negative_control`.
@@ -76,7 +75,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 9. `reports/core.json`, `crash_durability` and `crash_durability_negative_control` (simulated disk).
 10. `reports/core.json`, `determinism` and `determinism_negative_control` (single node; the cluster simulator is milestone 3).
 
-The matrix as it stands (`pass*`: passed against Heartwood, Kafka leg pending Linux CI):
+The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 
 @MATRIX_TABLE@
 
@@ -119,9 +118,9 @@ records what went wrong during the build and how each problem was found.
 
 - One node. No replication, consumer groups, committed offsets, idempotent producer or
   transactions yet.
-- The @PENDING@ topic-deletion cells have not been run against real Kafka: Kafka on Windows shuts
-  down when it deletes anything, so that leg is written for Linux CI, and CI has not run
-  yet. The CI workflow itself is therefore also unproven.
+- The @CI_PROVEN@ topic-deletion cells cannot run against real Kafka on the development laptop
+  (Kafka on Windows shuts down when it deletes anything). Their Kafka leg is evidence from
+  one Linux CI run, committed as `reports/matrix-ci.json`.
 - The broker never decompresses. For a compressed batch it checks the header and
   checksum only, and an offset-by-timestamp lookup resolves to the batch, not the record.
 - Topics are not created on demand; fetch sessions are not implemented (clients fall back
