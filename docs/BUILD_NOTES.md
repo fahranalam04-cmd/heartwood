@@ -1,0 +1,80 @@
+# Build notes: what broke and how it was found
+
+A running record of things that actually went wrong during the build, written down while
+fresh. It is the raw material for `docs/INTERVIEW_NOTES.md` (final milestone). Each entry
+says what happened, how it was noticed, and what changed. Commit hashes are in `git log`.
+
+## Milestone 1
+
+**1. A restarted node handed a new topic the id of an existing one.**
+Found by the determinism script (`internal/core/determinism_test.go`) on its first run,
+not by any client test. The node seeds its random source from a configured seed. After a
+restart it seeded again from the same value, replayed the same stream, and generated the
+same "random" topic id it had generated in its previous life. Two live topics then had
+one id, so one directory, and deleting one pulled the files from under the other
+(`shutdown: directory topics/ce56...-0 does not exist`). The real server seeds from the
+operating system, so real clients would never have shown this; a simulator with fixed
+seeds would have hit it constantly. Fix: every start is a new incarnation (a boot counter
+in the `node` file, made durable before use, is mixed into the seed); new ids are checked
+against live and in-flight topics; the metadata state machine refuses a duplicate id.
+
+**2. The batch checksum does not cover two header fields, and the first recovery test
+did not know that.**
+Kafka's batch CRC starts at the attributes field; the base offset and the partition
+leader epoch before it are deliberately unprotected so a broker can rewrite them. Designing
+the recovery test ("corrupt random bytes after the synced point; nothing invalid may
+survive") made the gap concrete: a flipped bit in either field passes the CRC. Recovery
+now cross-checks both against what the log knows independently: offsets must be
+contiguous, and a batch's epoch must be the one the epoch table gives for its offset.
+That in turn required a new invariant (I7: a batch is only ever appended under a started
+epoch), which changed `Log.Append` to take no epoch argument at all.
+
+**3. librdkafka silently stopped compressing with LZ4.**
+The `produce-lz4` cell for confluent-kafka-python passed against Kafka and failed against
+Heartwood with "record is stored in a batch with codec 0, want 3". The client reported
+success and every record arrived. It was caught only because the test's independent
+reader checks the codec bits of the stored batch instead of trusting the client.
+Cause: librdkafka decides which features a broker has from the API keys it advertises,
+and it keys LZ4 support off the presence of FindCoordinator. Heartwood did not serve
+FindCoordinator yet (groups are milestone 2), so librdkafka quietly sent plain batches.
+Fix: serve FindCoordinator now; its answer (this node coordinates every group) is already
+true on one node.
+
+**4. Killing Kafka did not kill Kafka.**
+The harness started the broker with `java ...` and stopped it with a process kill. On
+Windows the `java` on PATH is Oracle's launcher stub, which starts the real JVM as a
+child; killing the stub left the broker running, and the harness then deleted the data
+directory under it. Found from an unexplained `Shutdown broker because all log dirs have
+failed` in a run that had "finished". Fix: ask the JVM for `java.home` and start
+`<java.home>/bin/java` directly, so the process started is the process stopped; processes
+are only ever stopped by the handle the harness holds, never by name.
+
+**5. Test data made the oracle delete data, which crashes the oracle.**
+Seed records carried fixed timestamps from 2023. Kafka's retention thread, 30 seconds
+after start, judged them older than seven days and deleted the segment. On Windows that
+shuts Kafka down (it cannot rename a memory-mapped index), and the rest of the run hung
+against a dead broker. Fix: retention is off in the oracle's configuration, seed
+timestamps are one hour old, and the runner checks the broker process is alive before
+every cell.
+
+**6. A determinism test that mostly tested nothing.**
+The first determinism script passed while emitting about 80 outputs per 500 steps. The
+script tracked which connections had a request outstanding but only cleared that when a
+response came at the end of a batch; responses emitted inside a batch left their
+connection "busy" forever, so most steps were skipped. Found by printing the node's
+counters out of suspicion at how quickly it passed. Fix: the bookkeeping, plus an
+assertion in the test that the script produced a minimum number of outputs, so an idle
+script fails instead of passing.
+
+**7. Smaller things.**
+- The confluent-kafka `AdminClient` was a temporary; Python collected it before its
+  future resolved (`_DESTROY: Broker handle destroyed`). Real Kafka showed it, so the
+  test was wrong, not the broker.
+- kafka-python sends tiny batches uncompressed even when a codec is configured, so the
+  small "capture" workload needs enough data per batch for the codec cells to mean
+  anything.
+- `fsync` on this laptop's system disk takes about 21 ms; on the data disk 0.4 ms. Tests
+  that sync real files run 50 times slower from the default temp directory.
+- Topic deletion against Kafka on Windows was confirmed, not assumed, to shut the broker
+  down: the client's delete call succeeds, then the broker fails renaming the directory.
+  The Kafka leg of that operation therefore runs in Linux CI only.

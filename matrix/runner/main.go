@@ -74,6 +74,7 @@ type legReport struct {
 	Meta             map[string]any              `json:"meta"`
 	Cells            map[string]cellResult       `json:"cells"`
 	ObservedVersions map[string]map[string][]int `json:"observed_request_versions,omitempty"`
+	Extras           map[string]any              `json:"extras,omitempty"`
 }
 
 type report struct {
@@ -112,6 +113,8 @@ func main() {
 	reportPath := flag.String("report", "", "report file (default reports/matrix.json; none to skip)")
 	summaryOnly := flag.Bool("summary", false, "recompute the summary from the report and write reports/MATRIX.md")
 	keep := flag.Bool("keep", false, "keep the run directory (broker logs and data)")
+	sweep := flag.Bool("sweep", false, "also run the version sweep: franz-go pinned to each version of the main APIs that Heartwood advertises")
+	dumpLog := flag.Bool("dump-log", false, "heartwood leg: afterwards, have Kafka's kafka-dump-log verify segment and index files Heartwood wrote")
 	unsafeKafka := flag.Bool("unsafe-kafka-ops", false, "on Windows, also run against Kafka the operations marked ci-linux (they may shut Kafka down)")
 	bin := flag.String("heartwood-bin", "", "heartwood binary (default: build ./cmd/heartwood)")
 	flag.Parse()
@@ -139,6 +142,12 @@ func main() {
 		md := filepath.Join(filepath.Dir(*reportPath), "MATRIX.md")
 		os.WriteFile(md, []byte(markdown(&def, rep)), 0o644)
 		printSummary(rep)
+		if n, _ := rep.Summary["failed"].(int); n > 0 {
+			os.Exit(1)
+		}
+		if n, _ := rep.Summary["invalid_fails_on_kafka"].(int); n > 0 {
+			os.Exit(1)
+		}
 		return
 	}
 	if *target != "kafka" && *target != "heartwood" {
@@ -165,6 +174,16 @@ func main() {
 		fatal("%v", err)
 	}
 
+	if *bin == "" && (*target == "heartwood" || *sweep) {
+		// Built even for the Kafka leg of the sweep: the binary is asked which
+		// versions it serves, so both legs sweep the same ranges.
+		*bin = filepath.Join(data, "bin", exeName("heartwood"))
+		build := exec.Command("go", "build", "-o", *bin, "./cmd/heartwood")
+		build.Dir = repo
+		if out, berr := build.CombinedOutput(); berr != nil {
+			fatal("build heartwood: %v: %s", berr, out)
+		}
+	}
 	var rec *recorder
 	var b *broker
 	switch *target {
@@ -175,14 +194,6 @@ func main() {
 		}
 		b, err = startKafka(ctx, data, runDir, rec)
 	case "heartwood":
-		if *bin == "" {
-			*bin = filepath.Join(data, "bin", exeName("heartwood"))
-			build := exec.Command("go", "build", "-o", *bin, "./cmd/heartwood")
-			build.Dir = repo
-			if out, berr := build.CombinedOutput(); berr != nil {
-				fatal("build heartwood: %v\n%s", berr, out)
-			}
-		}
 		b, err = startHeartwood(ctx, *bin, runDir)
 	}
 	if err != nil {
@@ -256,6 +267,37 @@ func main() {
 			leg.Cells[cdef.ID+"/"+odef.ID] = res
 			fmt.Printf("%-9s %-24s %-22s %-4s %5.1fs  %s\n", *target, cdef.ID, odef.ID, res.Status, res.Seconds, res.Detail)
 		}
+	}
+	if *sweep && ctx.Err() == nil {
+		ranges, serr := servedRanges(*bin)
+		res := map[string]any{"status": "fail", "failures": []string{fmt.Sprint(serr)}}
+		if serr == nil {
+			res = versionSweep(ctx, b, r, ranges, runID)
+		}
+		if res["status"] != "pass" {
+			failed++
+		}
+		if leg.Extras == nil {
+			leg.Extras = map[string]any{}
+		}
+		leg.Extras["version-sweep"] = res
+		fmt.Printf("%-9s %-24s %-22s %v  %v of %v (API, version) pairs\n", *target, "(version sweep)", "all", res["status"], res["api_versions_passed"], res["api_versions_total"])
+	}
+	if *dumpLog && *target == "heartwood" && ctx.Err() == nil {
+		res, derr := dumpLogCheck(ctx, b, r, data, runDir, runID)
+		if derr != nil {
+			res = map[string]any{"status": "fail", "detail": derr.Error()}
+			failed++
+		}
+		if leg.Extras == nil {
+			leg.Extras = map[string]any{}
+		}
+		leg.Extras["kafka-dump-log"] = res
+		detail := res["detail"]
+		if detail == nil {
+			detail = fmt.Sprintf("%v segments, %v batches, %v records, %v index files", res["segments"], res["batches"], res["records"], res["index_files_verified"])
+		}
+		fmt.Printf("%-9s %-24s %-22s %v  %v\n", *target, "(storage format)", "kafka-dump-log", res["status"], detail)
 	}
 	if rec != nil {
 		if *capture != "" {
@@ -342,6 +384,7 @@ func meta(repo, target string) map[string]any {
 	dirty := cmdOutput(repo, "git", "status", "--porcelain", "--", ".", ":!reports") != ""
 	return map[string]any{
 		"date":       time.Now().UTC().Format(time.RFC3339),
+		"machine":    os.Getenv("HEARTWOOD_MACHINE"),
 		"os":         runtime.GOOS + "/" + runtime.GOARCH,
 		"cpus":       runtime.NumCPU(),
 		"go":         runtime.Version(),

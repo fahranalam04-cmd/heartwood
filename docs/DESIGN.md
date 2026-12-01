@@ -39,9 +39,9 @@ Everything that decides behaviour lives in `internal/core` and the packages it u
 machine with this surface:
 
 ```go
-node := core.New(cfg, fs, rnd)          // disk and randomness are injected
+node := core.New(cfg, fs)               // the disk is injected; cfg.Seed seeds the randomness
 node.Start(now)                         // recover logs, replay metadata
-node.Handle(ev)                         // one input event; mutates state, buffers outputs
+node.Handle(now, ev)                    // one input event; mutates state, buffers outputs
 node.EndBatch(now)                      // group commit: fsync, advance commit points
 outs := node.TakeOutputs()              // responses, peer messages, connection actions
 next := node.NextDeadline()             // when the core next needs a Tick
@@ -69,19 +69,25 @@ as future events.
 
 ### 2.2 The rules that make it deterministic
 
-1. Core packages do not import `time` (except the `Duration` type via our own alias),
-   `net`, `os`, `sync`, `math/rand`, `crypto/rand` or `runtime`, and contain no `go`
-   statement, no `select`, and no channel. A test (`internal/detlint`) parses the core
-   packages and fails the build if any of this appears.
+1. Core packages (`internal/core`, `internal/storage` except its one real-disk file,
+   `internal/record`, `kmsg`) do not import `time`, `net`, `os`, `sync`, `math/rand`,
+   `crypto/rand`, `runtime`, `context`, `log` or `unsafe`, and contain no `go` statement,
+   no `select`, and no channel. A test (`internal/detlint`) parses the core packages and
+   fails if any of this appears; a package that breaks every rule is its negative control.
 2. No behaviour may depend on Go's map iteration order. Maps are used for lookup only;
    anything iterated (partitions, waiters, topics in a response) lives in a slice or is
    iterated through sorted keys. `detlint` flags every `range` over a map in the core
    unless the line carries a `// detlint:ordered` comment naming why order cannot leak.
 3. All randomness (topic ids, election jitter in M3, member ids in M2) comes from the
-   node's own seeded generator.
-4. The proof is a test, not an argument: `core` runs a scripted workload twice on `memfs`
-   from the same seed and requires an identical hash over every output and every byte
-   written to disk. M3 extends this to whole-cluster runs with faults.
+   node's own seeded generator. Each start of a node is a new incarnation with its own
+   stream: a boot counter, made durable before the stream is used, is mixed into the
+   seed. Without that a restarted node replays its previous stream, which is how the
+   determinism test found two topics sharing an id (`docs/BUILD_NOTES.md`, entry 1).
+4. The proof is a test, not an argument: `core` runs a seeded workload (including
+   restarts and torn-write crashes) twice on `memfs` and requires an identical hash over
+   every output and every byte on disk. Go randomises map iteration per run, so hidden
+   map-order dependence shows up as a mismatch; a handler made to range over a map behind
+   a test-only flag is the negative control. M3 extends this to whole-cluster runs.
 
 ### 2.3 Alternatives considered
 
@@ -164,8 +170,11 @@ table in `core/apis.go`, attached to the handlers themselves. The ApiVersions re
 the committed `protocol/SUPPORTED.md` table and the dispatch check are all derived from
 it, and a test fails if they differ. A version is advertised only if its semantics are
 implemented (for example leader-epoch fencing for Fetch v9+), and the minimum is the
-lowest version any client in the matrix was observed to send, so every advertised range is
-anchored to captured traffic.
+lowest version any client in the matrix was captured sending to real Kafka
+(`protocol/captures/`), so every advertised range is anchored to recorded traffic. Two
+decisions that follow from this policy: ListOffsets stops at v8, because v9 and later ask
+about tiered storage; and FindCoordinator is served before the group APIs exist, because
+librdkafka infers LZ4 support from its presence (`docs/BUILD_NOTES.md`, entry 3).
 
 Fetch sessions (KIP-227) are not implemented: the broker always answers with session id 0,
 which the protocol defines as "no session, send full requests", and every client handles.
@@ -181,19 +190,21 @@ Status: implemented (M1), except compaction (M2).
 ### 4.1 Layout
 
 ```
-<data>/node.json                          cluster id, node id, format version
-<data>/LOCK                               held while a process owns the directory
+<data>/node                               cluster id, node id, boot counter
+<data>/LOCK                               held (an OS lock) while a process owns the directory
 <data>/metadata/                          the metadata log (same engine as a partition)
 <data>/topics/<topic-id>-<partition>/
     00000000000000000000.log              record batches, Kafka format v2, as produced
     00000000000000000000.index            sparse offset index: (relative offset u32, position u32)
     00000000000000000000.timeindex        sparse time index: (max timestamp i64, relative offset u32)
     epochs                                leader-epoch table: (epoch, start offset) pairs
-    hardstate                             current term and vote (4.4, section 6)
+    hardstate                             current term and vote (M3; section 6)
 ```
 
 Segment and index files use Kafka's own on-disk formats and naming, so Kafka's
-`kafka-dump-log` tool can verify Heartwood's files; the test harness does this.
+`kafka-dump-log` tool can verify Heartwood's files; the matrix harness does this after
+the Heartwood leg. Index files are written when a segment is sealed and on clean
+shutdown; the active segment's indexes live in memory and are rebuilt by recovery.
 
 A record batch is stored exactly as the client sent it, with only the base offset and the
 partition leader epoch rewritten. Both fields sit outside the batch CRC by design of the
@@ -212,13 +223,20 @@ format, so no checksum is recomputed and no payload is decompressed.
   entry starts beyond the log end.
 - I6. Index entries are advisory. A lookup uses them to find a starting position and then
   walks batch headers, so a missing index entry costs time, never correctness.
+- I7. Every batch carries the epoch the epoch table gives for its offset. `Append` takes
+  no epoch argument: it stamps the current one, and refuses to run before an epoch has
+  been started.
 
 ### 4.3 Recovery
 
 On open, sealed segments are trusted (I3) after a sanity check of their index files
 (rebuilt by a scan if absent or inconsistent). The active segment is scanned from its
-start: each batch must have a sane length, magic 2, the expected base offset ordering and
-a correct CRC. The scan stops at the first batch that fails, the file is truncated there,
+start: each batch must have a sane length, magic 2 and a correct CRC. The batch checksum
+does not cover the base offset or the leader epoch (the format leaves them outside so a
+broker can rewrite them), so those two are checked against what the log knows
+independently: offsets must be contiguous (I1; merely increasing in a compacted log) and
+the epoch must match the epoch table (I7). The scan stops at the first batch that fails,
+the file is truncated there,
 and the active segment's indexes are rebuilt from the scan. The epoch table is then cut
 back to the log end (I5). A clean-shutdown marker skips the scan.
 
@@ -240,16 +258,16 @@ to vote until re-synced from the leader. Not planned; written down so nobody ass
 The log API is designed for Raft now, though M1 only exercises part of it:
 
 ```go
-Append(batch, epoch) (base, last)       // leader path: assigns offsets
-AppendAt(batch)                         // follower path (M3): offsets already assigned
+Append(batch) (base, last)              // leader path: assigns offsets, stamps the current epoch
+AppendAt(batch)                         // follower path (M3): offset and epoch already assigned
 TruncateTo(offset)                      // drop a suffix (M3: conflicting uncommitted entries)
 StartEpoch(epoch)                       // record (epoch, current log end) in the epoch table
 EpochAt(offset), EndOffsetFor(epoch)    // position checks
 LastPosition() (epoch, logEnd)          // the log's "last entry" for elections
 Read(offset, maxBytes, upTo)            // whole batches below a bound (the high watermark)
 OffsetForTimestamp(ts)
-Sync()                                  // make everything appended so far durable
-DeleteSegmentsBefore / retention
+Sync(), Synced()                        // make everything appended so far durable; how far that is
+Retain(now, upTo)                       // retention, never above the high watermark
 ```
 
 ### 4.5 Retention and compaction
@@ -324,8 +342,10 @@ between Raft indexes and Kafka offsets:
   held durably by a quorum, and it only moves once that position's epoch is the leader's
   own term (the marker or anything after it). The high watermark is the offset part of
   the commit point. Followers learn it from AppendEntries.
-- **M1 is the degenerate case**: one voter, which starts a new epoch on every start-up,
-  writes the marker, and commits as soon as its own log is durable.
+- **M1 is the degenerate case**: one voter, which starts a new epoch every time it opens
+  a partition, writes the marker (`Log.StartEpoch`), and commits as soon as its own log is
+  durable (`partition.advance` in `internal/core/partition.go`, the one function M3
+  changes to count a quorum).
 
 Leader changes reach clients the way Kafka's do: Metadata responses name the current
 leader and epoch; a request to a non-leader gets `NOT_LEADER_OR_FOLLOWER`; a request
@@ -416,3 +436,23 @@ Status: implemented (M1).
   needs a reference count so retention cannot remove a segment being sent.
 - Decompress on the broker, to validate inner records and compact any topic.
 - Dynamic membership and partition reassignment.
+
+## 13. Known limits of the current build (milestone 1)
+
+Stated here so that nobody has to discover them:
+
+- One node. No replication, consumer groups, committed offsets, idempotent producer or
+  transactions yet; their API keys are not advertised (FindCoordinator excepted, 3).
+- Topics are never created on demand: a Metadata request for an unknown topic gets
+  `UNKNOWN_TOPIC_OR_PARTITION`, as Kafka does with `auto.create.topics.enable=false`.
+- The broker does not decompress. Inside a compressed batch it validates nothing beyond
+  the header and checksum, and offset-by-timestamp and max-timestamp lookups resolve to
+  the batch (its first and last offset respectively), not the exact record (4.5).
+- No fetch sessions; ListOffsets up to v8; DescribeConfigs for topics only; five topic
+  configs (`retention.ms`, `retention.bytes`, `segment.bytes`, `max.message.bytes`,
+  `cleanup.policy=delete`), anything else is `INVALID_CONFIG`.
+- Retention never removes the active segment (Kafka rolls an expired active segment and
+  removes it).
+- Starting a new epoch on every partition at start-up costs one small synced file write
+  per partition, so start-up time grows with the partition count.
+- No authentication, TLS, quotas or ACLs.

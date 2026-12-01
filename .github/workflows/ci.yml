@@ -1,0 +1,105 @@
+name: ci
+
+# Two jobs. "test" is the fast suite and runs on every push. "matrix" is gate G1:
+# every client cell against real Apache Kafka and then against Heartwood, with the
+# same scripts used locally. On Linux the Kafka leg also covers topic deletion,
+# which cannot run on the Windows development machine.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+    inputs:
+      recovery_scale:
+        description: "Multiplier for the storage-recovery trial counts in the reports job"
+        default: "10"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HEARTWOOD_DATA: ${{ github.workspace }}/.data
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: matrix/go.sum
+      - name: Fast suite
+        run: scripts/test.sh
+
+  matrix:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: matrix/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v5
+      - name: Cache the pinned Kafka distribution
+        uses: actions/cache@v4
+        with:
+          path: .data/kafka_2.13-4.4.0
+          key: kafka-2.13-4.4.0
+      - name: Fetch Kafka (the oracle) and verify its checksum
+        run: scripts/fetch-kafka.sh
+      - name: Install the clients at their pins
+        run: scripts/setup-clients.sh
+      - name: Client matrix, Kafka leg then Heartwood leg
+        run: scripts/matrix.sh -report "$GITHUB_WORKSPACE/reports/matrix-ci.json"
+      - name: Fault-injection tools available on this runner (needed from milestone 3)
+        if: always()
+        run: |
+          sudo iptables -V || echo "iptables: not available"
+          tc -V || echo "tc: not available"
+      - name: Upload the matrix report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matrix-report
+          path: reports/matrix-ci.json
+
+  reports:
+    # Long randomised runs: only on request.
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: matrix/go.sum
+      - name: Regenerate the test-derived reports at scale
+        env:
+          HEARTWOOD_RECOVERY_SCALE: ${{ inputs.recovery_scale }}
+        run: scripts/reports.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: reports/*.json
