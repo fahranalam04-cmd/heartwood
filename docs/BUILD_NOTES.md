@@ -66,7 +66,22 @@ counters out of suspicion at how quickly it passed. Fix: the bookkeeping, plus a
 assertion in the test that the script produced a minimum number of outputs, so an idle
 script fails instead of passing.
 
-**7. Smaller things.**
+**7. Kafka's own tool rejected Heartwood's index files.**
+The design claimed "segment and index files use Kafka's on-disk formats". The first time
+`kafka-dump-log` was pointed at files Heartwood had written (`hw-matrix -dump-log`) the
+segment files passed and every index file failed: `Index offset: 163, log offset: 180`.
+Kafka keys an index entry by the *last* offset of the batch it points at; Heartwood had
+used the first. Lookups worked either way, so no test of Heartwood's own could have
+noticed. Fixed by adopting Kafka's convention; the check now reads 7 segments, 135
+batches and 12 index files clean on every Heartwood leg of the matrix.
+
+**8. Recovery spent its time clearing memory.**
+The recovery test took 16.7 s for 1500 trials on an in-memory disk. A CPU profile showed
+`memclrNoHeapPointers` on top: every segment scan allocated a one-megabyte read buffer,
+whatever the segment's size. Sizing the buffer to the segment made it 0.44 s. It would
+have cost real start-up time on a broker with many small partitions.
+
+**9. Smaller things.**
 - The confluent-kafka `AdminClient` was a temporary; Python collected it before its
   future resolved (`_DESTROY: Broker handle destroyed`). Real Kafka showed it, so the
   test was wrong, not the broker.

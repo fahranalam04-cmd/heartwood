@@ -72,13 +72,13 @@ const (
 )
 
 type offsetIndexEntry struct {
-	rel uint32 // batch base offset - segment base
-	pos uint32 // byte position of the batch in the segment
+	rel uint32 // last offset of a batch, relative to the segment base
+	pos uint32 // byte position at which that batch starts
 }
 
 type timeIndexEntry struct {
 	ts  int64  // largest timestamp in the segment up to and including this batch
-	rel uint32 // base offset (relative) of the batch holding that timestamp
+	rel uint32 // last offset (relative) of the batch holding that timestamp
 }
 
 // segment is one <base>.log file with its two sparse indexes.
@@ -218,7 +218,9 @@ func (l *Log) appendBatch(batch []byte, h record.Header) error {
 
 // note updates a segment's in-memory state for a batch at byte position pos.
 func (s *segment) note(h record.Header, pos int64, interval int) {
-	rel := uint32(h.BaseOffset - s.base)
+	// Kafka's convention, which kafka-dump-log checks: an index entry carries the
+	// batch's last offset and the position where the batch starts.
+	rel := uint32(h.LastOffset() - s.base)
 	if h.MaxTimestamp > s.maxTs {
 		s.maxTs, s.maxTsRel = h.MaxTimestamp, rel
 	}
@@ -336,8 +338,8 @@ func (l *Log) segmentFor(offset int64) int {
 }
 
 // seek returns the byte position of the first batch in s whose last offset is at
-// or after offset (s.size if there is none), using the sparse index and then
-// walking batch headers.
+// or after offset (s.size if there is none). The sparse index gives the start of a
+// batch that ends at or before offset; batch headers are walked from there.
 func (l *Log) seek(s *segment, offset int64) (int64, error) {
 	pos := int64(0)
 	if offset > s.base {

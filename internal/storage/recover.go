@@ -198,7 +198,7 @@ func (l *Log) scan(s *segment, from, size int64, checkCRC, reindex bool) (int64,
 	if !reindex {
 		s.sinceIndex = 0
 		if len(s.index) > 0 {
-			expect = s.base + int64(s.index[len(s.index)-1].rel)
+			expect = -1 // resuming mid-segment: the first batch's offset is taken as found
 		}
 	}
 	buf := make([]byte, min(int64(scanChunk), max(size-from, 0))) // no megabyte buffer for a small segment
@@ -235,7 +235,7 @@ func (l *Log) scan(s *segment, from, size int64, checkCRC, reindex bool) (int64,
 		// does not cover, so they are checked against what the log itself knows:
 		// offsets are contiguous (or merely increasing, in a compacted log), and the
 		// epoch is the one the epoch table gives for that offset.
-		if h.BaseOffset < expect || (h.BaseOffset != expect && !l.cfg.Compacted) {
+		if expect >= 0 && (h.BaseOffset < expect || (h.BaseOffset != expect && !l.cfg.Compacted)) {
 			break
 		}
 		if checkCRC && h.LeaderEpoch != l.EpochAt(h.BaseOffset) {
@@ -252,7 +252,7 @@ func (l *Log) scan(s *segment, from, size int64, checkCRC, reindex bool) (int64,
 			s.note(h, pos, l.cfg.IndexIntervalBytes)
 		} else {
 			if h.MaxTimestamp > s.maxTs {
-				s.maxTs, s.maxTsRel = h.MaxTimestamp, uint32(h.BaseOffset-s.base)
+				s.maxTs, s.maxTsRel = h.MaxTimestamp, uint32(h.LastOffset()-s.base)
 			}
 			s.sinceIndex += h.Size()
 			s.size = pos + int64(h.Size())
