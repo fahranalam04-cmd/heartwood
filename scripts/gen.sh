@@ -5,9 +5,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 (cd protocol/definitions && sha256sum --check --quiet SHA256SUMS)
+(cd protocol/definitions-coordinator && sha256sum --check --quiet SHA256SUMS)
 fingerprint() { cat kmsg/*.gen.go kmsg/fill_gen_test.go protocol/MESSAGES.md | sha256sum; ls kmsg | sha256sum; }
 before="$(fingerprint)"
-go run ./cmd/kgen -in protocol/definitions -own protocol/internal -out kmsg -pkg kmsg -table protocol/MESSAGES.md
+go run ./cmd/kgen -in protocol/definitions -extra protocol/definitions-coordinator -own protocol/internal -out kmsg -pkg kmsg -table protocol/MESSAGES.md
 if [ "${1:-}" = "--check" ]; then
   if [ "$before" != "$(fingerprint)" ]; then
     git status --short -- kmsg protocol

@@ -120,6 +120,10 @@ Headers and data types:
 | SnapshotFooterRecord | data | 0 | 0+ |
 | SnapshotHeaderRecord | data | 0 | 0+ |
 | VotersRecord | data | 0 | 0+ |
+| GroupMetadataKey | coordinator-key | 0 | none |
+| GroupMetadataValue | coordinator-value | 0-4 | 4+ |
+| OffsetCommitKey | coordinator-key | 0 | none |
+| OffsetCommitValue | coordinator-value | 0-4 | 4+ |
 
 Heartwood's own formats (from `protocol/internal/`, not part of the Kafka protocol):
 

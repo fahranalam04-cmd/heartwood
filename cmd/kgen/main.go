@@ -20,21 +20,29 @@ import (
 func main() {
 	in := flag.String("in", "protocol/definitions", "directory of Apache Kafka's JSON message definitions")
 	own := flag.String("own", "", "directory of Heartwood's own definitions in the same language (optional)")
+	extra := flag.String("extra", "", "a further directory of Apache Kafka definitions (optional)")
 	out := flag.String("out", "kmsg", "output directory")
 	pkg := flag.String("pkg", "kmsg", "Go package name")
 	table := flag.String("table", "", "also write a Markdown table of all definitions to this file")
 	fill := flag.Bool("fill", true, "also generate fill_gen_test.go for the round-trip property tests")
 	flag.Parse()
-	if err := run(*in, *own, *out, *pkg, *table, *fill); err != nil {
+	if err := run(*in, *extra, *own, *out, *pkg, *table, *fill); err != nil {
 		fmt.Fprintln(os.Stderr, "kgen:", err)
 		os.Exit(1)
 	}
 }
 
-func run(in, own, out, pkg, table string, fill bool) error {
+func run(in, extra, own, out, pkg, table string, fill bool) error {
 	msgs, err := kgen.LoadDir(in, false)
 	if err != nil {
 		return err
+	}
+	if extra != "" {
+		more, err := kgen.LoadDir(extra, false)
+		if err != nil {
+			return err
+		}
+		msgs = append(msgs, more...)
 	}
 	if own != "" {
 		more, err := kgen.LoadDir(own, true)

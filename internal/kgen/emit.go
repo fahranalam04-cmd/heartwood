@@ -582,6 +582,11 @@ func EmitMessage(pkg string, m *Message) ([]byte, error) {
 			return nil, fmt.Errorf("%s: %w", m.File, err)
 		}
 	}
+	if m.IsRecord {
+		e.p("// RecordType returns the coordinator record type %s belongs to.", m.Name)
+		e.p("func (*%s) RecordType() int16 { return %d }", m.Name, m.RecordType)
+		e.p("")
+	}
 	if m.Kind == "request" || m.Kind == "response" {
 		e.p("// APIKey returns the API key of %s.", m.Name)
 		e.p("func (*%s) APIKey() int16 { return %d }", m.Name, m.APIKey)
@@ -703,7 +708,7 @@ func EmitTable(msgs []*Message) ([]byte, error) {
 	}
 	b.WriteString("\nHeaders and data types:\n\n| Name | Kind | Versions | Flexible |\n|---|---|---|---|\n")
 	for _, m := range msgs {
-		if (m.Kind == "header" || m.Kind == "data") && !m.Own {
+		if m.Kind != "request" && m.Kind != "response" && !m.Own {
 			fmt.Fprintf(&b, "| %s | %s | %v | %v |\n", m.Name, m.Kind, m.Valid, m.Flexible)
 		}
 	}

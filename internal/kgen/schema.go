@@ -209,17 +209,21 @@ func (v vrange) String() string {
 
 // Message is a resolved definition file.
 type Message struct {
-	File     string
-	Own      bool // a Heartwood definition, not one of Apache Kafka's
-	Name     string
-	Kind     string // request, response, header, data
-	APIKey   int16  // -1 for headers and data
-	Valid    vrange
-	Flexible vrange
-	Unstable bool
-	Listen   []string
-	Root     *Struct
-	Structs  []*Struct // Root first, then nested structs in definition order
+	File string
+	Own  bool // a Heartwood definition, not one of Apache Kafka's
+	// IsRecord marks a coordinator-key or coordinator-value definition; RecordType
+	// is the number Kafka writes in front of such a record's key.
+	IsRecord   bool
+	RecordType int16
+	Name       string
+	Kind       string // request, response, header, data
+	APIKey     int16  // -1 for headers and data
+	Valid      vrange
+	Flexible   vrange
+	Unstable   bool
+	Listen     []string
+	Root       *Struct
+	Structs    []*Struct // Root first, then nested structs in definition order
 }
 
 // Struct is one generated Go struct.
@@ -274,6 +278,13 @@ func resolve(raw *rawMessage, file string) (*Message, error) {
 		}
 		m.APIKey = *raw.APIKey
 	case "header", "data":
+	case "coordinator-key", "coordinator-value":
+		// Records of Kafka's group coordinator log. Their "apiKey" is the record
+		// type, which is written in front of the key.
+		if raw.APIKey == nil {
+			return nil, fmt.Errorf("%s without a record type", raw.Type)
+		}
+		m.RecordType, m.IsRecord = *raw.APIKey, true
 	default:
 		return nil, fmt.Errorf("unknown message type %q", raw.Type)
 	}

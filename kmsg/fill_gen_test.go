@@ -199,6 +199,10 @@ var generatedMessages = []generatedMessage{
 	{name: "WriteShareGroupStateResponse", kind: "response", apiKey: 85, min: 0, max: 1, new: func() fillable { return new(WriteShareGroupStateResponse) }},
 	{name: "WriteTxnMarkersRequest", kind: "request", apiKey: 27, min: 1, max: 2, new: func() fillable { return new(WriteTxnMarkersRequest) }},
 	{name: "WriteTxnMarkersResponse", kind: "response", apiKey: 27, min: 1, max: 2, new: func() fillable { return new(WriteTxnMarkersResponse) }},
+	{name: "GroupMetadataKey", kind: "coordinator-key", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(GroupMetadataKey) }},
+	{name: "GroupMetadataValue", kind: "coordinator-value", apiKey: -1, min: 0, max: 4, new: func() fillable { return new(GroupMetadataValue) }},
+	{name: "OffsetCommitKey", kind: "coordinator-key", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(OffsetCommitKey) }},
+	{name: "OffsetCommitValue", kind: "coordinator-value", apiKey: -1, min: 0, max: 4, new: func() fillable { return new(OffsetCommitValue) }},
 	{name: "MetaTopicCreated", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicCreated) }},
 	{name: "MetaTopicDeleted", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicDeleted) }},
 }
@@ -7109,6 +7113,65 @@ func (m *WriteTxnMarkersResponseWritableTxnMarkerTopicResult) fill(g *filler, ve
 func (m *WriteTxnMarkersResponseWritableTxnMarkerPartitionResult) fill(g *filler, version int16) {
 	m.PartitionIndex = g.int32()
 	m.ErrorCode = g.int16()
+}
+
+func (m *GroupMetadataKey) fill(g *filler, version int16) {
+	m.Group = g.str()
+}
+
+func (m *GroupMetadataValue) fill(g *filler, version int16) {
+	m.ProtocolType = g.str()
+	m.Generation = g.int32()
+	m.Protocol = g.nullableStr(true)
+	m.Leader = g.nullableStr(true)
+	if version >= 2 {
+		m.CurrentStateTimestamp = g.int64()
+	}
+	if n := g.arrayLen(false, false); n < 0 {
+		m.Members = nil
+	} else {
+		m.Members = make([]GroupMetadataValueMemberMetadata, n)
+		for i := range m.Members {
+			m.Members[i].SetDefaults()
+			m.Members[i].fill(g, version)
+		}
+	}
+}
+
+func (m *GroupMetadataValueMemberMetadata) fill(g *filler, version int16) {
+	m.MemberId = g.str()
+	if version >= 3 {
+		m.GroupInstanceId = g.nullableStr(true)
+	}
+	m.ClientId = g.str()
+	m.ClientHost = g.str()
+	if version >= 1 {
+		m.RebalanceTimeout = g.int32()
+	}
+	m.SessionTimeout = g.int32()
+	m.Subscription = g.bytes(false, false)
+	m.Assignment = g.bytes(false, false)
+}
+
+func (m *OffsetCommitKey) fill(g *filler, version int16) {
+	m.Group = g.str()
+	m.Topic = g.str()
+	m.Partition = g.int32()
+}
+
+func (m *OffsetCommitValue) fill(g *filler, version int16) {
+	m.Offset = g.int64()
+	if version >= 3 {
+		m.LeaderEpoch = g.int32()
+	}
+	m.Metadata = g.str()
+	m.CommitTimestamp = g.int64()
+	if version == 1 {
+		m.ExpireTimestamp = g.int64()
+	}
+	if version >= 4 {
+		m.TopicId = g.uuid()
+	}
 }
 
 func (m *MetaTopicCreated) fill(g *filler, version int16) {
