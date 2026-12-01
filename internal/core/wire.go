@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // ErrUnsupported is returned by ParseRequest for an API key or version the broker

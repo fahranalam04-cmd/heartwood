@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"testing"
 
-	"heartwood/internal/record"
-	"heartwood/internal/storage"
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/storage"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // harness drives a Node the way a host does, but through the wire encoding in

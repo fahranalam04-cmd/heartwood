@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"heartwood/internal/testreport"
+	"github.com/fahranalam04-cmd/heartwood/internal/testreport"
 )
 
 // The frames under protocol/captures were recorded by a proxy sitting between the

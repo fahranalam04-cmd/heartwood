@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"heartwood/internal/kgen"
+	"github.com/fahranalam04-cmd/heartwood/internal/kgen"
 )
 
 func main() {

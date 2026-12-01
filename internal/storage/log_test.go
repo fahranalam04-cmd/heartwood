@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
 )
 
 // batchOf builds a batch of n records whose timestamps are ts, ts+1, ...

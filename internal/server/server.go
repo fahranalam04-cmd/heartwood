@@ -18,8 +18,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"heartwood/internal/core"
-	"heartwood/internal/storage"
+	"github.com/fahranalam04-cmd/heartwood/internal/core"
+	"github.com/fahranalam04-cmd/heartwood/internal/storage"
 )
 
 // Config configures a Server.

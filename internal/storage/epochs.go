@@ -6,7 +6,7 @@ import (
 	"hash/crc32"
 	"strings"
 
-	"heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
 )
 
 // The epoch table is stored in the small file "epochs", replaced atomically on

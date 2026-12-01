@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"heartwood/internal/core"
-	"heartwood/internal/record"
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/internal/core"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 func startTest(t *testing.T, dir string) *Server {

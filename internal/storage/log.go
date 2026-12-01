@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
 )
 
 // Config holds a log's tunables. The zero value is not usable; start from

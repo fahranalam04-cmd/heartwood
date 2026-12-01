@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"heartwood/internal/record"
-	"heartwood/internal/storage"
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/storage"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // Cluster metadata is a state machine fed by a log of records (DESIGN.md 5). A

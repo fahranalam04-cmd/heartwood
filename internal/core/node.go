@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"heartwood/internal/storage"
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/internal/storage"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // FsyncPolicy says when appended data is made durable and what an

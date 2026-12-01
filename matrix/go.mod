@@ -1,4 +1,4 @@
-module heartwood/matrix
+module github.com/fahranalam04-cmd/heartwood/matrix
 
 go 1.27.4
 

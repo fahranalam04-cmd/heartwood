@@ -20,8 +20,8 @@ import (
 	"strings"
 	"syscall"
 
-	"heartwood/internal/core"
-	"heartwood/internal/server"
+	"github.com/fahranalam04-cmd/heartwood/internal/core"
+	"github.com/fahranalam04-cmd/heartwood/internal/server"
 )
 
 // version is set at release builds with -ldflags "-X main.version=...".

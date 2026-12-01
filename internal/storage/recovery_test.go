@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"heartwood/internal/record"
-	"heartwood/internal/testreport"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/testreport"
 )
 
 // This file is the storage-recovery part of gate G3. A trial writes a random

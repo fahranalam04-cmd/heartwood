@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // api is one API key the broker serves and the versions it serves it at.

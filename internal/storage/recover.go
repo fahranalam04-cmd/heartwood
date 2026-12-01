@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
 )
 
 // Open opens the log in dir, creating it (starting at offset 0) if the directory

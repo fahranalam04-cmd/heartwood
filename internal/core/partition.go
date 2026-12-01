@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"heartwood/internal/storage"
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/internal/storage"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // partition is this node's replica of one partition: its log plus the replication

@@ -3,7 +3,7 @@ package core
 import (
 	"sort"
 
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 const noAuthorizedOperations = -2147483648 // "not requested": Heartwood has no ACLs

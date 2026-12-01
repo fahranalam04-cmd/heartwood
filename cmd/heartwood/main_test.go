@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"heartwood/internal/core"
+	"github.com/fahranalam04-cmd/heartwood/internal/core"
 )
 
 func TestSettingsPrecedence(t *testing.T) {

@@ -120,9 +120,7 @@ from the batch headers. A test damages the file five ways and requires every bat
 Reported by an independent run: `heartwood/internal/server` failed once under
 `scripts/test.sh`, then passed ten times alone. Reproduced by running the full suite
 eight times in a row: two failures, both the same line of a different file,
-`rename ...
-ode.tmp ...
-ode: The process cannot access the file because it is being
+`rename <dir>/node.tmp <dir>/node: The process cannot access the file because it is being
 used by another process` (and the same for `clean-shutdown.tmp`). Every atomic file
 replace in the broker is write, sync, close, rename; the rename was losing a race with
 something outside the process.

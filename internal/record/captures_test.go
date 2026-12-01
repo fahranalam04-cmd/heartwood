@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"heartwood/internal/testreport"
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/internal/testreport"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // TestValidateBatchesFromRealClients runs Validate over every record batch found

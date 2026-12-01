@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"heartwood/internal/record"
-	"heartwood/internal/testreport"
-	"heartwood/kmsg"
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
+	"github.com/fahranalam04-cmd/heartwood/internal/testreport"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 func TestApiVersionsIsTheHandlerTable(t *testing.T) {

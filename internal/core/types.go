@@ -11,7 +11,7 @@
 // internal/detlint enforces the rules that keep this package deterministic.
 package core
 
-import "heartwood/kmsg"
+import "github.com/fahranalam04-cmd/heartwood/kmsg"
 
 // Time is the current time, supplied by the host with every event.
 type Time struct {

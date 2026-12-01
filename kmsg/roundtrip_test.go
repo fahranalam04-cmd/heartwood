@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"heartwood/internal/testreport"
+	"github.com/fahranalam04-cmd/heartwood/internal/testreport"
 )
 
 // fillable is implemented (in fill_gen_test.go) by every generated type.
