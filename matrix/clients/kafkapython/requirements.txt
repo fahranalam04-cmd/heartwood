@@ -1,3 +1,6 @@
 kafka-python==3.0.13
-# Optional codecs kafka-python itself delegates to (its extras: lz4, snappy, zstd).
-cramjam
+# The codec libraries kafka-python itself delegates to (its extras: snappy, lz4, zstd).
+python-snappy==0.7.3
+cramjam==2.14.0
+lz4==4.4.5
+zstandard==0.25.0

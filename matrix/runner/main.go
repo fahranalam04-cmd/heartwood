@@ -112,6 +112,7 @@ func main() {
 	reportPath := flag.String("report", "", "report file (default reports/matrix.json; none to skip)")
 	summaryOnly := flag.Bool("summary", false, "recompute the summary from the report and write reports/MATRIX.md")
 	keep := flag.Bool("keep", false, "keep the run directory (broker logs and data)")
+	unsafeKafka := flag.Bool("unsafe-kafka-ops", false, "on Windows, also run against Kafka the operations marked ci-linux (they may shut Kafka down)")
 	bin := flag.String("heartwood-bin", "", "heartwood binary (default: build ./cmd/heartwood)")
 	flag.Parse()
 
@@ -169,6 +170,9 @@ func main() {
 	switch *target {
 	case "kafka":
 		rec = newRecorder()
+		if *capture != "" {
+			rec.load(*capture)
+		}
 		b, err = startKafka(ctx, data, runDir, rec)
 	case "heartwood":
 		if *bin == "" {
@@ -230,7 +234,7 @@ func main() {
 			if *opsFlag == "" && def.milestone(cdef.ID, odef.ID) > *milestone {
 				continue
 			}
-			if *target == "kafka" && odef.KafkaLeg == "ci-linux" && runtime.GOOS == "windows" {
+			if *target == "kafka" && odef.KafkaLeg == "ci-linux" && runtime.GOOS == "windows" && !*unsafeKafka {
 				continue // see matrix.json: this would shut real Kafka down on Windows
 			}
 			if !b.alive() {

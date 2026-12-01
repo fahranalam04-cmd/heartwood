@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha1"
 	"encoding/binary"
 	"encoding/hex"
@@ -193,6 +194,33 @@ func newRecorder() *recorder {
 	return &recorder{seen: map[string]bool{}, samples: map[string][]sample{}, counts: map[string]map[int16]map[int16]int{}}
 }
 
+// load reads the samples already in a capture directory, so that several runs
+// (for example the per-client topic-delete runs, each of which ends with Kafka
+// shutting down on Windows) accumulate into one corpus.
+func (r *recorder) load(dir string) {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		for {
+			var s sample
+			if dec.Decode(&s) != nil {
+				break
+			}
+			frame, err := hex.DecodeString(s.Hex)
+			if err != nil {
+				continue
+			}
+			r.client, r.op = s.Client, s.Op
+			r.addSample(s.Dir, s.Key, s.Version, frame)
+		}
+	}
+	r.client, r.op = "", ""
+}
+
 func (r *recorder) label(client, op string) {
 	if r == nil {
 		return
@@ -220,7 +248,11 @@ func (r *recorder) add(dir string, key, version int16, frame []byte) {
 		}
 		r.counts[r.client][key][version]++
 	}
-	if len(frame) > maxSampleBytes {
+	r.addSample(dir, key, version, frame)
+}
+
+func (r *recorder) addSample(dir string, key, version int16, frame []byte) {
+	if len(frame) > maxSampleBytes || len(frame) < 4 || (dir == "req" && len(frame) < 8) {
 		return
 	}
 	// De-duplicate ignoring the correlation id, which differs on every request.

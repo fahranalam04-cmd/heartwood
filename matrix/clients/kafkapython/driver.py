@@ -54,8 +54,9 @@ elif op == "describe-topic":
     t = KafkaAdminClient(**base).describe_topics([a["topic"]])[0]
     if t.get("error_code"):
         fail(t)
-    result({"partitions": [{"partition": p["partition"], "leader": p["leader"]}
-                           for p in sorted(t["partitions"], key=lambda p: p["partition"])]})
+    # kafka-python 3 names the fields after the protocol definition.
+    result({"partitions": [{"partition": p["partition_index"], "leader": p["leader_id"]}
+                           for p in sorted(t["partitions"], key=lambda p: p["partition_index"])]})
 elif op == "delete-topic":
     KafkaAdminClient(**base).delete_topics([a["topic"]])
     result({})

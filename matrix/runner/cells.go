@@ -17,7 +17,7 @@ type sizes struct {
 
 var (
 	fullSizes  = sizes{produce: 500, seed: 300, after: 50, fromOffset: 123, tsIndex: 100, producePad: 180}
-	smallSizes = sizes{produce: 20, seed: 30, after: 5, fromOffset: 12, tsIndex: 10, producePad: 10}
+	smallSizes = sizes{produce: 20, seed: 30, after: 5, fromOffset: 12, tsIndex: 10, producePad: 120}
 )
 
 const fetchPad = 20

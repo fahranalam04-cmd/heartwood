@@ -65,7 +65,8 @@ elif op == "describe-topic":
     result({"partitions": [{"partition": p.id, "leader": p.leader}
                            for p in sorted(t.partitions.values(), key=lambda p: p.id)]})
 elif op == "delete-topic":
-    AdminClient(base).delete_topics([a["topic"]])[a["topic"]].result(30)
+    adm = AdminClient(base)  # keep a reference: the future dies with the client
+    adm.delete_topics([a["topic"]])[a["topic"]].result(30)
     result({})
 elif op == "produce":
     result({"acked": produce(a.get("first", 0), a["count"])})

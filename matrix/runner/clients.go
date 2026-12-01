@@ -244,7 +244,7 @@ func (j javaTools) produce(ctx context.Context, a cellArgs, first, count int) er
 	args := []string{"--bootstrap-server", a.Bootstrap, "--topic", a.Topic,
 		"--command-property", "acks=" + strconv.Itoa(a.Acks),
 		"--command-property", "enable.idempotence=false",
-		"--command-property", "compression.type=" + codec,
+		"--compression-codec", codec,
 		"--command-property", "client.id=hw-java-tools",
 		"--reader-property", "parse.key=true", "--reader-property", "key.separator=\t"}
 	out, err := j.tool(ctx, in.String(), "org.apache.kafka.tools.ConsoleProducer", args...)
