@@ -1,0 +1,277 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// Ports. Deliberately not Kafka's defaults: other work on the machine may be using them.
+const (
+	kafkaClientPort   = 39092 // EXTERNAL listener; advertised as the proxy, so clients always go through it
+	kafkaCtrlPort     = 39093
+	kafkaInternalPort = 39094
+	kafkaRefPort      = 39095 // REF listener: the runner's own reader/writer, kept out of the captures
+	proxyPort         = 39192
+	heartwoodPort     = 39292
+)
+
+// broker is a running broker under test.
+type broker struct {
+	name      string // "kafka" or "heartwood"
+	bootstrap string // what clients under test are given
+	refAddr   string // what the runner's reference client uses
+	nodeID    int32
+	proc      *proc
+	logFile   *os.File
+	proxy     *proxy
+	restart   func() error
+}
+
+// alive reports whether the broker process is still running.
+func (b *broker) alive() bool {
+	select {
+	case <-b.proc.done:
+		return false
+	default:
+		return true
+	}
+}
+
+func (b *broker) stop() {
+	if b.proxy != nil {
+		b.proxy.close()
+	}
+	b.proc.kill()
+	if b.logFile != nil {
+		b.logFile.Close()
+	}
+}
+
+// proc is a child process we started. kill hard-kills exactly that process (never
+// anything by name: other work shares this machine) and waits for it to be gone.
+type proc struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+	err  error
+}
+
+func startProc(cmd *exec.Cmd) (*proc, error) {
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	p := &proc{cmd: cmd, done: make(chan struct{})}
+	go func() { p.err = cmd.Wait(); close(p.done) }()
+	return p, nil
+}
+
+func (p *proc) kill() {
+	if p == nil {
+		return
+	}
+	p.cmd.Process.Kill()
+	<-p.done
+}
+
+func exeName(n string) string {
+	if runtime.GOOS == "windows" {
+		return n + ".exe"
+	}
+	return n
+}
+
+func kafkaHome(data string) string { return filepath.Join(data, "kafka_2.13-4.4.0") }
+
+// javaCmd runs a class from the Kafka distribution directly with java. This is what
+// Kafka's own bin scripts do after computing a classpath; going direct gives one
+// process whose PID we own (the .bat wrappers leave a second java.exe behind) and
+// is the same on Windows and Linux.
+func javaCmd(ctx context.Context, data string, heap string, class string, args ...string) *exec.Cmd {
+	home := kafkaHome(data)
+	full := []string{"-Xmx" + heap, "-Djava.awt.headless=true",
+		"-Dlog4j2.configurationFile=" + fileURL(filepath.Join(home, "config", "tools-log4j2.yaml")),
+		"-cp", filepath.Join(home, "libs", "*"), class}
+	return exec.CommandContext(ctx, javaExe(), append(full, args...)...)
+}
+
+var javaPath string
+
+// javaExe returns the real java binary. On Windows the "java" found on PATH is
+// often Oracle's launcher stub, which starts the real JVM as a child; killing the
+// stub then leaves the JVM running. Asking the JVM for java.home and starting
+// <java.home>/bin/java ourselves gives a process we can actually stop.
+func javaExe() string {
+	if javaPath != "" {
+		return javaPath
+	}
+	javaPath = "java"
+	if home := os.Getenv("JAVA_HOME"); home != "" {
+		javaPath = filepath.Join(home, "bin", exeName("java"))
+		return javaPath
+	}
+	out, err := exec.Command("java", "-XshowSettings:properties", "-version").CombinedOutput()
+	if err != nil {
+		return javaPath
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), " = "); ok && k == "java.home" {
+			javaPath = filepath.Join(strings.TrimSpace(v), "bin", exeName("java"))
+		}
+	}
+	return javaPath
+}
+
+func fileURL(p string) string {
+	p = filepath.ToSlash(p)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return "file://" + p
+}
+
+// startKafka formats a fresh data directory and starts a single combined KRaft
+// node. Nothing in the configuration ever deletes a log segment: Apache Kafka on
+// Windows shuts itself down on its first segment deletion (spike report).
+func startKafka(ctx context.Context, data, runDir string, capture *recorder) (*broker, error) {
+	home := kafkaHome(data)
+	if _, err := os.Stat(filepath.Join(home, "libs")); err != nil {
+		return nil, fmt.Errorf("Kafka not found at %s: run scripts/fetch-kafka.sh", home)
+	}
+	logDir := filepath.Join(runDir, "kafka-logs")
+	dataDir := filepath.Join(runDir, "kafka-data")
+	os.MkdirAll(logDir, 0o755)
+	props := fmt.Sprintf(`process.roles=broker,controller
+node.id=1
+controller.quorum.bootstrap.servers=127.0.0.1:%[1]d
+listeners=EXTERNAL://127.0.0.1:%[2]d,INTERNAL://127.0.0.1:%[3]d,REF://127.0.0.1:%[4]d,CONTROLLER://127.0.0.1:%[1]d
+advertised.listeners=EXTERNAL://127.0.0.1:%[5]d,INTERNAL://127.0.0.1:%[3]d,REF://127.0.0.1:%[4]d
+inter.broker.listener.name=INTERNAL
+controller.listener.names=CONTROLLER
+listener.security.protocol.map=CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT,INTERNAL:PLAINTEXT,REF:PLAINTEXT
+log.dirs=%[6]s
+num.partitions=1
+auto.create.topics.enable=false
+offsets.topic.replication.factor=1
+offsets.topic.num.partitions=4
+transaction.state.log.replication.factor=1
+transaction.state.log.min.isr=1
+share.coordinator.state.topic.replication.factor=1
+share.coordinator.state.topic.min.isr=1
+group.initial.rebalance.delay.ms=0
+log.retention.ms=-1
+log.retention.bytes=-1
+log.segment.bytes=1073741824
+`, kafkaCtrlPort, kafkaClientPort, kafkaInternalPort, kafkaRefPort, proxyPort, filepath.ToSlash(dataDir))
+	propsPath := filepath.Join(runDir, "server.properties")
+	if err := os.WriteFile(propsPath, []byte(props), 0o644); err != nil {
+		return nil, err
+	}
+	var id [16]byte
+	rand.Read(id[:])
+	clusterID := base64.RawURLEncoding.EncodeToString(id[:])
+	format := javaCmd(ctx, data, "256m", "kafka.tools.StorageTool", "format", "--standalone", "-t", clusterID, "-c", propsPath)
+	if out, err := format.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("kafka-storage format: %v\n%s", err, out)
+	}
+	b := &broker{name: "kafka", nodeID: 1,
+		bootstrap: fmt.Sprintf("127.0.0.1:%d", proxyPort),
+		refAddr:   fmt.Sprintf("127.0.0.1:%d", kafkaRefPort)}
+	launch := func() error {
+		// The JVM flags are the ones Kafka's own kafka-run-class script uses, with
+		// the heap the spike found sufficient on this laptop.
+		cmd := exec.Command(javaExe(), "-Xms256m", "-Xmx512m", "-server", "-XX:+UseG1GC",
+			"-XX:MaxGCPauseMillis=20", "-XX:InitiatingHeapOccupancyPercent=35",
+			"-XX:+ExplicitGCInvokesConcurrent", "-XX:MaxInlineLevel=15", "-Djava.awt.headless=true",
+			"-Dkafka.logs.dir="+logDir,
+			"-Dlog4j2.configurationFile="+fileURL(filepath.Join(home, "config", "log4j2.yaml")),
+			"-cp", filepath.Join(home, "libs", "*"), "kafka.Kafka", propsPath)
+		lf, err := os.OpenFile(filepath.Join(runDir, "kafka-stdout.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		cmd.Stdout, cmd.Stderr = lf, lf
+		pr, err := startProc(cmd)
+		if err != nil {
+			lf.Close()
+			return err
+		}
+		b.proc, b.logFile = pr, lf
+		return waitPort(ctx, pr, fmt.Sprintf("127.0.0.1:%d", kafkaRefPort), 90*time.Second)
+	}
+	if err := launch(); err != nil {
+		b.stop()
+		return nil, fmt.Errorf("start kafka: %w (see %s)", err, filepath.Join(runDir, "kafka-stdout.log"))
+	}
+	b.restart = func() error {
+		b.proc.kill()
+		b.logFile.Close()
+		return launch()
+	}
+	p, err := startProxy(fmt.Sprintf("127.0.0.1:%d", proxyPort), fmt.Sprintf("127.0.0.1:%d", kafkaClientPort), capture)
+	if err != nil {
+		b.stop()
+		return nil, err
+	}
+	b.proxy = p
+	return b, nil
+}
+
+// startHeartwood starts the broker under test on a fresh data directory.
+func startHeartwood(ctx context.Context, bin, runDir string) (*broker, error) {
+	addr := fmt.Sprintf("127.0.0.1:%d", heartwoodPort)
+	b := &broker{name: "heartwood", nodeID: 1, bootstrap: addr, refAddr: addr}
+	launch := func() error {
+		cmd := exec.Command(bin, "start", "--listen", addr, "--data", filepath.Join(runDir, "heartwood-data"))
+		lf, err := os.OpenFile(filepath.Join(runDir, "heartwood.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		cmd.Stdout, cmd.Stderr = lf, lf
+		pr, err := startProc(cmd)
+		if err != nil {
+			lf.Close()
+			return err
+		}
+		b.proc, b.logFile = pr, lf
+		return waitPort(ctx, pr, addr, 20*time.Second)
+	}
+	if err := launch(); err != nil {
+		b.stop()
+		return nil, fmt.Errorf("start heartwood: %w (see %s)", err, filepath.Join(runDir, "heartwood.log"))
+	}
+	b.restart = func() error {
+		b.proc.kill()
+		b.logFile.Close()
+		return launch()
+	}
+	return b, nil
+}
+
+// waitPort waits until addr accepts TCP connections or the process exits.
+func waitPort(ctx context.Context, p *proc, addr string, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		select {
+		case <-p.done:
+			return fmt.Errorf("process exited during start-up: %v", p.err)
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		c, err := net.DialTimeout("tcp", addr, 500*time.Millisecond)
+		if err == nil {
+			c.Close()
+			return nil
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return fmt.Errorf("%s did not open within %v", addr, limit)
+}

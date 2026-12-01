@@ -1,0 +1,440 @@
+// Command hw-matrix runs the G1 client matrix (matrix/matrix.json): every cell is a
+// scripted test of one unmodified client doing one operation, run against real
+// Apache Kafka (the oracle that proves the test) and against Heartwood.
+//
+//	hw-matrix -target kafka      run the Kafka leg
+//	hw-matrix -target heartwood  run the Heartwood leg
+//	hw-matrix -summary           print the merged summary and write reports/MATRIX.md
+//
+// Results accumulate in reports/matrix.json, one leg at a time.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"time"
+)
+
+type matrixDef struct {
+	Clients []struct {
+		ID, Name, Version, Runtime string
+	} `json:"clients"`
+	Operations []struct {
+		ID        string `json:"id"`
+		Milestone int    `json:"milestone"`
+		KafkaLeg  string `json:"kafka_leg"`
+		Check     string `json:"check"`
+	} `json:"operations"`
+	NotApplicable []struct{ Client, Operation, Reason string } `json:"not_applicable"`
+	Overrides     []struct {
+		Client, Operation, Reason string
+		Milestone                 int
+	} `json:"overrides"`
+}
+
+func (m *matrixDef) notApplicable(client, op string) (string, bool) {
+	for _, n := range m.NotApplicable {
+		if n.Client == client && n.Operation == op {
+			return n.Reason, true
+		}
+	}
+	return "", false
+}
+
+func (m *matrixDef) milestone(client, op string) int {
+	for _, o := range m.Overrides {
+		if o.Client == client && o.Operation == op {
+			return o.Milestone
+		}
+	}
+	for _, o := range m.Operations {
+		if o.ID == op {
+			return o.Milestone
+		}
+	}
+	return 99
+}
+
+type cellResult struct {
+	Status  string  `json:"status"` // pass or fail
+	Detail  string  `json:"detail,omitempty"`
+	Seconds float64 `json:"seconds"`
+}
+
+type legReport struct {
+	Meta             map[string]any              `json:"meta"`
+	Cells            map[string]cellResult       `json:"cells"`
+	ObservedVersions map[string]map[string][]int `json:"observed_request_versions,omitempty"`
+}
+
+type report struct {
+	About   string                `json:"about"`
+	Legs    map[string]*legReport `json:"legs"`
+	Summary map[string]any        `json:"summary"`
+	Cells   map[string]string     `json:"cells"`
+}
+
+func findRepo() string {
+	dir, _ := os.Getwd()
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "matrix", "matrix.json")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			fatal("run hw-matrix from inside the heartwood repository")
+		}
+		dir = parent
+	}
+}
+
+func fatal(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "hw-matrix: "+format+"\n", args...)
+	os.Exit(2)
+}
+
+func main() {
+	target := flag.String("target", "", "kafka or heartwood")
+	clientsFlag := flag.String("clients", "", "comma-separated client ids (default: all)")
+	opsFlag := flag.String("ops", "", "comma-separated operation ids (default: all up to -milestone)")
+	milestone := flag.Int("milestone", 1, "run cells whose milestone is at most this")
+	capture := flag.String("capture", "", "Kafka leg only: write captured frames to this directory")
+	small := flag.Bool("small", false, "use the small workload (for capture runs)")
+	reportPath := flag.String("report", "", "report file (default reports/matrix.json; none to skip)")
+	summaryOnly := flag.Bool("summary", false, "recompute the summary from the report and write reports/MATRIX.md")
+	keep := flag.Bool("keep", false, "keep the run directory (broker logs and data)")
+	bin := flag.String("heartwood-bin", "", "heartwood binary (default: build ./cmd/heartwood)")
+	flag.Parse()
+
+	repo := findRepo()
+	data := os.Getenv("HEARTWOOD_DATA")
+	if data == "" {
+		data = filepath.Join(repo, ".data")
+	}
+	var def matrixDef
+	raw, err := os.ReadFile(filepath.Join(repo, "matrix", "matrix.json"))
+	if err != nil {
+		fatal("%v", err)
+	}
+	if err := json.Unmarshal(raw, &def); err != nil {
+		fatal("matrix.json: %v", err)
+	}
+	if *reportPath == "" {
+		*reportPath = filepath.Join(repo, "reports", "matrix.json")
+	}
+	rep := loadReport(*reportPath)
+	if *summaryOnly {
+		summarize(&def, rep)
+		saveReport(*reportPath, rep)
+		md := filepath.Join(filepath.Dir(*reportPath), "MATRIX.md")
+		os.WriteFile(md, []byte(markdown(&def, rep)), 0o644)
+		printSummary(rep)
+		return
+	}
+	if *target != "kafka" && *target != "heartwood" {
+		fatal("-target must be kafka or heartwood")
+	}
+
+	want := func(list, id string) bool {
+		if list == "" {
+			return true
+		}
+		for _, x := range strings.Split(list, ",") {
+			if strings.TrimSpace(x) == id {
+				return true
+			}
+		}
+		return false
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	runID := time.Now().UTC().Format("0102150405")
+	runDir := filepath.Join(data, "runs", runID+"-"+*target)
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		fatal("%v", err)
+	}
+
+	var rec *recorder
+	var b *broker
+	switch *target {
+	case "kafka":
+		rec = newRecorder()
+		b, err = startKafka(ctx, data, runDir, rec)
+	case "heartwood":
+		if *bin == "" {
+			*bin = filepath.Join(data, "bin", exeName("heartwood"))
+			build := exec.Command("go", "build", "-o", *bin, "./cmd/heartwood")
+			build.Dir = repo
+			if out, berr := build.CombinedOutput(); berr != nil {
+				fatal("build heartwood: %v\n%s", berr, out)
+			}
+		}
+		b, err = startHeartwood(ctx, *bin, runDir)
+	}
+	if err != nil {
+		fatal("%v", err)
+	}
+	stopped := false
+	shutdown := func() {
+		if !stopped {
+			stopped = true
+			b.stop()
+			if !*keep {
+				// On Windows a just-killed process can hold its files a moment longer.
+				for i := 0; i < 20 && os.RemoveAll(runDir) != nil; i++ {
+					time.Sleep(250 * time.Millisecond)
+				}
+			}
+		}
+	}
+	defer shutdown()
+	r := ref{addr: b.refAddr}
+	if err := r.ready(ctx); err != nil {
+		shutdown()
+		fatal("%v", err)
+	}
+
+	clients := buildClients(repo, data)
+	leg := rep.Legs[*target]
+	if leg == nil {
+		leg = &legReport{Cells: map[string]cellResult{}}
+		rep.Legs[*target] = leg
+	}
+	leg.Meta = meta(repo, *target)
+	sz := fullSizes
+	if *small {
+		sz = smallSizes
+	}
+	ran, failed := 0, 0
+	for _, cdef := range def.Clients {
+		if !want(*clientsFlag, cdef.ID) {
+			continue
+		}
+		for _, odef := range def.Operations {
+			if !want(*opsFlag, odef.ID) || ctx.Err() != nil {
+				continue
+			}
+			if _, na := def.notApplicable(cdef.ID, odef.ID); na {
+				continue
+			}
+			if *opsFlag == "" && def.milestone(cdef.ID, odef.ID) > *milestone {
+				continue
+			}
+			if *target == "kafka" && odef.KafkaLeg == "ci-linux" && runtime.GOOS == "windows" {
+				continue // see matrix.json: this would shut real Kafka down on Windows
+			}
+			if !b.alive() {
+				shutdown()
+				saveIfWanted(*reportPath, &def, rep)
+				fatal("the %s broker process exited during the run; see its log with -keep", *target)
+			}
+			rec.label(cdef.ID, odef.ID)
+			c := &cell{ctx: ctx, b: b, ref: r, cl: clients[cdef.ID], clientID: cdef.ID, op: odef.ID, runID: runID, sz: sz}
+			start := time.Now()
+			err := runCell(c)
+			rec.label("", "")
+			res := cellResult{Status: "pass", Seconds: float64(time.Since(start).Milliseconds()) / 1000}
+			if err != nil {
+				res.Status, res.Detail = "fail", err.Error()
+				failed++
+			}
+			ran++
+			leg.Cells[cdef.ID+"/"+odef.ID] = res
+			fmt.Printf("%-9s %-24s %-22s %-4s %5.1fs  %s\n", *target, cdef.ID, odef.ID, res.Status, res.Seconds, res.Detail)
+		}
+	}
+	if rec != nil {
+		if *capture != "" {
+			if _, err := rec.write(*capture); err != nil {
+				fmt.Fprintln(os.Stderr, "capture:", err)
+			}
+		}
+		if table, err := rec.write(filepath.Join(runDir, "captures")); err == nil {
+			if leg.ObservedVersions == nil {
+				leg.ObservedVersions = map[string]map[string][]int{}
+			}
+			for client, keys := range table {
+				if leg.ObservedVersions[client] == nil {
+					leg.ObservedVersions[client] = map[string][]int{}
+				}
+				for k, vs := range keys {
+					leg.ObservedVersions[client][k] = mergeInts(leg.ObservedVersions[client][k], vs)
+				}
+			}
+		}
+	}
+	shutdown()
+	summarize(&def, rep)
+	if *reportPath != "none" {
+		saveReport(*reportPath, rep)
+	}
+	fmt.Printf("%s leg: ran %d cells, %d failed\n", *target, ran, failed)
+	if failed > 0 {
+		os.Exit(1)
+	}
+}
+
+func saveIfWanted(path string, def *matrixDef, rep *report) {
+	summarize(def, rep)
+	if path != "none" {
+		saveReport(path, rep)
+	}
+}
+
+func mergeInts(a, b []int) []int {
+	set := map[int]bool{}
+	for _, x := range append(append([]int{}, a...), b...) {
+		set[x] = true
+	}
+	var out []int
+	for x := range set {
+		out = append(out, x)
+	}
+	sort.Ints(out)
+	return out
+}
+
+func loadReport(path string) *report {
+	rep := &report{Legs: map[string]*legReport{}}
+	if raw, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(raw, rep)
+	}
+	if rep.Legs == nil {
+		rep.Legs = map[string]*legReport{}
+	}
+	rep.About = "Gate G1 client matrix. Written by matrix/runner (hw-matrix); do not edit. A cell passes only if the same test passed against real Apache Kafka and against Heartwood."
+	return rep
+}
+
+func saveReport(path string, rep *report) {
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	out, _ := json.MarshalIndent(rep, "", "  ")
+	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "report:", err)
+	}
+}
+
+func cmdOutput(dir string, name string, args ...string) string {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "unavailable"
+	}
+	return strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
+}
+
+func meta(repo, target string) map[string]any {
+	dirty := cmdOutput(repo, "git", "status", "--porcelain", "--", ".", ":!reports") != ""
+	return map[string]any{
+		"date":       time.Now().UTC().Format(time.RFC3339),
+		"os":         runtime.GOOS + "/" + runtime.GOARCH,
+		"cpus":       runtime.NumCPU(),
+		"go":         runtime.Version(),
+		"java":       cmdOutput(repo, "java", "-version"),
+		"node":       cmdOutput(repo, "node", "--version"),
+		"git_commit": cmdOutput(repo, "git", "rev-parse", "HEAD"),
+		"git_dirty":  dirty,
+		"command":    "hw-matrix " + strings.Join(os.Args[1:], " "),
+		"target":     target,
+		"oracle":     "Apache Kafka 4.4.0 (see conformance/PINS.md)",
+	}
+}
+
+// summarize derives the status of all 108 cells from the two legs. The denominator
+// is always the whole matrix.
+func summarize(def *matrixDef, rep *report) {
+	counts := map[string]int{}
+	rep.Cells = map[string]string{}
+	get := func(leg, id string) string {
+		if l := rep.Legs[leg]; l != nil {
+			return l.Cells[id].Status
+		}
+		return ""
+	}
+	for _, c := range def.Clients {
+		for _, o := range def.Operations {
+			id := c.ID + "/" + o.ID
+			k, h := get("kafka", id), get("heartwood", id)
+			var st string
+			switch _, na := def.notApplicable(c.ID, o.ID); {
+			case na:
+				st = "not_applicable"
+			case k == "fail":
+				st = "invalid_fails_on_kafka"
+			case h == "fail":
+				st = "failed"
+			case h == "pass" && k == "pass":
+				st = "passed"
+			case h == "pass" && o.KafkaLeg == "ci-linux":
+				st = "passed_heartwood_kafka_leg_pending_ci"
+			case h == "pass":
+				st = "passed_heartwood_kafka_leg_not_run"
+			case k == "pass":
+				st = "kafka_only_so_far"
+			default:
+				st = "not_run"
+			}
+			rep.Cells[id] = st
+			counts[st]++
+		}
+	}
+	total := len(def.Clients) * len(def.Operations)
+	rep.Summary = map[string]any{
+		"total":                                 total,
+		"not_applicable":                        counts["not_applicable"],
+		"applicable":                            total - counts["not_applicable"],
+		"passed":                                counts["passed"],
+		"passed_heartwood_kafka_leg_pending_ci": counts["passed_heartwood_kafka_leg_pending_ci"],
+		"passed_heartwood_kafka_leg_not_run":    counts["passed_heartwood_kafka_leg_not_run"],
+		"failed":                                counts["failed"],
+		"invalid_fails_on_kafka":                counts["invalid_fails_on_kafka"],
+		"kafka_only_so_far":                     counts["kafka_only_so_far"],
+		"not_run":                               counts["not_run"],
+	}
+}
+
+func printSummary(rep *report) {
+	out, _ := json.MarshalIndent(rep.Summary, "", "  ")
+	fmt.Println(string(out))
+}
+
+var symbols = map[string]string{
+	"passed": "pass", "not_applicable": "n/a", "failed": "FAIL", "invalid_fails_on_kafka": "INVALID",
+	"passed_heartwood_kafka_leg_pending_ci": "pass*", "passed_heartwood_kafka_leg_not_run": "pass?",
+	"kafka_only_so_far": "kafka only", "not_run": "-",
+}
+
+func markdown(def *matrixDef, rep *report) string {
+	var b strings.Builder
+	b.WriteString("# Client matrix (gate G1)\n\nGenerated by `hw-matrix -summary` from `reports/matrix.json`. Do not edit.\n\n")
+	b.WriteString("| Operation |")
+	for _, c := range def.Clients {
+		b.WriteString(" " + c.ID + " |")
+	}
+	b.WriteString("\n|---|" + strings.Repeat("---|", len(def.Clients)) + "\n")
+	for _, o := range def.Operations {
+		b.WriteString("| " + o.ID + " |")
+		for _, c := range def.Clients {
+			b.WriteString(" " + symbols[rep.Cells[c.ID+"/"+o.ID]] + " |")
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("\n`pass`: passed against Apache Kafka 4.4.0 and against Heartwood. `pass*`: passed against Heartwood; the Kafka leg of this operation runs only in Linux CI. `pass?`: passed against Heartwood, Kafka leg not yet run. `kafka only`: the test is proven against Kafka, Heartwood not yet run or not yet implemented. `-`: not run yet (later milestone). `n/a`: not applicable, reason in `matrix/matrix.json`.\n\n")
+	keys := []string{"total", "not_applicable", "applicable", "passed", "passed_heartwood_kafka_leg_pending_ci", "passed_heartwood_kafka_leg_not_run", "failed", "invalid_fails_on_kafka", "kafka_only_so_far", "not_run"}
+	b.WriteString("| Count | |\n|---|---:|\n")
+	for _, k := range keys {
+		fmt.Fprintf(&b, "| %s | %v |\n", k, rep.Summary[k])
+	}
+	return b.String()
+}

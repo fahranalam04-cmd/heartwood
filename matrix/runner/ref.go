@@ -1,0 +1,157 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
+)
+
+// ref is the runner's own reader and writer, independent of the client under
+// test. It prepares topics and data for a cell and checks what the client did.
+// It is franz-go, used directly against the broker (not through the capture proxy).
+type ref struct{ addr string }
+
+type refRecord struct {
+	Partition int32
+	Offset    int64
+	Key       string
+	Value     string
+	Codec     uint8 // compression bits of the batch the record was stored in
+}
+
+func (r ref) client(opts ...kgo.Opt) (*kgo.Client, error) {
+	base := []kgo.Opt{kgo.SeedBrokers(r.addr), kgo.ClientID("hw-runner"),
+		kgo.DisableIdempotentWrite(), kgo.ProducerBatchCompression(kgo.NoCompression())}
+	return kgo.NewClient(append(base, opts...)...)
+}
+
+func (r ref) ready(ctx context.Context) error {
+	deadline := time.Now().Add(60 * time.Second)
+	var last error
+	for time.Now().Before(deadline) {
+		cl, err := r.client()
+		if err == nil {
+			pctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_, last = kadm.NewClient(cl).ListTopics(pctx)
+			cancel()
+			cl.Close()
+			if last == nil {
+				return nil
+			}
+		} else {
+			last = err
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return fmt.Errorf("broker at %s not ready: %v", r.addr, last)
+}
+
+func (r ref) createTopic(ctx context.Context, topic string, partitions int32) error {
+	cl, err := r.client()
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	resp, err := kadm.NewClient(cl).CreateTopic(ctx, partitions, 1, nil, topic)
+	if err != nil {
+		return err
+	}
+	return resp.Err
+}
+
+// partitions returns the partition count of a topic, or -1 if it does not exist.
+func (r ref) partitions(ctx context.Context, topic string) (int, error) {
+	cl, err := r.client()
+	if err != nil {
+		return 0, err
+	}
+	defer cl.Close()
+	td, err := kadm.NewClient(cl).ListTopics(ctx, topic)
+	if err != nil {
+		return 0, err
+	}
+	t, ok := td[topic]
+	if !ok || errors.Is(t.Err, kerr.UnknownTopicOrPartition) {
+		return -1, nil
+	}
+	if t.Err != nil {
+		return 0, t.Err
+	}
+	return len(t.Partitions), nil
+}
+
+func recordKey(i int) string { return fmt.Sprintf("k-%d", i) }
+
+func recordValue(topic string, i, pad int) string {
+	return fmt.Sprintf("%s-%d-%s", topic, i, strings.Repeat("x", pad))
+}
+
+// seed writes records first..first+count-1 to partition 0, uncompressed, with
+// timestamp t0 + i seconds, one produce request per `per` records.
+func (r ref) seed(ctx context.Context, topic string, first, count, pad int, t0 int64) error {
+	cl, err := r.client(kgo.RecordPartitioner(kgo.ManualPartitioner()))
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	var recs []*kgo.Record
+	for i := first; i < first+count; i++ {
+		recs = append(recs, &kgo.Record{Topic: topic, Partition: 0, Key: []byte(recordKey(i)),
+			Value: []byte(recordValue(topic, i, pad)), Timestamp: time.UnixMilli(t0 + int64(i)*1000)})
+	}
+	return cl.ProduceSync(ctx, recs...).FirstErr()
+}
+
+// readAll reads every partition of the topic from the start. It keeps reading
+// until it has `want` records and a quiet period has passed (so surplus records
+// would be seen too), or until the limit.
+func (r ref) readAll(ctx context.Context, topic string, want int, limit time.Duration) ([]refRecord, error) {
+	n, err := r.partitions(ctx, topic)
+	if err != nil {
+		return nil, err
+	}
+	if n < 0 {
+		return nil, fmt.Errorf("topic %s does not exist", topic)
+	}
+	offs := map[int32]kgo.Offset{}
+	for p := 0; p < n; p++ {
+		offs[int32(p)] = kgo.NewOffset().AtStart()
+	}
+	cl, err := r.client(kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{topic: offs}))
+	if err != nil {
+		return nil, err
+	}
+	defer cl.Close()
+	var out []refRecord
+	deadline := time.Now().Add(limit)
+	quiet := 0
+	for time.Now().Before(deadline) {
+		pctx, cancel := context.WithTimeout(ctx, 700*time.Millisecond)
+		fs := cl.PollFetches(pctx)
+		cancel()
+		for _, e := range fs.Errors() {
+			if !errors.Is(e.Err, context.DeadlineExceeded) && !errors.Is(e.Err, context.Canceled) {
+				return nil, fmt.Errorf("reference read: %w", e.Err)
+			}
+		}
+		before := len(out)
+		fs.EachRecord(func(k *kgo.Record) {
+			out = append(out, refRecord{k.Partition, k.Offset, string(k.Key), string(k.Value), k.Attrs.CompressionType()})
+		})
+		if len(out) == before {
+			quiet++
+		} else {
+			quiet = 0
+		}
+		if len(out) >= want && quiet >= 2 {
+			break
+		}
+	}
+	return out, nil
+}
