@@ -1,0 +1,19 @@
+# build output
+/bin/
+/dist/
+*.exe
+*.test
+*.wasm
+*.prof
+
+# local data: downloaded Kafka, client environments, run scratch (see scripts/)
+/.data/
+node_modules/
+.venv/
+__pycache__/
+
+# editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
