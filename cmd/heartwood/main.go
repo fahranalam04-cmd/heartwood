@@ -83,15 +83,17 @@ var options = []option{
 	{"log-format", "text", "log output format: text or json"},
 }
 
-func start(args []string) error {
+// settings resolves every option from, in increasing precedence: its default, the
+// config file, the environment, the command line.
+func settings(args []string, getenv func(string) (string, bool)) (map[string]string, error) {
 	fs := flag.NewFlagSet("heartwood start", flag.ContinueOnError)
-	configFile := fs.String("config", "", "file of key=value lines (keys as the flags below, without dashes prefix)")
+	configFile := fs.String("config", "", "file of key=value lines; keys are the option names below")
 	flags := map[string]*string{}
 	for _, o := range options {
 		flags[o.name] = fs.String(o.name, "", o.help+" (default "+strconv.Quote(o.def)+")")
 	}
 	if err := fs.Parse(args); err != nil {
-		return err
+		return nil, err
 	}
 	values := map[string]string{}
 	for _, o := range options {
@@ -100,8 +102,9 @@ func start(args []string) error {
 	if *configFile != "" {
 		f, err := os.Open(*configFile)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		defer f.Close()
 		sc := bufio.NewScanner(f)
 		for line := 1; sc.Scan(); line++ {
 			text := strings.TrimSpace(sc.Text())
@@ -111,28 +114,24 @@ func start(args []string) error {
 			k, v, ok := strings.Cut(text, "=")
 			k = strings.TrimSpace(k)
 			if _, known := values[k]; !ok || !known {
-				f.Close()
-				return fmt.Errorf("%s:%d: unknown or malformed setting %q", *configFile, line, text)
+				return nil, fmt.Errorf("%s:%d: unknown or malformed setting %q", *configFile, line, text)
 			}
 			values[k] = strings.TrimSpace(v)
 		}
-		f.Close()
 	}
 	for _, o := range options {
-		if v, ok := os.LookupEnv("HEARTWOOD_" + strings.ToUpper(strings.ReplaceAll(o.name, "-", "_"))); ok {
+		if v, ok := getenv("HEARTWOOD_" + strings.ToUpper(strings.ReplaceAll(o.name, "-", "_"))); ok {
 			values[o.name] = v
 		}
 		if *flags[o.name] != "" {
 			values[o.name] = *flags[o.name]
 		}
 	}
+	return values, nil
+}
 
-	var handler slog.Handler = slog.NewTextHandler(os.Stderr, nil)
-	if values["log-format"] == "json" {
-		handler = slog.NewJSONHandler(os.Stderr, nil)
-	}
-	logger := slog.New(handler)
-
+// coreConfig turns resolved settings into the node's configuration.
+func coreConfig(values map[string]string) (core.Config, error) {
 	cc := core.DefaultConfig()
 	var err error
 	num := func(name string) int64 {
@@ -150,7 +149,7 @@ func start(args []string) error {
 	cc.DefaultPartitions = int32(num("default-partitions"))
 	cc.MaxMessageBytes = int(num("max-message-bytes"))
 	if err != nil {
-		return err
+		return cc, err
 	}
 	switch f := values["fsync"]; {
 	case f == "always":
@@ -160,11 +159,11 @@ func start(args []string) error {
 	case strings.HasPrefix(f, "interval="):
 		ms, perr := strconv.ParseInt(strings.TrimPrefix(f, "interval="), 10, 64)
 		if perr != nil || ms <= 0 {
-			return fmt.Errorf("--fsync: bad interval in %q", f)
+			return cc, fmt.Errorf("--fsync: bad interval in %q", f)
 		}
 		cc.Fsync, cc.FsyncIntervalMs = core.FsyncInterval, ms
 	default:
-		return fmt.Errorf("--fsync: %q is not always, interval=<ms> or never", f)
+		return cc, fmt.Errorf("--fsync: %q is not always, interval=<ms> or never", f)
 	}
 	advertise := values["advertise"]
 	if advertise == "" {
@@ -172,14 +171,30 @@ func start(args []string) error {
 	}
 	host, portText, err := net.SplitHostPort(advertise)
 	if err != nil {
-		return fmt.Errorf("--advertise: %v", err)
+		return cc, fmt.Errorf("--advertise: %v", err)
 	}
 	port, err := strconv.Atoi(portText)
 	if err != nil || host == "" || port == 0 {
-		return fmt.Errorf("--advertise: %q must be host:port with a host clients can reach and a fixed port", advertise)
+		return cc, fmt.Errorf("--advertise: %q must be host:port with a host clients can reach and a fixed port", advertise)
 	}
 	cc.AdvertisedHost, cc.AdvertisedPort = host, int32(port)
+	return cc, nil
+}
 
+func start(args []string) error {
+	values, err := settings(args, os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	cc, err := coreConfig(values)
+	if err != nil {
+		return err
+	}
+	var handler slog.Handler = slog.NewTextHandler(os.Stderr, nil)
+	if values["log-format"] == "json" {
+		handler = slog.NewJSONHandler(os.Stderr, nil)
+	}
+	logger := slog.New(handler)
 	srv, err := server.Start(server.Config{Listen: values["listen"], DataDir: values["data"], Core: cc, Logger: logger})
 	if err != nil {
 		return err

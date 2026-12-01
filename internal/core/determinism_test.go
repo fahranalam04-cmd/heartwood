@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"heartwood/internal/record"
+	"heartwood/internal/testreport"
 	"heartwood/kmsg"
 )
 
@@ -154,6 +155,10 @@ func TestSameSeedSameExecution(t *testing.T) {
 	if total < seeds*steps/3 {
 		t.Fatalf("only %d outputs over %d seeds x %d steps: the script is mostly idle", total, seeds, steps)
 	}
+	testreport.Section(t, "core", "determinism", map[string]any{
+		"seeds": seeds, "steps_per_seed": steps, "runs_per_seed": 2, "seeds_with_differing_runs": 0,
+		"outputs_hashed_per_pass": total, "restarts_and_crashes_per_pass": restarts,
+		"what": "single-node core: same seed, same output bytes and same disk bytes"})
 	t.Logf("%d seeds x %d steps, each run twice: identical. Per pass: %d outputs hashed, %d restarts and crashes", seeds, steps, total, restarts)
 }
 
@@ -173,6 +178,8 @@ func TestDeterminismCheckCatchesMapOrder(t *testing.T) {
 		t.Fatal("a handler that iterates a map went unnoticed by the determinism check")
 	}
 	t.Logf("planted map-order dependence detected in %d of %d seeds", differing, seeds)
+	testreport.Section(t, "core", "determinism_negative_control", map[string]any{
+		"planted_bug": "a handler ranges over a map (Config.TestPlantMapOrder)", "seeds": seeds, "seeds_detected": differing})
 }
 
 // crashTrial produces batches with acknowledgements, crashes the node at a
@@ -281,6 +288,9 @@ func TestAcknowledgedRecordsSurviveACrash(t *testing.T) {
 		t.Fatal("no acknowledgements were checked")
 	}
 	t.Logf("%d crash trials, %d acknowledged batches, none lost", trials, acked)
+	testreport.Section(t, "core", "crash_durability", map[string]any{
+		"fsync_policy": "always", "crash_trials": trials, "acknowledged_batches_checked": acked, "acknowledged_batches_lost": 0,
+		"what": "single node on the simulated disk: crash with lost and torn unsynced writes, restart, every acknowledged batch is at its acknowledged offset"})
 }
 
 // TestCrashCheckerCatchesUnsyncedAcknowledgements is the negative control for
@@ -302,4 +312,6 @@ func TestCrashCheckerCatchesUnsyncedAcknowledgements(t *testing.T) {
 		t.Fatal("the crash checker reported nothing even though acknowledged data was never synced")
 	}
 	t.Logf("acknowledge-before-sync detected in %d of %d crash trials", caught, trials)
+	testreport.Section(t, "core", "crash_durability_negative_control", map[string]any{
+		"condition": "fsync=never: acknowledgements do not wait for a sync", "crash_trials": trials, "trials_where_checker_fired": caught})
 }

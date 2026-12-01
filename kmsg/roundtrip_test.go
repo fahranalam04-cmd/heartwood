@@ -6,6 +6,8 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"testing"
+
+	"heartwood/internal/testreport"
 )
 
 // fillable is implemented (in fill_gen_test.go) by every generated type.
@@ -175,6 +177,9 @@ func TestRoundTripEveryMessageEveryVersion(t *testing.T) {
 		t.Error(err)
 	}
 	t.Logf("round-tripped %d message types, %d (type, version) pairs, %d random values", types, pairs, cases)
+	testreport.Section(t, "protocol", "round_trip", map[string]any{
+		"message_types": types, "type_version_pairs": pairs, "random_values": cases, "failures": len(failures),
+		"what": "every generated message type at every valid version: encode, decode, compare, encode again, compare bytes"})
 	if types < 190 {
 		t.Fatalf("only %d message types were tested; the generated table looks truncated", types)
 	}
@@ -190,6 +195,9 @@ func TestRoundTripCheckerCatchesAPlantedBug(t *testing.T) {
 		t.Fatal("the round-trip checker did not notice a planted encoding bug")
 	}
 	t.Logf("planted bug detected in %d of %d (type, version) pairs", len(failures), pairs)
+	testreport.Section(t, "protocol", "round_trip_negative_control", map[string]any{
+		"planted_bug":               "a null string in a flexible version is written as an empty string",
+		"pairs_where_checker_fired": len(failures), "type_version_pairs": pairs})
 }
 
 // TestTruncatedInputIsAnError: every strict prefix of a valid encoding must be

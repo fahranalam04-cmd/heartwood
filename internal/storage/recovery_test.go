@@ -2,17 +2,15 @@ package storage
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"heartwood/internal/record"
+	"heartwood/internal/testreport"
 )
 
 // This file is the storage-recovery part of gate G3. A trial writes a random
@@ -322,7 +320,7 @@ func trialCount(n int) int {
 
 // TestRecoveryAfterTailDamage is the gate test on the simulated disk.
 func TestRecoveryAfterTailDamage(t *testing.T) {
-	stats, violations, _ := runRecoveryTrials(t, memFSFactory, trialCount(3000), allDamage(), false, 1)
+	stats, violations, _ := runRecoveryTrials(t, memFSFactory, trialCount(6000), allDamage(), false, 1)
 	for _, v := range violations[:min(len(violations), 10)] {
 		t.Error(v)
 	}
@@ -330,7 +328,7 @@ func TestRecoveryAfterTailDamage(t *testing.T) {
 	if stats.BatchesSynced == 0 || stats.UnsyncedDiscarded == 0 {
 		t.Fatalf("the trials did not exercise both kept and discarded batches: %+v", stats)
 	}
-	writeRecoveryReport(t, "simulated_disk", stats)
+	testreport.Section(t, "storage-recovery", "simulated_disk", stats)
 }
 
 // TestRecoveryAfterTailDamageOnRealFiles repeats the damage kinds that do not need
@@ -341,19 +339,19 @@ func TestRecoveryAfterTailDamageOnRealFiles(t *testing.T) {
 	n := 0
 	factory := func() (FS, string) { n++; return OSFS{Root: root}, fmt.Sprintf("p%d", n) }
 	kinds := []damage{damageTruncate, damageCorrupt, damageGarbage, damageZeros}
-	stats, violations, _ := runRecoveryTrials(t, factory, trialCount(20), kinds, false, 500_000)
+	stats, violations, _ := runRecoveryTrials(t, factory, trialCount(24), kinds, false, 500_000)
 	for _, v := range violations[:min(len(violations), 10)] {
 		t.Error(v)
 	}
 	t.Logf("%+v", stats)
-	writeRecoveryReport(t, "real_files", stats)
+	testreport.Section(t, "storage-recovery", "real_files", stats)
 }
 
 // TestRecoveryCheckerCatchesAPlantedBug is the negative control. With checksum
 // validation switched off in recovery, corruption of an unsynced batch's payload is
 // no longer noticed, and check R2 must say so.
 func TestRecoveryCheckerCatchesAPlantedBug(t *testing.T) {
-	stats, violations, corrupting := runRecoveryTrials(t, memFSFactory, trialCount(1000), []damage{damageCorrupt}, true, 1)
+	stats, violations, corrupting := runRecoveryTrials(t, memFSFactory, trialCount(2000), []damage{damageCorrupt}, true, 1)
 	if stats.Violations == 0 {
 		t.Fatal("recovery with checksums disabled passed every check: the checker is blind")
 	}
@@ -365,41 +363,15 @@ func TestRecoveryCheckerCatchesAPlantedBug(t *testing.T) {
 	}
 	t.Logf("planted bug caught in %d of %d trials that corrupted data (%d trials in all)", stats.Violations, corrupting, stats.Trials)
 	// And the same seeds with the bug absent are clean.
-	clean, cleanViolations, _ := runRecoveryTrials(t, memFSFactory, trialCount(1000), []damage{damageCorrupt}, false, 1)
+	clean, cleanViolations, _ := runRecoveryTrials(t, memFSFactory, trialCount(2000), []damage{damageCorrupt}, false, 1)
 	if clean.Violations != 0 {
 		t.Fatalf("control run without the bug has violations: %v", cleanViolations[0])
 	}
-	writeRecoveryReport(t, "negative_control", map[string]any{
+	testreport.Section(t, "storage-recovery", "negative_control", map[string]any{
 		"planted_bug":                "recovery skips CRC-32C validation (Config.TestSkipCRC)",
 		"trials":                     stats.Trials,
 		"trials_that_corrupted_data": corrupting,
 		"trials_where_checker_fired": stats.Violations,
 		"same_seeds_without_the_bug": map[string]int{"trials": clean.Trials, "violations": clean.Violations},
 	})
-}
-
-// writeRecoveryReport merges one section into the JSON report named by
-// HEARTWOOD_REPORT (scripts/report-storage.sh sets it). Without the variable the
-// tests just run.
-func writeRecoveryReport(t *testing.T, section string, v any) {
-	path := os.Getenv("HEARTWOOD_REPORT")
-	if path == "" {
-		return
-	}
-	doc := map[string]any{}
-	if raw, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(raw, &doc)
-	}
-	doc[section] = v
-	meta := map[string]any{
-		"date": time.Now().UTC().Format(time.RFC3339), "os": runtime.GOOS + "/" + runtime.GOARCH,
-		"go": runtime.Version(), "cpus": runtime.NumCPU(),
-		"git_commit": os.Getenv("HEARTWOOD_GIT_COMMIT"), "command": os.Getenv("HEARTWOOD_COMMAND"),
-		"about": "Gate G3, storage recovery: random tail damage, then the four recovery checks (see internal/storage/recovery_test.go).",
-	}
-	doc["meta"] = meta
-	out, _ := json.MarshalIndent(doc, "", "  ")
-	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }

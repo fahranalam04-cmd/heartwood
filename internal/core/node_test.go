@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"heartwood/internal/record"
+	"heartwood/internal/testreport"
 	"heartwood/kmsg"
 )
 
@@ -58,6 +59,7 @@ func TestServedRangesAreRealAndDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testreport.Section(t, "protocol", "served_apis", ServedAPIs())
 	if strings.ReplaceAll(string(doc), "\r\n", "\n") != SupportedMarkdown() {
 		t.Error("protocol/SUPPORTED.md is stale: regenerate it with `heartwood api-versions --markdown`")
 	}
@@ -703,5 +705,36 @@ func TestAdminDescribeCalls(t *testing.T) {
 	fc := call[*kmsg.FindCoordinatorResponse](h, 6, &kmsg.FindCoordinatorRequest{CoordinatorKeys: []string{"g1", "g2"}})
 	if len(fc.Coordinators) != 2 || fc.Coordinators[1].Key != "g2" || fc.Coordinators[1].NodeId != 1 || fc.Coordinators[1].ErrorCode != 0 {
 		t.Errorf("batched find coordinator: %+v", fc.Coordinators)
+	}
+}
+
+// TestIntervalFsyncPolicy: with fsync on a timer, acknowledgements do not wait for
+// a sync (Kafka's default trade-off), and the timer does the syncing.
+func TestIntervalFsyncPolicy(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Fsync, c.FsyncIntervalMs = FsyncInterval, 200 })
+	h.mustCreate("t", 1)
+	h.advance(200)
+	h.tick() // the first interval syncs the metadata log, which holds the new topic
+	before := h.fs.Syncs
+	for i := 0; i < 5; i++ {
+		if pr := h.produce("t", 0, testBatch("i", 2, int64(i))); pr.ErrorCode != 0 || pr.BaseOffset != int64(2*i) {
+			t.Fatalf("produce %d: %+v", i, pr)
+		}
+	}
+	if h.fs.Syncs != before {
+		t.Fatalf("%d syncs happened before the interval elapsed", h.fs.Syncs-before)
+	}
+	if got := h.readAll("t", 0, 0); len(got) != 5 {
+		t.Fatalf("acknowledged records not readable before the sync: %d batches", len(got))
+	}
+	h.advance(200)
+	h.tick()
+	if h.fs.Syncs != before+1 {
+		t.Fatalf("interval sync: %d syncs, want 1", h.fs.Syncs-before)
+	}
+	h.advance(200)
+	h.tick()
+	if h.fs.Syncs != before+1 {
+		t.Fatal("the timer synced a log that had nothing new")
 	}
 }

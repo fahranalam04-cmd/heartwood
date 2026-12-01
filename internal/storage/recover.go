@@ -201,7 +201,7 @@ func (l *Log) scan(s *segment, from, size int64, checkCRC, reindex bool) (int64,
 			expect = s.base + int64(s.index[len(s.index)-1].rel)
 		}
 	}
-	buf := make([]byte, scanChunk)
+	buf := make([]byte, min(int64(scanChunk), max(size-from, 0))) // no megabyte buffer for a small segment
 	bufPos, bufLen := int64(0), 0 // buf holds file bytes [bufPos, bufPos+bufLen)
 	need := func(n int) ([]byte, bool, error) {
 		if pos+int64(n) > size {
