@@ -120,3 +120,10 @@ Headers and data types:
 | SnapshotFooterRecord | data | 0 | 0+ |
 | SnapshotHeaderRecord | data | 0 | 0+ |
 | VotersRecord | data | 0 | 0+ |
+
+Heartwood's own formats (from `protocol/internal/`, not part of the Kafka protocol):
+
+| Name | Versions | Flexible |
+|---|---|---|
+| MetaTopicCreated | 0 | 0+ |
+| MetaTopicDeleted | 0 | 0+ |

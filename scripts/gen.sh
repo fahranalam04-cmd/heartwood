@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 (cd protocol/definitions && sha256sum --check --quiet SHA256SUMS)
-go run ./cmd/kgen -in protocol/definitions -out kmsg -pkg kmsg -table protocol/MESSAGES.md
+go run ./cmd/kgen -in protocol/definitions -own protocol/internal -out kmsg -pkg kmsg -table protocol/MESSAGES.md
 if [ "${1:-}" = "--check" ]; then
   if [ -n "$(git status --porcelain -- kmsg protocol)" ]; then
     git status --short -- kmsg protocol

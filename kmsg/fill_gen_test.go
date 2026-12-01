@@ -199,6 +199,8 @@ var generatedMessages = []generatedMessage{
 	{name: "WriteShareGroupStateResponse", kind: "response", apiKey: 85, min: 0, max: 1, new: func() fillable { return new(WriteShareGroupStateResponse) }},
 	{name: "WriteTxnMarkersRequest", kind: "request", apiKey: 27, min: 1, max: 2, new: func() fillable { return new(WriteTxnMarkersRequest) }},
 	{name: "WriteTxnMarkersResponse", kind: "response", apiKey: 27, min: 1, max: 2, new: func() fillable { return new(WriteTxnMarkersResponse) }},
+	{name: "MetaTopicCreated", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicCreated) }},
+	{name: "MetaTopicDeleted", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicDeleted) }},
 }
 
 func (m *AbortedTxn) fill(g *filler, version int16) {
@@ -7107,4 +7109,30 @@ func (m *WriteTxnMarkersResponseWritableTxnMarkerTopicResult) fill(g *filler, ve
 func (m *WriteTxnMarkersResponseWritableTxnMarkerPartitionResult) fill(g *filler, version int16) {
 	m.PartitionIndex = g.int32()
 	m.ErrorCode = g.int16()
+}
+
+func (m *MetaTopicCreated) fill(g *filler, version int16) {
+	m.Name = g.str()
+	m.TopicId = g.uuid()
+	m.NumPartitions = g.int32()
+	m.ReplicationFactor = g.int16()
+	if n := g.arrayLen(false, false); n < 0 {
+		m.Configs = nil
+	} else {
+		m.Configs = make([]MetaTopicCreatedMetaTopicConfig, n)
+		for i := range m.Configs {
+			m.Configs[i].SetDefaults()
+			m.Configs[i].fill(g, version)
+		}
+	}
+}
+
+func (m *MetaTopicCreatedMetaTopicConfig) fill(g *filler, version int16) {
+	m.Name = g.str()
+	m.Value = g.str()
+}
+
+func (m *MetaTopicDeleted) fill(g *filler, version int16) {
+	m.TopicId = g.uuid()
+	m.Name = g.str()
 }

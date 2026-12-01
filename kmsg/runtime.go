@@ -14,7 +14,7 @@ import (
 	"math"
 )
 
-//go:generate go run ../cmd/kgen -in ../protocol/definitions -out . -pkg kmsg -table ../protocol/MESSAGES.md
+//go:generate go run ../cmd/kgen -in ../protocol/definitions -own ../protocol/internal -out . -pkg kmsg -table ../protocol/MESSAGES.md
 
 // Message is implemented by every generated top-level type and nested struct.
 type Message interface {

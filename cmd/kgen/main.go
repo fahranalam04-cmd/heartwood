@@ -1,6 +1,6 @@
 // Command kgen generates the kmsg codec from Kafka's JSON message definitions.
 //
-//	go run ./cmd/kgen -in protocol/definitions -out kmsg -pkg kmsg -table protocol/MESSAGES.md
+//	go run ./cmd/kgen -in protocol/definitions -own protocol/internal -out kmsg -pkg kmsg -table protocol/MESSAGES.md
 //
 // It rewrites every *.gen.go file in the output directory and removes generated
 // files that no longer correspond to a definition, so the directory always matches
@@ -18,22 +18,30 @@ import (
 )
 
 func main() {
-	in := flag.String("in", "protocol/definitions", "directory of JSON message definitions")
+	in := flag.String("in", "protocol/definitions", "directory of Apache Kafka's JSON message definitions")
+	own := flag.String("own", "", "directory of Heartwood's own definitions in the same language (optional)")
 	out := flag.String("out", "kmsg", "output directory")
 	pkg := flag.String("pkg", "kmsg", "Go package name")
 	table := flag.String("table", "", "also write a Markdown table of all definitions to this file")
 	fill := flag.Bool("fill", true, "also generate fill_gen_test.go for the round-trip property tests")
 	flag.Parse()
-	if err := run(*in, *out, *pkg, *table, *fill); err != nil {
+	if err := run(*in, *own, *out, *pkg, *table, *fill); err != nil {
 		fmt.Fprintln(os.Stderr, "kgen:", err)
 		os.Exit(1)
 	}
 }
 
-func run(in, out, pkg, table string, fill bool) error {
-	msgs, err := kgen.LoadDir(in)
+func run(in, own, out, pkg, table string, fill bool) error {
+	msgs, err := kgen.LoadDir(in, false)
 	if err != nil {
 		return err
+	}
+	if own != "" {
+		more, err := kgen.LoadDir(own, true)
+		if err != nil {
+			return err
+		}
+		msgs = append(msgs, more...)
 	}
 	if len(msgs) == 0 {
 		return fmt.Errorf("no definitions found in %s", in)

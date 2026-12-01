@@ -56,7 +56,7 @@ func TestStripComments(t *testing.T) {
 // definition parses with unknown keys rejected, and the counts are the ones the
 // pinned Kafka tag has.
 func TestAllDefinitionsLoad(t *testing.T) {
-	msgs, err := LoadDir(definitions)
+	msgs, err := LoadDir(definitions, false)
 	if err != nil {
 		t.Fatal(err)
 	}

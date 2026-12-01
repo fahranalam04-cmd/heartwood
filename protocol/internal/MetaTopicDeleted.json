@@ -1,0 +1,13 @@
+// Heartwood metadata log record: a topic was deleted.
+{
+  "type": "data",
+  "name": "MetaTopicDeleted",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    { "name": "TopicId", "type": "uuid", "versions": "0+",
+      "about": "The id of the deleted topic." },
+    { "name": "Name", "type": "string", "versions": "0+",
+      "about": "The name the topic had, for logs and tooling." }
+  ]
+}

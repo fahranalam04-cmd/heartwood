@@ -97,8 +97,10 @@ func loadFile(path string) (*rawMessage, error) {
 	return &m, nil
 }
 
-// LoadDir parses every .json definition in dir, sorted by file name.
-func LoadDir(dir string) ([]*Message, error) {
+// LoadDir parses every .json definition in dir, sorted by file name. own marks the
+// definitions as Heartwood's own (not Apache Kafka's), which changes only the
+// provenance header of the generated file.
+func LoadDir(dir string, own bool) ([]*Message, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
 		return nil, err
@@ -114,6 +116,7 @@ func LoadDir(dir string) ([]*Message, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(n), err)
 		}
+		m.Own = own
 		out = append(out, m)
 	}
 	return out, nil
@@ -207,6 +210,7 @@ func (v vrange) String() string {
 // Message is a resolved definition file.
 type Message struct {
 	File     string
+	Own      bool // a Heartwood definition, not one of Apache Kafka's
 	Name     string
 	Kind     string // request, response, header, data
 	APIKey   int16  // -1 for headers and data
