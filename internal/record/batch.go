@@ -324,7 +324,16 @@ func Build(timestampMs int64, control bool, records []SimpleRecord) []byte {
 	return b
 }
 
-// Corrupt flips one bit of the batch payload. Tests use it to make bad batches.
-func Corrupt(b []byte, bit int) {
-	b[crcDataOffset+(bit/8)%(len(b)-crcDataOffset)] ^= 1 << (bit % 8)
+// Seal recomputes a batch's checksum after its checked fields were edited. The
+// broker never needs it (it only edits fields outside the checksum); tests use it
+// to build batches a real producer could send but Build does not, such as ones
+// carrying a producer id.
+func Seal(b []byte) {
+	binary.BigEndian.PutUint32(b[crcOffset:], crc32.Checksum(b[crcDataOffset:], castagnoli))
 }
+
+// Field offsets tests may edit before calling Seal.
+const (
+	OffsetAttributes = 21
+	OffsetProducerID = 43
+)

@@ -94,7 +94,7 @@ func TestAppendReadRollReopen(t *testing.T) {
 			if l.Segments() < 4 {
 				t.Fatalf("expected several segments, have %d", l.Segments())
 			}
-			if l.Durable() >= l.End() {
+			if l.Synced() >= l.End() {
 				t.Fatal("unsynced appends reported durable")
 			}
 			check := func(l *Log) {
@@ -140,8 +140,8 @@ func TestAppendReadRollReopen(t *testing.T) {
 				t.Fatal(err)
 			}
 			l = mustOpen(t, fs, smallConfig())
-			if !l.Recovered.Clean || l.End() != next || l.Durable() != next {
-				t.Fatalf("clean reopen: %+v end=%d durable=%d want %d", l.Recovered, l.End(), l.Durable(), next)
+			if !l.Recovered.Clean || l.End() != next || l.Synced() != next {
+				t.Fatalf("clean reopen: %+v end=%d durable=%d want %d", l.Recovered, l.End(), l.Synced(), next)
 			}
 			check(l)
 			l.Abandon()
@@ -185,8 +185,8 @@ func TestOffsetForTimestamp(t *testing.T) {
 	if _, _, found, _ := l.OffsetForTimestamp(10_000+100*150, 100); found {
 		t.Fatal("lookup crossed the high watermark")
 	}
-	if ts, off, found := l.MaxTimestamp(); !found || ts != 10_000+100*199 || off != 195 {
-		t.Fatalf("MaxTimestamp: %d %d %v", ts, off, found)
+	if ts, off, found, err := l.MaxTimestamp(); err != nil || !found || ts != 10_000+100*199 || off != 199 {
+		t.Fatalf("MaxTimestamp: %d %d %v %v", ts, off, found, err)
 	}
 }
 
@@ -353,7 +353,7 @@ func TestDiskErrorsFailTheLog(t *testing.T) {
 	if err := l.Sync(); !errors.Is(err, ErrFailed) {
 		t.Fatalf("sync error not surfaced: %v", err)
 	}
-	if l.Durable() != 0 {
+	if l.Synced() != 0 {
 		t.Fatal("a failed sync advanced the durable offset")
 	}
 	fs.FailSyncs = false

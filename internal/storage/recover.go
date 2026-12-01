@@ -98,7 +98,7 @@ func Open(fs FS, dir string, cfg Config) (*Log, error) {
 		}
 	}
 	l.end = l.active().next
-	l.durable = l.end
+	l.synced = l.end
 	if err := l.trimEpochs(); err != nil {
 		l.Abandon()
 		return nil, err

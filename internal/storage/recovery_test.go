@@ -224,8 +224,8 @@ func recoveryTrial(t *testing.T, fs FS, dir string, seed uint64, dmg damage, pla
 		h, _ := record.ParseHeader(got[n-1])
 		wantEnd = h.NextOffset()
 	}
-	if l.End() != wantEnd || l.Durable() != wantEnd {
-		return fail("R3: log end %d durable %d, want %d", l.End(), l.Durable(), wantEnd)
+	if l.End() != wantEnd || l.Synced() != wantEnd {
+		return fail("R3: log end %d durable %d, want %d", l.End(), l.Synced(), wantEnd)
 	}
 	var wantEpochs []EpochEntry
 	for _, e := range epochs {

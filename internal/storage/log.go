@@ -98,14 +98,14 @@ type segment struct {
 // Log is a partition's log: a sequence of segments, the last of which is active.
 // It is not safe for concurrent use; the core is single-threaded.
 type Log struct {
-	fs      FS
-	dir     string
-	cfg     Config
-	segs    []*segment
-	epochs  []EpochEntry
-	end     int64 // log end offset: the offset the next batch will get
-	durable int64 // every offset below this is synced to disk
-	failed  error
+	fs     FS
+	dir    string
+	cfg    Config
+	segs   []*segment
+	epochs []EpochEntry
+	end    int64 // log end offset: the offset the next batch will get
+	synced int64 // every offset below this is synced to disk
+	failed error
 	// Recovered describes what Open had to do; the broker logs it.
 	Recovered RecoveryInfo
 }
@@ -130,8 +130,8 @@ func (l *Log) Start() int64 { return l.segs[0].base }
 // End is the log end offset: one past the last offset written.
 func (l *Log) End() int64 { return l.end }
 
-// Durable is the offset below which everything has been synced.
-func (l *Log) Durable() int64 { return l.durable }
+// Synced is the offset below which everything has been synced to disk.
+func (l *Log) Synced() int64 { return l.synced }
 
 // Size is the total bytes of batches held.
 func (l *Log) Size() int64 {
@@ -266,7 +266,7 @@ func (l *Log) sealActive() error {
 	if err := a.file.Sync(); err != nil {
 		return err
 	}
-	l.durable = l.end
+	l.synced = l.end
 	return l.writeIndexes(a)
 }
 
@@ -317,19 +317,15 @@ func (l *Log) Sync() error {
 	if l.failed != nil {
 		return l.failed
 	}
-	if l.durable == l.end {
+	if l.synced == l.end {
 		return nil
 	}
 	if err := l.active().file.Sync(); err != nil {
 		return l.fail(err)
 	}
-	l.durable = l.end
+	l.synced = l.end
 	return nil
 }
-
-// MarkDurable declares everything appended so far durable without syncing. It is
-// what the relaxed fsync policies do: "durable per policy" is then "written".
-func (l *Log) MarkDurable() { l.durable = l.end }
 
 // ---------------------------------------------------------------- read
 
@@ -487,16 +483,49 @@ func (l *Log) OffsetForTimestamp(ts int64, upTo int64) (offset, timestamp int64,
 	return 0, 0, false, nil
 }
 
-// MaxTimestamp returns the largest batch timestamp in the log and the base offset
-// of the batch that carries it; found is false for an empty log.
-func (l *Log) MaxTimestamp() (timestamp, offset int64, found bool) {
+// MaxTimestamp returns the largest record timestamp in the log and the offset of
+// the first record that carries it; found is false for an empty log. For a
+// compressed batch the broker does not look inside and answers with the batch's
+// last offset (DESIGN.md 4.5).
+func (l *Log) MaxTimestamp() (timestamp, offset int64, found bool, err error) {
 	timestamp = noTimestamp
+	var in *segment
 	for _, s := range l.segs {
 		if s.size > 0 && s.maxTs > timestamp {
-			timestamp, offset, found = s.maxTs, s.base+int64(s.maxTsRel), true
+			timestamp, in, found = s.maxTs, s, true
 		}
 	}
-	return
+	if !found {
+		return noTimestamp, -1, false, nil
+	}
+	pos, err := l.seek(in, in.base+int64(in.maxTsRel))
+	if err != nil {
+		return 0, 0, false, err
+	}
+	var hdr [record.HeaderSize]byte
+	if _, err := in.file.ReadAt(hdr[:], pos); err != nil {
+		return 0, 0, false, err
+	}
+	h, err := record.ParseHeader(hdr[:])
+	if err != nil {
+		return 0, 0, false, err
+	}
+	if h.Codec() != 0 {
+		return timestamp, h.LastOffset(), true, nil
+	}
+	batch := make([]byte, h.Size())
+	if _, err := in.file.ReadAt(batch, pos); err != nil {
+		return 0, 0, false, err
+	}
+	offset = h.LastOffset()
+	err = record.EachRecord(batch, func(r record.Record) bool {
+		if h.BaseTimestamp+r.TimestampDelta == timestamp {
+			offset = h.BaseOffset + int64(r.OffsetDelta)
+			return false
+		}
+		return true
+	})
+	return timestamp, offset, true, err
 }
 
 // ---------------------------------------------------------------- epochs
@@ -644,7 +673,7 @@ func (l *Log) TruncateTo(offset int64) error {
 		return l.fail(err)
 	}
 	l.end = offset
-	l.durable = offset
+	l.synced = offset
 	for len(l.epochs) > 0 && l.epochs[len(l.epochs)-1].Start > offset {
 		l.epochs = l.epochs[:len(l.epochs)-1]
 	}
