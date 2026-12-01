@@ -361,3 +361,78 @@ func TestDiskErrorsFailTheLog(t *testing.T) {
 		t.Fatalf("append after failure: %v", err)
 	}
 }
+
+// TestDamagedEpochTableNeverCostsData: recovery checks batches against the epoch
+// table, so a table that is lost or damaged must not be believed. Whatever
+// happens to the "epochs" file, every synced batch survives and the table is
+// rebuilt from the batches.
+func TestDamagedEpochTableNeverCostsData(t *testing.T) {
+	damages := map[string]func(fs *MemFS){
+		"removed":   func(fs *MemFS) { fs.Remove("p/epochs"); fs.SyncDir("p") },
+		"truncated": func(fs *MemFS) { b, _ := fs.Contents("p/epochs"); fs.SetContents("p/epochs", b[:len(b)/2]) },
+		"bit flip":  func(fs *MemFS) { b, _ := fs.Contents("p/epochs"); b[len(b)/3] ^= 4; fs.SetContents("p/epochs", b) },
+		"last line lost": func(fs *MemFS) {
+			b, _ := fs.Contents("p/epochs")
+			lines := bytes.Split(bytes.TrimSuffix(b, []byte("\n")), []byte("\n"))
+			// Drop the newest epoch but keep a well-formed trailer line: only the checksum can tell.
+			kept := append(append([][]byte{}, lines[:len(lines)-2]...), lines[len(lines)-1])
+			fs.SetContents("p/epochs", append(bytes.Join(kept, []byte("\n")), '\n'))
+		},
+		"empty": func(fs *MemFS) { fs.SetContents("p/epochs", nil) },
+	}
+	for name, damage := range damages {
+		for _, clean := range []bool{true, false} {
+			fs := NewMemFS()
+			l := mustOpen(t, fs, smallConfig()) // epoch 0
+			var want [][]byte
+			add := func(n int) {
+				for i := 0; i < n; i++ {
+					b := batchOf(2, int64(len(want)), byte(len(want)), 120)
+					if _, _, err := l.Append(b); err != nil {
+						t.Fatal(err)
+					}
+					want = append(want, b)
+				}
+			}
+			add(20)
+			l.Sync()
+			l.StartEpoch(3)
+			l.StartEpoch(4) // epoch 3 is zero-width
+			add(20)
+			l.Sync()
+			l.StartEpoch(7)
+			add(5)
+			if clean {
+				l.Close()
+			} else {
+				l.Sync()
+				l.Abandon()
+			}
+			damage(fs)
+			l = mustOpen(t, fs, smallConfig())
+			if !l.Recovered.EpochsRebuilt {
+				t.Fatalf("%s (clean=%v): a damaged epoch table was accepted", name, clean)
+			}
+			got := readAll(t, l, l.End(), 1<<20)
+			if len(got) != len(want) || l.End() != 90 {
+				t.Fatalf("%s (clean=%v): %d of %d batches survive, log ends at %d", name, clean, len(got), len(want), l.End())
+			}
+			for i := range got {
+				if !bytes.Equal(got[i], want[i]) {
+					t.Fatalf("%s: batch %d changed", name, i)
+				}
+			}
+			if e := fmt.Sprint(l.Epochs()); e != "[{0 0} {4 40} {7 80}]" {
+				t.Fatalf("%s (clean=%v): rebuilt table %s", name, clean, e)
+			}
+			if base, _, err := l.Append(batchOf(1, 1, 1, 10)); err != nil || base != 90 {
+				t.Fatalf("%s: append after rebuild: %d %v", name, base, err)
+			}
+			// The rebuilt table is itself durable and intact.
+			l.Close()
+			if l = mustOpen(t, fs, smallConfig()); l.Recovered.EpochsRebuilt || l.End() != 91 {
+				t.Fatalf("%s: second open: %+v end %d", name, l.Recovered, l.End())
+			}
+		}
+	}
+}

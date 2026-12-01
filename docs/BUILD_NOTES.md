@@ -81,7 +81,27 @@ The recovery test took 16.7 s for 1500 trials on an in-memory disk. A CPU profil
 whatever the segment's size. Sizing the buffer to the segment made it 0.44 s. It would
 have cost real start-up time on a broker with many small partitions.
 
-**9. Smaller things.**
+**9. A new partition's directory was never made durable, and the simulated disk could
+not show it.**
+Found in review, not by a test. `storage.Open` synced the new log's own directory but
+never the parent, so on a real disk a crash could remove a freshly created partition
+directory together with segments that had been synced and acknowledged. No crash test
+could notice, because MemFS treated directories as durable from the moment they were
+made. The model was fixed first: a directory entry is now durable only after its parent
+is synced, and a crash may take an unsynced directory with everything in it. With that,
+1046 of 2000 crash trials in the storage test failed and the core's crash test failed on
+its first seed. Then the code was fixed (sync the parent when a log is created; sync the
+root after creating `topics/`) and both went back to zero. Lesson kept: a simulated disk
+only finds the bugs it is honest enough to model.
+
+**10. The check added in entry 2 made a small file able to destroy a log.**
+Also found in review. Once recovery compared every batch's epoch with the epoch table, a
+lost or half-written `epochs` file would have made recovery cut valid, synced batches.
+The file now ends with a CRC-32C of its contents. A missing or damaged table is never
+trusted: recovery falls back to the checks that need no table, then rebuilds the table
+from the batch headers. A test damages the file five ways and requires every batch back.
+
+**11. Smaller things.**
 - The confluent-kafka `AdminClient` was a temporary; Python collected it before its
   future resolved (`_DESTROY: Broker handle destroyed`). Real Kafka showed it, so the
   test was wrong, not the broker.

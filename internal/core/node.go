@@ -121,6 +121,9 @@ func (n *Node) Start(now Time) error {
 	if err := n.fs.MkdirAll("topics"); err != nil {
 		return err
 	}
+	if err := n.fs.SyncDir(""); err != nil {
+		return err
+	}
 	raw, err := storage.ReadFile(n.fs, nodeFile)
 	if err != nil {
 		return err

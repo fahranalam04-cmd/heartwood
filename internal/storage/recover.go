@@ -70,9 +70,12 @@ func Open(fs FS, dir string, cfg Config) (*Log, error) {
 	}
 	l.Recovered.Clean = clean
 	// The epoch table is read first: the scan checks each batch's epoch against it.
-	if err := l.loadEpochs(); err != nil {
+	// A missing or damaged table is not trusted for that; it is rebuilt afterwards.
+	intact, err := l.loadEpochs()
+	if err != nil {
 		return nil, err
 	}
+	l.epochsIntact = intact || len(bases) == 0
 	if len(bases) == 0 {
 		s, err := l.newSegment(0)
 		if err != nil {
@@ -80,6 +83,12 @@ func Open(fs FS, dir string, cfg Config) (*Log, error) {
 		}
 		l.segs = []*segment{s}
 		if err := fs.SyncDir(dir); err != nil {
+			return nil, err
+		}
+		// A new log lives in a directory that may itself be new. Its entry in the
+		// parent must be durable too, or a crash can take the whole directory,
+		// synced segments included.
+		if err := fs.SyncDir(parent(strings.Trim(dir, "/"))); err != nil {
 			return nil, err
 		}
 	}
@@ -99,7 +108,13 @@ func Open(fs FS, dir string, cfg Config) (*Log, error) {
 	}
 	l.end = l.active().next
 	l.synced = l.end
-	if err := l.trimEpochs(); err != nil {
+	if !l.epochsIntact {
+		err = l.rebuildEpochs()
+		l.epochsIntact, l.Recovered.EpochsRebuilt = true, true
+	} else {
+		err = l.trimEpochs()
+	}
+	if err != nil {
 		l.Abandon()
 		return nil, err
 	}
@@ -201,6 +216,7 @@ func (l *Log) scan(s *segment, from, size int64, checkCRC, reindex bool) (int64,
 			expect = -1 // resuming mid-segment: the first batch's offset is taken as found
 		}
 	}
+	lastEpoch := int32(-1)
 	buf := make([]byte, min(int64(scanChunk), max(size-from, 0))) // no megabyte buffer for a small segment
 	bufPos, bufLen := int64(0), 0                                 // buf holds file bytes [bufPos, bufPos+bufLen)
 	need := func(n int) ([]byte, bool, error) {
@@ -238,9 +254,13 @@ func (l *Log) scan(s *segment, from, size int64, checkCRC, reindex bool) (int64,
 		if expect >= 0 && (h.BaseOffset < expect || (h.BaseOffset != expect && !l.cfg.Compacted)) {
 			break
 		}
-		if checkCRC && h.LeaderEpoch != l.EpochAt(h.BaseOffset) {
+		if checkCRC && l.epochsIntact && h.LeaderEpoch != l.EpochAt(h.BaseOffset) {
 			break
 		}
+		if h.LeaderEpoch < lastEpoch {
+			break // epochs never decrease along a log, with or without a table
+		}
+		lastEpoch = h.LeaderEpoch
 		batch, ok, err := need(h.Size())
 		if err != nil {
 			return 0, err

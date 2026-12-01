@@ -106,6 +106,8 @@ type Log struct {
 	end    int64 // log end offset: the offset the next batch will get
 	synced int64 // every offset below this is synced to disk
 	failed error
+	// epochsIntact is false while Open works without a trustworthy epoch table.
+	epochsIntact bool
 	// Recovered describes what Open had to do; the broker logs it.
 	Recovered RecoveryInfo
 }
@@ -115,6 +117,7 @@ type RecoveryInfo struct {
 	Clean          bool  // the previous shutdown was clean; no scan was needed
 	TruncatedBytes int64 // bytes cut from the active segment's tail
 	ScannedBytes   int64
+	EpochsRebuilt  bool // the epoch table was missing or damaged and was rebuilt from the batches
 }
 
 func segName(base int64, suffix string) string {
@@ -583,50 +586,6 @@ func (l *Log) EndOffsetFor(epoch int32) (int32, int64) {
 		return l.epochs[i].Epoch, l.end
 	}
 	return l.epochs[i].Epoch, l.epochs[i+1].Start
-}
-
-func (l *Log) writeEpochs() error {
-	var b strings.Builder
-	b.WriteString("heartwood-epochs 1\n")
-	for _, e := range l.epochs {
-		fmt.Fprintf(&b, "%d %d\n", e.Epoch, e.Start)
-	}
-	return WriteFileAtomic(l.fs, l.dir, epochsFile, []byte(b.String()))
-}
-
-// loadEpochs reads the epoch table as stored. trimEpochs then cuts it back to the
-// recovered log end.
-func (l *Log) loadEpochs() error {
-	raw, err := ReadFile(l.fs, l.path(epochsFile))
-	if err != nil {
-		return err
-	}
-	l.epochs = nil
-	lines := strings.Split(string(raw), "\n")
-	for _, line := range lines[min(1, len(lines)):] {
-		var e EpochEntry
-		if _, err := fmt.Sscanf(line, "%d %d", &e.Epoch, &e.Start); err != nil {
-			continue
-		}
-		if n := len(l.epochs); n > 0 && (e.Epoch <= l.epochs[n-1].Epoch || e.Start < l.epochs[n-1].Start) {
-			break
-		}
-		l.epochs = append(l.epochs, e)
-	}
-	return nil
-}
-
-// trimEpochs enforces invariant I5 after recovery: no entry starts beyond the log end.
-func (l *Log) trimEpochs() error {
-	n := len(l.epochs)
-	for n > 0 && l.epochs[n-1].Start > l.end {
-		n--
-	}
-	if n == len(l.epochs) {
-		return nil
-	}
-	l.epochs = l.epochs[:n]
-	return l.writeEpochs()
 }
 
 // ---------------------------------------------------------------- truncate, retain, close

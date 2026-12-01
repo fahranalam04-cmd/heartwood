@@ -16,7 +16,7 @@ import (
 // It is single-threaded by design, like the core that uses it.
 type MemFS struct {
 	files map[string]*memFile
-	dirs  map[string]bool
+	dirs  map[string]bool // directory -> its entry in the parent is durable
 	// FailWrites and FailSyncs make every write or sync return an error; tests set
 	// them to check that disk errors are surfaced, not swallowed.
 	FailWrites, FailSyncs bool
@@ -53,7 +53,9 @@ func parent(p string) string {
 func (m *MemFS) MkdirAll(dir string) error {
 	dir = clean(dir)
 	for dir != "" {
-		m.dirs[dir] = true
+		if _, exists := m.dirs[dir]; !exists {
+			m.dirs[dir] = false // durable only once the parent directory is synced
+		}
 		dir = parent(dir)
 	}
 	return nil
@@ -90,7 +92,7 @@ func (m *MemFS) Open(path string, create bool) (File, error) {
 		if !create {
 			return nil, ErrNotExist
 		}
-		if !m.dirs[parent(path)] {
+		if _, ok := m.dirs[parent(path)]; !ok {
 			return nil, fmt.Errorf("memfs: directory %q does not exist", parent(path))
 		}
 		if f == nil {
@@ -172,6 +174,11 @@ func (m *MemFS) SyncDir(dir string) error {
 	for _, p := range gone {
 		delete(m.files, p)
 	}
+	for d := range m.dirs { // detlint:ordered each entry is handled independently
+		if d != "" && parent(d) == dir {
+			m.dirs[d] = true
+		}
+	}
 	m.Syncs++
 	return nil
 }
@@ -181,8 +188,34 @@ func (m *MemFS) SyncDir(dir string) error {
 // some bytes after that point may hold garbage, as a partially written sector
 // would. A file created but whose directory was never synced may vanish; a file
 // removed but whose directory was never synced comes back with its durable
-// contents. Open handles are invalid afterwards.
+// contents. A directory created but whose parent was never synced may vanish with
+// everything in it. Open handles are invalid afterwards.
 func (m *MemFS) Crash(rnd Rand, torn bool) {
+	dirs := make([]string, 0, len(m.dirs))
+	for d := range m.dirs { // detlint:ordered sorted below
+		dirs = append(dirs, d)
+	}
+	sort.Strings(dirs) // parents before children
+	for _, d := range dirs {
+		linked, exists := m.dirs[d]
+		if !exists || linked {
+			continue
+		}
+		if rnd.IntN(2) == 0 {
+			m.dirs[d] = true
+			continue
+		}
+		for p := range m.files { // detlint:ordered deletion only
+			if strings.HasPrefix(p, d+"/") {
+				delete(m.files, p)
+			}
+		}
+		for sub := range m.dirs { // detlint:ordered deletion only
+			if sub == d || strings.HasPrefix(sub, d+"/") {
+				delete(m.dirs, sub)
+			}
+		}
+	}
 	paths := make([]string, 0, len(m.files))
 	for p := range m.files { // detlint:ordered sorted below
 		paths = append(paths, p)
