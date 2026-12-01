@@ -394,6 +394,7 @@ func meta(repo, target string) map[string]any {
 		"go":         runtime.Version(),
 		"java":       cmdOutput(repo, "java", "-version"),
 		"node":       cmdOutput(repo, "node", "--version"),
+		"python":     cmdOutput(repo, venvPython(os.Getenv("HEARTWOOD_DATA"), "confluent"), "--version"),
 		"git_commit": cmdOutput(repo, "git", "rev-parse", "HEAD"),
 		"git_dirty":  dirty,
 		"command":    "hw-matrix " + strings.Join(os.Args[1:], " "),
