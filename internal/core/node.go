@@ -1,0 +1,328 @@
+package core
+
+import (
+	"container/heap"
+	"encoding/base64"
+	"fmt"
+	"strings"
+
+	"heartwood/internal/storage"
+	"heartwood/kmsg"
+)
+
+// FsyncPolicy says when appended data is made durable and what an
+// acknowledgement therefore promises (DESIGN.md 2.4).
+type FsyncPolicy int
+
+const (
+	// FsyncAlways syncs at the end of every batch of events, before anything
+	// appended in that batch is acknowledged. One sync covers every append in the
+	// batch: group commit.
+	FsyncAlways FsyncPolicy = iota
+	// FsyncInterval syncs on a timer. Acknowledgements do not wait for it, so a
+	// crash can lose acknowledged records on this node. This is Kafka's default
+	// behaviour.
+	FsyncInterval
+	// FsyncNever leaves syncing to the operating system (segments are still
+	// synced when they are sealed).
+	FsyncNever
+)
+
+// Config configures a Node.
+type Config struct {
+	NodeID          int32
+	AdvertisedHost  string
+	AdvertisedPort  int32
+	Fsync           FsyncPolicy
+	FsyncIntervalMs int64
+	// Log holds the defaults for every topic's log; topic configs override them.
+	Log               storage.Config
+	DefaultPartitions int32
+	MaxMessageBytes   int   // largest record batch accepted by Produce
+	RetentionCheckMs  int64 // how often retention runs
+	Seed              uint64
+	// Logf receives diagnostics. It must not feed anything back into the node.
+	Logf func(format string, args ...any)
+}
+
+// DefaultConfig returns the defaults the real server starts from.
+func DefaultConfig() Config {
+	return Config{
+		NodeID:            1,
+		AdvertisedHost:    "127.0.0.1",
+		AdvertisedPort:    9092,
+		Fsync:             FsyncAlways,
+		FsyncIntervalMs:   1000,
+		Log:               storage.DefaultConfig(),
+		DefaultPartitions: 1,
+		MaxMessageBytes:   1048588, // Kafka's default max.message.bytes
+		RetentionCheckMs:  300_000,
+	}
+}
+
+// Node is one broker's entire decision-making state.
+type Node struct {
+	cfg       Config
+	fs        storage.FS
+	rnd       *Rand
+	now       Time
+	started   bool
+	clusterID string
+
+	meta     metadata
+	metaPart *partition
+
+	out    []Output
+	dirty  []*partition // appended to since the last EndBatch, in first-touch order
+	timers timerHeap
+	seq    uint64
+	conns  map[ConnID]*pendingOp // the one request each connection may have parked
+
+	Stats Stats
+}
+
+// Stats are counters for tests, logs and (M5) metrics. They never influence behaviour.
+type Stats struct {
+	Requests, Responses    uint64
+	BatchesAppended        uint64
+	BytesAppended          uint64
+	Syncs                  uint64
+	FetchesParked          uint64
+	SegmentsRetentionFreed uint64
+}
+
+// New creates a node over a disk. Nothing is read or written until Start.
+func New(cfg Config, fs storage.FS) *Node {
+	return &Node{cfg: cfg, fs: fs, rnd: NewRand(cfg.Seed), conns: map[ConnID]*pendingOp{}}
+}
+
+func (n *Node) logf(format string, args ...any) {
+	if n.cfg.Logf != nil {
+		n.cfg.Logf(format, args...)
+	}
+}
+
+// ClusterID returns the cluster id (valid after Start).
+func (n *Node) ClusterID() string { return n.clusterID }
+
+const nodeFile = "node"
+
+// Start recovers the node from its disk: the node identity, the metadata log, and
+// every partition log of every topic the metadata says exists. It must be called
+// once, before any event.
+func (n *Node) Start(now Time) error {
+	n.now = now
+	if err := n.fs.MkdirAll("topics"); err != nil {
+		return err
+	}
+	raw, err := storage.ReadFile(n.fs, nodeFile)
+	if err != nil {
+		return err
+	}
+	if raw == nil {
+		id := n.rnd.UUID()
+		n.clusterID = base64.RawURLEncoding.EncodeToString(id[:])
+		text := fmt.Sprintf("heartwood-node 1\ncluster_id=%s\nnode_id=%d\n", n.clusterID, n.cfg.NodeID)
+		if err := storage.WriteFileAtomic(n.fs, "", nodeFile, []byte(text)); err != nil {
+			return err
+		}
+	} else {
+		for _, line := range strings.Split(string(raw), "\n") {
+			if k, v, ok := strings.Cut(line, "="); ok && k == "cluster_id" {
+				n.clusterID = v
+			}
+			if k, v, ok := strings.Cut(line, "="); ok && k == "node_id" && v != fmt.Sprint(n.cfg.NodeID) {
+				return fmt.Errorf("data directory belongs to node %s, not node %d", v, n.cfg.NodeID)
+			}
+		}
+		if n.clusterID == "" {
+			return fmt.Errorf("data directory has a damaged %q file", nodeFile)
+		}
+	}
+	if err := n.startMetadata(); err != nil {
+		return err
+	}
+	n.schedule(n.cfg.RetentionCheckMs*Millisecond, n.runRetention)
+	if n.cfg.Fsync == FsyncInterval {
+		n.schedule(n.cfg.FsyncIntervalMs*Millisecond, n.runIntervalSync)
+	}
+	n.started = true
+	return nil
+}
+
+// Handle processes one event at the given time. Effects on other parties are
+// buffered as outputs; appended data becomes durable, and what waits on that is
+// completed, in EndBatch.
+func (n *Node) Handle(now Time, ev Event) {
+	n.now = now
+	n.fireTimers()
+	switch e := ev.(type) {
+	case *Request:
+		n.Stats.Requests++
+		n.dispatch(e)
+	case ConnClosed:
+		if op := n.conns[e.Conn]; op != nil {
+			op.cancel()
+			delete(n.conns, e.Conn)
+		}
+	case Tick:
+	}
+}
+
+// EndBatch is the group-commit point (DESIGN.md 2.4). The host calls it after
+// handling every event that was ready. Each log appended to since the last call is
+// synced once (under FsyncAlways), high watermarks advance, and the produce and
+// fetch requests waiting on that are answered.
+func (n *Node) EndBatch(now Time) {
+	n.now = now
+	// Committing the metadata log can create or delete partitions but never
+	// appends to one, so the list cannot grow under this loop.
+	for i := 0; i < len(n.dirty); i++ {
+		n.dirty[i].commit()
+	}
+	n.dirty = n.dirty[:0]
+}
+
+// TakeOutputs returns the outputs produced since the last call.
+func (n *Node) TakeOutputs() []Output {
+	out := n.out
+	n.out = nil
+	return out
+}
+
+// NextDeadline returns the Mono time at which the node next needs an event (a
+// Tick will do), and false if nothing is scheduled.
+func (n *Node) NextDeadline() (int64, bool) {
+	for len(n.timers) > 0 && n.timers[0].cancelled {
+		heap.Pop(&n.timers)
+	}
+	if len(n.timers) == 0 {
+		return 0, false
+	}
+	return n.timers[0].at, true
+}
+
+// Shutdown closes every log cleanly, so the next Start needs no recovery scan.
+func (n *Node) Shutdown() error {
+	var first error
+	for _, p := range n.allPartitions() {
+		if p.log != nil && !p.deleted {
+			if err := p.log.Close(); err != nil && first == nil {
+				first = err
+			}
+		}
+	}
+	return first
+}
+
+// Abandon drops every file handle without syncing, as a crash would. Tests and
+// the simulator call it before starting a new Node on the same disk.
+func (n *Node) Abandon() {
+	for _, p := range n.allPartitions() {
+		if p.log != nil && !p.deleted {
+			p.log.Abandon()
+		}
+	}
+}
+
+// allPartitions lists the metadata partition and every topic partition, in a
+// fixed order (topic creation order, then partition index).
+func (n *Node) allPartitions() []*partition {
+	var out []*partition
+	if n.metaPart != nil {
+		out = append(out, n.metaPart)
+	}
+	for _, t := range n.meta.topics {
+		out = append(out, t.parts...)
+	}
+	return out
+}
+
+// reply queues a response to a request.
+func (n *Node) reply(req *Request, body kmsg.Message) {
+	n.Stats.Responses++
+	n.out = append(n.out, Output{Conn: req.Conn, Kind: Respond, Key: req.Key, Version: req.Version,
+		CorrelationID: req.CorrelationID, Body: body})
+}
+
+// release tells the host a request is finished without a response.
+func (n *Node) release(req *Request) {
+	n.out = append(n.out, Output{Conn: req.Conn, Kind: Release, Key: req.Key, Version: req.Version,
+		CorrelationID: req.CorrelationID})
+}
+
+// ---------------------------------------------------------------- timers
+
+// timer is a scheduled callback. Timers fire in (time, creation order), so two
+// timers due at the same instant always fire in the same order.
+type timer struct {
+	at        int64
+	seq       uint64
+	fire      func()
+	cancelled bool
+}
+
+type timerHeap []*timer
+
+func (h timerHeap) Len() int { return len(h) }
+func (h timerHeap) Less(i, j int) bool {
+	if h[i].at != h[j].at {
+		return h[i].at < h[j].at
+	}
+	return h[i].seq < h[j].seq
+}
+func (h timerHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h *timerHeap) Push(x any)   { *h = append(*h, x.(*timer)) }
+func (h *timerHeap) Pop() any {
+	old := *h
+	t := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return t
+}
+
+// schedule arranges for fire to run once `after` Mono units from now.
+func (n *Node) schedule(after int64, fire func()) *timer {
+	n.seq++
+	t := &timer{at: n.now.Mono + after, seq: n.seq, fire: fire}
+	heap.Push(&n.timers, t)
+	return t
+}
+
+func (n *Node) fireTimers() {
+	for len(n.timers) > 0 && (n.timers[0].cancelled || n.timers[0].at <= n.now.Mono) {
+		t := heap.Pop(&n.timers).(*timer)
+		if !t.cancelled {
+			t.fire()
+		}
+	}
+}
+
+func (n *Node) runRetention() {
+	for _, p := range n.allPartitions() {
+		if p.topic == nil || p.failed || p.deleted {
+			continue
+		}
+		removed, err := p.log.Retain(n.now.Wall, p.hw)
+		if err != nil {
+			p.fail(err)
+			continue
+		}
+		if removed > 0 {
+			n.Stats.SegmentsRetentionFreed += uint64(removed)
+			n.logf("retention removed %d segment(s) of %s-%d; log now starts at %d", removed, p.topic.name, p.index, p.log.Start())
+		}
+	}
+	n.schedule(n.cfg.RetentionCheckMs*Millisecond, n.runRetention)
+}
+
+func (n *Node) runIntervalSync() {
+	for _, p := range n.allPartitions() {
+		if !p.failed && !p.deleted && p.log.Synced() < p.log.End() {
+			if err := p.log.Sync(); err != nil {
+				p.fail(err)
+			}
+			n.Stats.Syncs++
+		}
+	}
+	n.schedule(n.cfg.FsyncIntervalMs*Millisecond, n.runIntervalSync)
+}

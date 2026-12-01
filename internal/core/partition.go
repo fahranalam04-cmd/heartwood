@@ -1,0 +1,274 @@
+package core
+
+import (
+	"encoding/hex"
+	"fmt"
+
+	"heartwood/internal/storage"
+	"heartwood/kmsg"
+)
+
+// partition is this node's replica of one partition: its log plus the replication
+// state around it. In M1 every partition has exactly one replica, which is its own
+// quorum: it leads from the moment it is opened, in a new epoch each time, and
+// its commit point is wherever its own log is durable. M3 replaces "its own log is
+// durable" with "a quorum's logs are durable" (DESIGN.md 6.1); nothing that waits
+// on the high watermark changes.
+type partition struct {
+	n       *Node
+	topic   *topic // nil for the metadata log
+	index   int32
+	dir     string
+	log     *storage.Log
+	epoch   int32 // current leader epoch (the Raft term in M3)
+	hw      int64 // high watermark: everything below is committed
+	failed  bool  // the disk failed under this partition; it answers KAFKA_STORAGE_ERROR
+	deleted bool
+	dirty   bool
+
+	produceWaits []*produceWait // acknowledgements waiting for durability or commit, by offset
+	fetchWaits   []*pendingOp   // long-poll fetches watching this partition
+	onCommit     func()         // run when the high watermark advances (the metadata log applies)
+}
+
+func partitionDir(id [16]byte, index int32) string {
+	return fmt.Sprintf("topics/%s-%d", hex.EncodeToString(id[:]), index)
+}
+
+// openPartition opens (or creates) a partition's log and starts a new leader
+// epoch on it, durably, before anything can be appended under that epoch.
+func (n *Node) openPartition(t *topic, index int32, dir string, cfg storage.Config) (*partition, error) {
+	p := &partition{n: n, topic: t, index: index, dir: dir}
+	l, err := storage.Open(n.fs, dir, cfg)
+	if err != nil {
+		return p, err
+	}
+	p.log = l
+	if l.Recovered.TruncatedBytes > 0 {
+		n.logf("recovery cut %d torn byte(s) from the tail of %s; log ends at %d", l.Recovered.TruncatedBytes, dir, l.End())
+	}
+	p.epoch = l.LastEpoch() + 1
+	if err := l.StartEpoch(p.epoch); err != nil {
+		return p, err
+	}
+	// A single voter commits everything it recovered: there is no one to disagree.
+	p.hw = l.End()
+	return p, nil
+}
+
+// append adds one validated batch to the log. It is not yet durable or
+// acknowledged: that happens in commit, at the end of the batch of events.
+func (p *partition) append(batch []byte) (base, last int64, err error) {
+	base, last, err = p.log.Append(batch)
+	if err != nil {
+		p.fail(err)
+		return 0, 0, err
+	}
+	p.n.Stats.BatchesAppended++
+	p.n.Stats.BytesAppended += uint64(len(batch))
+	if !p.dirty {
+		p.dirty = true
+		p.n.dirty = append(p.n.dirty, p)
+	}
+	return base, last, nil
+}
+
+// durableEnd is the offset below which this replica's log is durable in the sense
+// of the configured fsync policy.
+func (p *partition) durableEnd() int64 {
+	if p.n.cfg.Fsync == FsyncAlways {
+		return p.log.Synced()
+	}
+	return p.log.End()
+}
+
+// commit is the partition's share of EndBatch.
+func (p *partition) commit() {
+	p.dirty = false
+	if p.deleted || p.failed {
+		return
+	}
+	if p.n.cfg.Fsync == FsyncAlways {
+		if err := p.log.Sync(); err != nil {
+			p.fail(err)
+			return
+		}
+		p.n.Stats.Syncs++
+	}
+	p.advance()
+}
+
+// advance moves the high watermark as far as the commit rule allows and completes
+// whatever was waiting for that.
+func (p *partition) advance() {
+	local := p.durableEnd()
+	committed := local // one voter: its own durable log is the quorum (M3: quorum match)
+	if committed > p.hw {
+		p.hw = committed
+	}
+	kept := p.produceWaits[:0]
+	for _, w := range p.produceWaits {
+		reached := (w.acksAll && w.last < p.hw) || (!w.acksAll && w.last < local)
+		if reached {
+			w.complete(errNone)
+		} else if !w.done {
+			kept = append(kept, w)
+		}
+	}
+	clear(p.produceWaits[len(kept):])
+	p.produceWaits = kept
+	if p.onCommit != nil {
+		p.onCommit()
+	}
+	p.wakeFetchers()
+}
+
+// wakeFetchers gives every long-poll fetch watching this partition another look.
+func (p *partition) wakeFetchers() {
+	if len(p.fetchWaits) == 0 {
+		return
+	}
+	// Evaluating a fetch may finish it, which edits the list; work from a copy.
+	waits := append([]*pendingOp(nil), p.fetchWaits...)
+	for _, op := range waits {
+		if !op.done {
+			p.n.retryFetch(op, false)
+		}
+	}
+}
+
+// fail marks the partition unusable after a disk error. Nothing that was waiting
+// is told it succeeded.
+func (p *partition) fail(err error) {
+	if p.failed {
+		return
+	}
+	p.failed = true
+	name := "metadata"
+	if p.topic != nil {
+		name = fmt.Sprintf("%s-%d", p.topic.name, p.index)
+	}
+	p.n.logf("partition %s failed: %v", name, err)
+	p.abortWaits(errKafkaStorageError)
+}
+
+// abortWaits completes every waiting acknowledgement with an error and lets
+// parked fetches find out for themselves.
+func (p *partition) abortWaits(code int16) {
+	waits := p.produceWaits
+	p.produceWaits = nil
+	for _, w := range waits {
+		w.complete(code)
+	}
+	p.wakeFetchers()
+}
+
+// checkEpoch implements leader-epoch fencing (KIP-320): a client that names the
+// epoch it believes current is told if it is behind or ahead of the broker.
+func (p *partition) checkEpoch(clientEpoch int32) int16 {
+	switch {
+	case clientEpoch < 0:
+		return errNone
+	case clientEpoch < p.epoch:
+		return errFencedLeaderEpoch
+	case clientEpoch > p.epoch:
+		return errUnknownLeaderEpoch
+	}
+	return errNone
+}
+
+// ---------------------------------------------------------------- parked requests
+
+// pendingOp is a request whose response is waiting for something: a produce for
+// its batches to be durable or committed, a fetch for data or its deadline. A
+// connection has at most one (the host does not submit a connection's next
+// request until the previous one is answered).
+type pendingOp struct {
+	n     *Node
+	req   *Request
+	done  bool
+	timer *timer
+
+	produce *kmsg.ProduceResponse
+	waiting int
+
+	fetch    *kmsg.FetchRequest
+	watching []*partition // partitions whose fetchWaits lists hold this operation
+}
+
+// cancel marks the operation finished and removes every reference to it, so a
+// long-poll fetch over idle partitions leaves nothing behind when it ends.
+func (op *pendingOp) cancel() {
+	op.done = true
+	if op.timer != nil {
+		op.timer.cancelled = true
+	}
+	for _, p := range op.watching {
+		for i, x := range p.fetchWaits {
+			if x == op {
+				p.fetchWaits = append(p.fetchWaits[:i], p.fetchWaits[i+1:]...)
+				break
+			}
+		}
+	}
+	op.watching = nil
+}
+
+// watch registers a parked fetch on a partition, once.
+func (op *pendingOp) watch(p *partition) {
+	for _, x := range op.watching {
+		if x == p {
+			return
+		}
+	}
+	op.watching = append(op.watching, p)
+	p.fetchWaits = append(p.fetchWaits, op)
+}
+
+// park registers the operation as its connection's outstanding request, with a
+// deadline after which onTimeout runs.
+func (n *Node) park(op *pendingOp, timeoutMs int64, onTimeout func()) {
+	n.conns[op.req.Conn] = op
+	op.timer = n.schedule(timeoutMs*Millisecond, func() {
+		if !op.done {
+			onTimeout()
+		}
+	})
+}
+
+// finish answers a parked (or never parked) operation exactly once.
+func (n *Node) finish(op *pendingOp, body kmsg.Message) {
+	if op.done {
+		return
+	}
+	op.cancel()
+	if n.conns[op.req.Conn] == op {
+		delete(n.conns, op.req.Conn)
+	}
+	n.reply(op.req, body)
+}
+
+// produceWait is one partition's share of a produce request that is waiting for
+// an acknowledgement condition.
+type produceWait struct {
+	op      *pendingOp
+	last    int64 // last offset of the appended batch
+	acksAll bool  // wait for the high watermark; otherwise for local durability
+	out     *kmsg.ProduceResponsePartitionProduceResponse
+	done    bool
+}
+
+func (w *produceWait) complete(code int16) {
+	if w.done {
+		return
+	}
+	w.done = true
+	if code != errNone {
+		w.out.ErrorCode = code
+		w.out.BaseOffset = -1
+	}
+	w.op.waiting--
+	if w.op.waiting == 0 {
+		w.op.n.finish(w.op, w.op.produce)
+	}
+}
