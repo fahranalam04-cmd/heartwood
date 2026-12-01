@@ -1,0 +1,191 @@
+// Command heartwood is the Heartwood broker.
+//
+//	heartwood start [flags]        run a broker
+//	heartwood api-versions         print the API keys and versions it serves
+//	heartwood version
+//
+// Configuration comes from, in increasing precedence: built-in defaults, a file
+// of key=value lines (--config), environment variables (HEARTWOOD_<KEY>), flags.
+package main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"heartwood/internal/core"
+	"heartwood/internal/server"
+)
+
+// version is set at release builds with -ldflags "-X main.version=...".
+var version = "dev"
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+	switch os.Args[1] {
+	case "start":
+		if err := start(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "heartwood:", err)
+			os.Exit(1)
+		}
+	case "api-versions":
+		if len(os.Args) > 2 && os.Args[2] == "--markdown" {
+			fmt.Print(core.SupportedMarkdown())
+			return
+		}
+		for _, a := range core.ServedAPIs() {
+			fmt.Printf("%-28s key %-3d versions %d-%d\n", a.Name, a.Key, a.Min, a.Max)
+		}
+	case "version", "--version":
+		fmt.Println("heartwood", version)
+	default:
+		usage()
+		os.Exit(2)
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, `usage:
+  heartwood start [--listen host:port] [--advertise host:port] [--data dir] [--fsync always|interval=<ms>|never] [--config file]
+  heartwood api-versions [--markdown]
+  heartwood version
+
+Run "heartwood start --help" for every option.`)
+}
+
+// option is one configuration setting, settable by file, environment or flag.
+type option struct {
+	name, def, help string
+}
+
+var options = []option{
+	{"listen", "127.0.0.1:9092", "address to listen on"},
+	{"advertise", "", "address clients are told to connect to (default: the listen address)"},
+	{"data", "heartwood-data", "data directory"},
+	{"node-id", "1", "this node's id"},
+	{"fsync", "always", "when appended records are synced to disk: always (before acknowledging; group commit), interval=<ms> (on a timer; acknowledgements do not wait, as in Kafka's default), or never"},
+	{"segment-bytes", "268435456", "size at which a log segment is sealed and a new one started"},
+	{"retention-ms", "604800000", "default topic retention by time; -1 keeps everything"},
+	{"retention-bytes", "-1", "default topic retention by size per partition; -1 for no limit"},
+	{"retention-check-ms", "300000", "how often retention runs"},
+	{"default-partitions", "1", "partition count for topics created without one"},
+	{"max-message-bytes", "1048588", "largest record batch accepted"},
+	{"log-format", "text", "log output format: text or json"},
+}
+
+func start(args []string) error {
+	fs := flag.NewFlagSet("heartwood start", flag.ContinueOnError)
+	configFile := fs.String("config", "", "file of key=value lines (keys as the flags below, without dashes prefix)")
+	flags := map[string]*string{}
+	for _, o := range options {
+		flags[o.name] = fs.String(o.name, "", o.help+" (default "+strconv.Quote(o.def)+")")
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	values := map[string]string{}
+	for _, o := range options {
+		values[o.name] = o.def
+	}
+	if *configFile != "" {
+		f, err := os.Open(*configFile)
+		if err != nil {
+			return err
+		}
+		sc := bufio.NewScanner(f)
+		for line := 1; sc.Scan(); line++ {
+			text := strings.TrimSpace(sc.Text())
+			if text == "" || strings.HasPrefix(text, "#") {
+				continue
+			}
+			k, v, ok := strings.Cut(text, "=")
+			k = strings.TrimSpace(k)
+			if _, known := values[k]; !ok || !known {
+				f.Close()
+				return fmt.Errorf("%s:%d: unknown or malformed setting %q", *configFile, line, text)
+			}
+			values[k] = strings.TrimSpace(v)
+		}
+		f.Close()
+	}
+	for _, o := range options {
+		if v, ok := os.LookupEnv("HEARTWOOD_" + strings.ToUpper(strings.ReplaceAll(o.name, "-", "_"))); ok {
+			values[o.name] = v
+		}
+		if *flags[o.name] != "" {
+			values[o.name] = *flags[o.name]
+		}
+	}
+
+	var handler slog.Handler = slog.NewTextHandler(os.Stderr, nil)
+	if values["log-format"] == "json" {
+		handler = slog.NewJSONHandler(os.Stderr, nil)
+	}
+	logger := slog.New(handler)
+
+	cc := core.DefaultConfig()
+	var err error
+	num := func(name string) int64 {
+		v, perr := strconv.ParseInt(values[name], 10, 64)
+		if perr != nil && err == nil {
+			err = fmt.Errorf("--%s: %q is not a number", name, values[name])
+		}
+		return v
+	}
+	cc.NodeID = int32(num("node-id"))
+	cc.Log.SegmentBytes = num("segment-bytes")
+	cc.Log.RetentionMs = num("retention-ms")
+	cc.Log.RetentionBytes = num("retention-bytes")
+	cc.RetentionCheckMs = num("retention-check-ms")
+	cc.DefaultPartitions = int32(num("default-partitions"))
+	cc.MaxMessageBytes = int(num("max-message-bytes"))
+	if err != nil {
+		return err
+	}
+	switch f := values["fsync"]; {
+	case f == "always":
+		cc.Fsync = core.FsyncAlways
+	case f == "never":
+		cc.Fsync = core.FsyncNever
+	case strings.HasPrefix(f, "interval="):
+		ms, perr := strconv.ParseInt(strings.TrimPrefix(f, "interval="), 10, 64)
+		if perr != nil || ms <= 0 {
+			return fmt.Errorf("--fsync: bad interval in %q", f)
+		}
+		cc.Fsync, cc.FsyncIntervalMs = core.FsyncInterval, ms
+	default:
+		return fmt.Errorf("--fsync: %q is not always, interval=<ms> or never", f)
+	}
+	advertise := values["advertise"]
+	if advertise == "" {
+		advertise = values["listen"]
+	}
+	host, portText, err := net.SplitHostPort(advertise)
+	if err != nil {
+		return fmt.Errorf("--advertise: %v", err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || host == "" || port == 0 {
+		return fmt.Errorf("--advertise: %q must be host:port with a host clients can reach and a fixed port", advertise)
+	}
+	cc.AdvertisedHost, cc.AdvertisedPort = host, int32(port)
+
+	srv, err := server.Start(server.Config{Listen: values["listen"], DataDir: values["data"], Core: cc, Logger: logger})
+	if err != nil {
+		return err
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	<-sig
+	return srv.Close()
+}
