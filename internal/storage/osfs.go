@@ -1,3 +1,8 @@
+//detlint:host
+//
+// This file is the real disk: the one part of the storage package that is not
+// deterministic and is never linked into a simulation.
+
 package storage
 
 import (

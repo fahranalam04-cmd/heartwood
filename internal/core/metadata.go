@@ -39,6 +39,9 @@ type metadata struct {
 	byID    map[[16]byte]*topic
 	applied int64 // the next metadata-log offset to apply
 	waiting []metaWait
+	// proposedIDs holds topic ids handed out but not yet applied, so two creations
+	// in flight cannot share one.
+	proposedIDs map[[16]byte]bool
 }
 
 // metaWait is a proposal whose requester is waiting for the outcome.
@@ -50,7 +53,7 @@ type metaWait struct {
 const metadataDir = "metadata"
 
 func (n *Node) startMetadata() error {
-	n.meta = metadata{byName: map[string]*topic{}, byID: map[[16]byte]*topic{}}
+	n.meta = metadata{byName: map[string]*topic{}, byID: map[[16]byte]*topic{}, proposedIDs: map[[16]byte]bool{}}
 	cfg := n.cfg.Log
 	cfg.RetentionBytes, cfg.RetentionMs = -1, -1 // the metadata log is never trimmed by retention
 	p, err := n.openPartition(nil, 0, metadataDir, cfg)
@@ -184,8 +187,15 @@ func (n *Node) applyRecord(r record.Record, live bool) int16 {
 		if rd.Err() != nil {
 			return errUnknownServerError
 		}
+		delete(n.meta.proposedIDs, rec.TopicId)
 		if n.meta.byName[rec.Name] != nil {
 			return errTopicAlreadyExists // lost a race with an earlier record in the log
+		}
+		if n.meta.byID[rec.TopicId] != nil {
+			// Two topics sharing an id would share a directory. newTopicID makes
+			// this unreachable; the state machine refuses it regardless.
+			n.logf("metadata log: topic %s reuses the id of %s; ignored", rec.Name, n.meta.byID[rec.TopicId].name)
+			return errUnknownServerError
 		}
 		t := &topic{name: rec.Name, id: rec.TopicId, numPart: rec.NumPartitions, configs: rec.Configs}
 		t.logCfg, _ = topicLogConfig(n.cfg.Log, rec.Configs)

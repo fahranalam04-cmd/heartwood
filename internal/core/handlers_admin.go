@@ -37,9 +37,14 @@ func (n *Node) handleMetadata(req *Request) {
 		}
 		return mt
 	}
-	if body.Topics == nil {
+	if body.Topics == nil && !n.cfg.TestPlantMapOrder {
 		// A null list asks for every topic.
 		for _, t := range n.meta.topics {
+			resp.Topics = append(resp.Topics, describe(t))
+		}
+	}
+	if body.Topics == nil && n.cfg.TestPlantMapOrder {
+		for _, t := range n.meta.byName { // detlint:ordered it is not: this is the planted bug behind Config.TestPlantMapOrder
 			resp.Topics = append(resp.Topics, describe(t))
 		}
 	}
@@ -149,7 +154,7 @@ func (n *Node) handleCreateTopics(req *Request) {
 		if body.ValidateOnly {
 			continue
 		}
-		rec.TopicId = n.rnd.UUID()
+		rec.TopicId = n.newTopicID()
 		op.waiting++
 		n.propose(recTopicCreated, rec, func(code int16) {
 			if code == errNone {
@@ -186,6 +191,18 @@ func (n *Node) handleCreateTopics(req *Request) {
 		}
 		n.finish(op, resp)
 	})
+}
+
+// newTopicID draws a topic id that no topic has, including ones proposed in this
+// batch of events and not yet applied.
+func (n *Node) newTopicID() [16]byte {
+	for {
+		id := n.rnd.UUID()
+		if n.meta.byID[id] == nil && !n.meta.proposedIDs[id] {
+			n.meta.proposedIDs[id] = true
+			return id
+		}
+	}
 }
 
 // settle either answers an operation at once (nothing is pending) or parks it.

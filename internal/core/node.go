@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"encoding/base64"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"heartwood/internal/storage"
@@ -43,6 +44,11 @@ type Config struct {
 	Seed              uint64
 	// Logf receives diagnostics. It must not feed anything back into the node.
 	Logf func(format string, args ...any)
+
+	// TestPlantMapOrder plants a determinism bug: Metadata lists all topics by
+	// ranging over a map. It exists only so the determinism test can show it
+	// notices (every checker needs a negative control). Nothing else sets it.
+	TestPlantMapOrder bool
 }
 
 // DefaultConfig returns the defaults the real server starts from.
@@ -119,26 +125,38 @@ func (n *Node) Start(now Time) error {
 	if err != nil {
 		return err
 	}
+	boots := uint64(0)
 	if raw == nil {
 		id := n.rnd.UUID()
 		n.clusterID = base64.RawURLEncoding.EncodeToString(id[:])
-		text := fmt.Sprintf("heartwood-node 1\ncluster_id=%s\nnode_id=%d\n", n.clusterID, n.cfg.NodeID)
-		if err := storage.WriteFileAtomic(n.fs, "", nodeFile, []byte(text)); err != nil {
-			return err
-		}
 	} else {
 		for _, line := range strings.Split(string(raw), "\n") {
-			if k, v, ok := strings.Cut(line, "="); ok && k == "cluster_id" {
+			k, v, _ := strings.Cut(line, "=")
+			switch k {
+			case "cluster_id":
 				n.clusterID = v
-			}
-			if k, v, ok := strings.Cut(line, "="); ok && k == "node_id" && v != fmt.Sprint(n.cfg.NodeID) {
-				return fmt.Errorf("data directory belongs to node %s, not node %d", v, n.cfg.NodeID)
+			case "node_id":
+				if v != fmt.Sprint(n.cfg.NodeID) {
+					return fmt.Errorf("data directory belongs to node %s, not node %d", v, n.cfg.NodeID)
+				}
+			case "boots":
+				boots, _ = strconv.ParseUint(v, 10, 64)
 			}
 		}
 		if n.clusterID == "" {
 			return fmt.Errorf("data directory has a damaged %q file", nodeFile)
 		}
 	}
+	// Each start is a new incarnation with its own random stream. Seeding from the
+	// configured seed alone would replay the same stream after every restart, and
+	// with it the same "random" topic ids. The boot count is made durable before
+	// the stream is used.
+	boots++
+	text := fmt.Sprintf("heartwood-node 1\ncluster_id=%s\nnode_id=%d\nboots=%d\n", n.clusterID, n.cfg.NodeID, boots)
+	if err := storage.WriteFileAtomic(n.fs, "", nodeFile, []byte(text)); err != nil {
+		return err
+	}
+	n.rnd = NewRand(n.cfg.Seed ^ (boots * 0x9e3779b97f4a7c15))
 	if err := n.startMetadata(); err != nil {
 		return err
 	}
