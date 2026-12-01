@@ -141,6 +141,10 @@ func main() {
 		saveReport(*reportPath, rep)
 		md := filepath.Join(filepath.Dir(*reportPath), "MATRIX.md")
 		os.WriteFile(md, []byte(markdown(&def, rep)), 0o644)
+		if *reportPath == filepath.Join(repo, "reports", "matrix.json") {
+			out, _ := json.MarshalIndent(skipList(&def, rep), "", "  ")
+			os.WriteFile(filepath.Join(repo, "conformance", "skips.json"), append(out, 10), 0o644)
+		}
 		printSummary(rep)
 		if n, _ := rep.Summary["failed"].(int); n > 0 {
 			os.Exit(1)
@@ -272,7 +276,7 @@ func main() {
 		ranges, serr := servedRanges(*bin)
 		res := map[string]any{"status": "fail", "failures": []string{fmt.Sprint(serr)}}
 		if serr == nil {
-			res = versionSweep(ctx, b, r, ranges, runID)
+			res = versionSweep(ctx, b, r, rec, ranges, runID)
 		}
 		if res["status"] != "pass" {
 			failed++
@@ -381,7 +385,7 @@ func cmdOutput(dir string, name string, args ...string) string {
 }
 
 func meta(repo, target string) map[string]any {
-	dirty := cmdOutput(repo, "git", "status", "--porcelain", "--", ".", ":!reports") != ""
+	dirty := cmdOutput(repo, "git", "status", "--porcelain", "--", ".", ":!reports", ":!conformance/skips.json") != ""
 	return map[string]any{
 		"date":       time.Now().UTC().Format(time.RFC3339),
 		"machine":    os.Getenv("HEARTWOOD_MACHINE"),
@@ -484,4 +488,68 @@ func markdown(def *matrixDef, rep *report) string {
 		fmt.Fprintf(&b, "| %s | %v |\n", k, rep.Summary[k])
 	}
 	return b.String()
+}
+
+// skipList is the committed list of every cell that is not a full pass, each with
+// its reason (COMMON rule: full denominators, nothing dropped silently). It is
+// derived from the same data as the summary, so the two cannot disagree.
+func skipList(def *matrixDef, rep *report) map[string]any {
+	type entry struct {
+		Cell   string `json:"cell"`
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	}
+	var entries []entry
+	counts := map[string]int{}
+	for _, c := range def.Clients {
+		for _, o := range def.Operations {
+			id := c.ID + "/" + o.ID
+			st := rep.Cells[id]
+			if st == "passed" {
+				continue
+			}
+			reason := ""
+			switch st {
+			case "not_applicable":
+				reason, _ = def.notApplicable(c.ID, o.ID)
+			case "passed_heartwood_kafka_leg_pending_ci":
+				reason = "Passes against Heartwood. The Kafka leg of this operation runs only in Linux CI (see matrix.json), and that CI job has not run yet, so the test is not yet proven against Kafka."
+			case "not_run":
+				m := def.milestone(c.ID, o.ID)
+				reason = fmt.Sprintf("Not attempted: belongs to milestone %d.", m)
+				for _, ov := range def.Overrides {
+					if ov.Client == c.ID && ov.Operation == o.ID {
+						reason += " " + ov.Reason
+					}
+				}
+			default:
+				for _, leg := range []string{"kafka", "heartwood"} {
+					if l := rep.Legs[leg]; l != nil && l.Cells[id].Status == "fail" {
+						reason += leg + " leg: " + l.Cells[id].Detail + " "
+					}
+				}
+			}
+			counts[st]++
+			entries = append(entries, entry{id, st, strings.TrimSpace(reason)})
+		}
+	}
+	var extras []string
+	for _, leg := range []string{"kafka", "heartwood"} {
+		l := rep.Legs[leg]
+		if l == nil {
+			continue
+		}
+		if sw, ok := l.Extras["version-sweep"].(map[string]any); ok && sw["skipped"] != nil {
+			extras = append(extras, fmt.Sprintf("version sweep, %s leg: skipped %v: %v", leg, sw["skipped"], sw["skipped_reason"]))
+		}
+	}
+	return map[string]any{
+		"about":       "Every cell of the G1 matrix that is not a pass on both legs, with its reason. Written by hw-matrix -summary from reports/matrix.json; do not edit.",
+		"total_cells": len(def.Clients) * len(def.Operations),
+		"passed":      rep.Summary["passed"],
+		"listed_here": len(entries),
+		"by_status":   counts,
+		"cells":       entries,
+		"other_skips": extras,
+	}
 }

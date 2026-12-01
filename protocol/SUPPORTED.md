@@ -5,7 +5,7 @@ This is exactly what the broker's ApiVersions response advertises; a test fails 
 
 | Key | API | Served versions | Kafka 4.4.0 defines | Where the range comes from |
 |---:|---|---|---|---|
-| 0 | Produce | 7-13 | 3-13 | min: KafkaJS sends v7. max: v13, topic ids implemented. |
+| 0 | Produce | 7-13 | 3-13 | min: KafkaJS sends v7. max: v13, topic ids implemented. Kafka itself advertises 0-13 while rejecting 0-2, a workaround for old librdkafka releases (KAFKA-18659); the librdkafka 2.16.0 in the matrix passes every cell against 7-13, so the workaround is not copied. |
 | 1 | Fetch | 12-18 | 4-18 | min: Sarama and kafka-python send v12 (KafkaJS's v11 arrives with consumer groups in M2). max: v18; the fields added after v13 concern follower replicas and tiered storage, which a consumer fetch does not use. |
 | 2 | ListOffsets | 3-8 | 1-11 | min: KafkaJS sends v3. max: v8 (max-timestamp and local-log-start lookups); v9 and later ask about tiered storage, which Heartwood does not have. |
 | 3 | Metadata | 6-13 | 0-13 | min: KafkaJS sends v6. max: v13. |

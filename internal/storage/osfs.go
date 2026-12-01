@@ -68,9 +68,10 @@ func (o OSFS) Rename(oldPath, newPath string) error {
 }
 
 // SyncDir fsyncs a directory so that entries created, renamed or removed in it
-// survive a crash. Windows has no directory fsync (a directory cannot be opened
-// for writing and FlushFileBuffers on it fails); NTFS journals metadata changes
-// itself, so there it is a no-op.
+// survive a crash. On Windows it does nothing: Go's standard library offers no way
+// to flush a directory there. Whether a new or renamed entry survives a power cut
+// on Windows therefore rests on the file system's own metadata journalling, which
+// this project has not tested (DESIGN.md 4.3).
 func (o OSFS) SyncDir(dir string) error {
 	if runtime.GOOS == "windows" {
 		return nil

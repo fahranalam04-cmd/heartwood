@@ -52,7 +52,14 @@ func (r ref) pinned(key, v int16, opts ...kgo.Opt) (*kgo.Client, error) {
 	return r.client(append([]kgo.Opt{kgo.MaxVersions(maxV), kgo.MinVersions(&minV)}, opts...)...)
 }
 
-func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]int16, runID string) map[string]any {
+func versionSweep(ctx context.Context, b *broker, r ref, rec *recorder, ranges map[string][2]int16, runID string) map[string]any {
+	// On the Kafka leg the pinned clients go through the capture proxy, which
+	// reports the versions that actually crossed the wire. That checks the pinning
+	// itself; the Heartwood leg then uses the identical client code.
+	pin := r
+	if rec != nil {
+		pin = ref{addr: b.bootstrap}
+	}
 	type step struct {
 		api     string
 		key     int16
@@ -75,7 +82,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 					return err
 				}
 			}
-			cl, err := r.pinned(0, v)
+			cl, err := pin.pinned(0, v)
 			if err != nil {
 				return err
 			}
@@ -98,7 +105,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 			return nil
 		}},
 		{api: "Fetch", key: 1, run: func(ctx context.Context, v int16, _ string) error {
-			cl, err := r.pinned(1, v, kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{read: {0: kgo.NewOffset().AtStart()}}))
+			cl, err := pin.pinned(1, v, kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{read: {0: kgo.NewOffset().AtStart()}}))
 			if err != nil {
 				return err
 			}
@@ -131,7 +138,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 			return nil
 		}},
 		{api: "ListOffsets", key: 2, run: func(ctx context.Context, v int16, _ string) error {
-			cl, err := r.pinned(2, v)
+			cl, err := pin.pinned(2, v)
 			if err != nil {
 				return err
 			}
@@ -158,7 +165,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 			return nil
 		}},
 		{api: "Metadata", key: 3, run: func(ctx context.Context, v int16, _ string) error {
-			cl, err := r.pinned(3, v)
+			cl, err := pin.pinned(3, v)
 			if err != nil {
 				return err
 			}
@@ -176,7 +183,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 			return nil
 		}},
 		{api: "FindCoordinator", key: 10, run: func(ctx context.Context, v int16, _ string) error {
-			cl, err := r.pinned(10, v)
+			cl, err := pin.pinned(10, v)
 			if err != nil {
 				return err
 			}
@@ -209,7 +216,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 			return nil
 		}},
 		{api: "ApiVersions", key: 18, run: func(ctx context.Context, v int16, _ string) error {
-			cl, err := r.pinned(18, v)
+			cl, err := pin.pinned(18, v)
 			if err != nil {
 				return err
 			}
@@ -224,7 +231,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 			return nil
 		}},
 		{api: "CreateTopics", key: 19, run: func(ctx context.Context, v int16, topic string) error {
-			cl, err := r.pinned(19, v)
+			cl, err := pin.pinned(19, v)
 			if err != nil {
 				return err
 			}
@@ -245,7 +252,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 			if err := r.createTopic(ctx, topic, 1); err != nil {
 				return err
 			}
-			cl, err := r.pinned(20, v)
+			cl, err := pin.pinned(20, v)
 			if err != nil {
 				return err
 			}
@@ -271,6 +278,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 		steps[len(steps)-1].skipWhy = "Kafka on Windows shuts down on topic deletion; this API's Kafka leg runs in Linux CI"
 	}
 	passed := map[string][]int{}
+	wireChecked := 0
 	var failures, skipped []string
 	total := 0
 	for _, st := range steps {
@@ -292,9 +300,18 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 				failures = append(failures, name+": the broker process exited")
 				continue
 			}
+			label := sweepLabel + name
+			rec.label(label, "version-sweep")
 			sctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 			err := st.run(sctx, v, fmt.Sprintf("%s-%s-v%d", base, st.api, v))
 			cancel()
+			rec.label("", "")
+			if sent := rec.versionsSent(label, st.key); err == nil && rec != nil && (len(sent) != 1 || sent[0] != int(v)) {
+				err = fmt.Errorf("the client was pinned to v%d but the proxy saw versions %v on the wire", v, sent)
+			}
+			if rec != nil {
+				wireChecked++
+			}
 			if err != nil {
 				failures = append(failures, name+": "+err.Error())
 				fmt.Printf("%-9s %-24s %-22s fail  %v\n", b.name, "(version sweep)", name, err)
@@ -314,6 +331,9 @@ func versionSweep(ctx context.Context, b *broker, r ref, ranges map[string][2]in
 	}
 	res := map[string]any{"status": status, "api_versions_total": total, "api_versions_passed": n, "passed": passed,
 		"what": "franz-go pinned to one exact version of one API at a time, doing real work at every version Heartwood advertises"}
+	if rec != nil {
+		res["versions_confirmed_on_the_wire"] = wireChecked
+	}
 	if len(failures) > 0 {
 		res["failures"] = failures
 	}

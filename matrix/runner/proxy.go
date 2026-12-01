@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -250,7 +251,28 @@ func (r *recorder) add(dir string, key, version int16, frame []byte) {
 		}
 		r.counts[r.client][key][version]++
 	}
+	if strings.HasPrefix(r.client, sweepLabel) {
+		return // the sweep is checked through the counts; its frames are not fixtures
+	}
 	r.addSample(dir, key, version, frame)
+}
+
+// sweepLabel prefixes the labels the version sweep uses for its steps.
+const sweepLabel = "sweep:"
+
+// versionsSent returns the versions of an API key that were sent under a label.
+func (r *recorder) versionsSent(label string, key int16) []int {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var vs []int
+	for v := range r.counts[label][key] {
+		vs = append(vs, int(v))
+	}
+	sort.Ints(vs)
+	return vs
 }
 
 func (r *recorder) addSample(dir string, key, version int16, frame []byte) {
@@ -319,6 +341,9 @@ func (r *recorder) write(dir string) (map[string]map[string][]int, error) {
 	}
 	table := map[string]map[string][]int{}
 	for client, keys := range r.counts {
+		if strings.HasPrefix(client, sweepLabel) {
+			continue
+		}
 		table[client] = map[string][]int{}
 		for key, vers := range keys {
 			var vs []int

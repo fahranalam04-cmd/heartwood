@@ -9,7 +9,7 @@ cd "$REPO_ROOT"
 mkdir -p reports
 export HEARTWOOD_REPORT_DIR="$REPO_ROOT/reports"
 export HEARTWOOD_GIT_COMMIT="$(git rev-parse HEAD)"
-export HEARTWOOD_GIT_DIRTY="$([ -n "$(git status --porcelain -- . ':!reports')" ] && echo true || echo false)"
+export HEARTWOOD_GIT_DIRTY="$([ -n "$(git status --porcelain -- . ':!reports' ':!conformance/skips.json')" ] && echo true || echo false)"
 export HEARTWOOD_RECOVERY_SCALE="${HEARTWOOD_RECOVERY_SCALE:-10}"
 export HEARTWOOD_COMMAND="scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=$HEARTWOOD_RECOVERY_SCALE)"
 if [ -n "${HEARTWOOD_TEST_TMP:-}" ]; then

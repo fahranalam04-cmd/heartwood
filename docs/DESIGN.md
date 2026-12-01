@@ -245,6 +245,20 @@ intact on disk, and removes anything torn or never completed. The G3 storage tes
 exactly that claim by cutting and corrupting files at random positions, and a deliberately
 broken recovery (CRC check disabled behind a test-only flag) shows the test can fail.
 
+The epoch table that recovery checks against is itself a file, so it carries a checksum
+and is never trusted when missing or damaged: recovery then uses only the checks that
+need no table and rebuilds the table from the batch headers. A rebuilt table has lost any
+zero-width epochs (they left no batch behind), which in M3 can make a node under-report
+its last term and lose an election, but cannot make it claim entries it lacks.
+
+Directory entries: a new log's directory is made durable by syncing its parent, and the
+simulated disk models this (an unsynced directory can vanish in a crash with everything
+in it). Two things the simulated disk does *not* model, stated so they are not assumed
+covered: a rename is treated as durable at once (the engine always syncs the directory
+straight after), and on Windows the real disk cannot sync a directory at all, so the
+durability of new entries and of atomic replaces there rests on NTFS behaviour that this
+project has not tested. Linux is the platform the durability claims are made for.
+
 Known limit: corruption *inside* synced data in the active segment (bit rot, not a torn
 tail) cannot be told apart from a torn tail without a durable checkpoint, and is handled
 the same way, by truncation. On a single node that silently loses whatever followed. In a
@@ -409,8 +423,8 @@ Status: implemented (M1).
   post event, wait for its turn) and a writer goroutine (encode, write).
 - Frames larger than `socket.request.max.bytes` close the connection before allocation.
 - A request for an API or version that is not served gets the protocol's
-  `UNSUPPORTED_VERSION` answer where one exists (ApiVersions), else the connection closes,
-  which is what Kafka does.
+  `UNSUPPORTED_VERSION` answer where one exists (ApiVersions); otherwise the connection
+  is closed, because a response cannot be encoded for a version the broker does not know.
 - Configuration by flags, environment (`HEARTWOOD_*`) and an optional file. Structured
   logs. Metrics, health endpoints and the console are M5.
 

@@ -28,7 +28,7 @@ var apis []api
 func init() {
 	apis = []api{
 		{kmsg.KeyProduce, 7, 13, (*Node).handleProduce,
-			"min: KafkaJS sends v7. max: v13, topic ids implemented."},
+			"min: KafkaJS sends v7. max: v13, topic ids implemented. Kafka itself advertises 0-13 while rejecting 0-2, a workaround for old librdkafka releases (KAFKA-18659); the librdkafka 2.16.0 in the matrix passes every cell against 7-13, so the workaround is not copied."},
 		{kmsg.KeyFetch, 12, 18, (*Node).handleFetch,
 			"min: Sarama and kafka-python send v12 (KafkaJS's v11 arrives with consumer groups in M2). max: v18; the fields added after v13 concern follower replicas and tiered storage, which a consumer fetch does not use."},
 		{kmsg.KeyListOffsets, 3, 8, (*Node).handleListOffsets,
