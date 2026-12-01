@@ -78,6 +78,12 @@ type legReport struct {
 }
 
 type report struct {
+	// ci is the report of a Linux CI run (reports/matrix-ci.json, fetched from the
+	// workflow's artifact), if one has been committed. It is the only evidence for
+	// the Kafka leg of operations that cannot run against Kafka on Windows.
+	ci         *report
+	CIEvidence map[string]any `json:"linux_ci_evidence,omitempty"`
+
 	About   string                `json:"about"`
 	Legs    map[string]*legReport `json:"legs"`
 	Summary map[string]any        `json:"summary"`
@@ -144,6 +150,23 @@ func main() {
 		if *reportPath == filepath.Join(repo, "reports", "matrix.json") {
 			out, _ := json.MarshalIndent(skipList(&def, rep), "", "  ")
 			os.WriteFile(filepath.Join(repo, "conformance", "skips.json"), append(out, 10), 0o644)
+		}
+		fmt.Println(markdown(&def, rep))
+		for _, o := range def.Operations {
+			if o.KafkaLeg != "ci-linux" {
+				continue
+			}
+			for _, c := range def.Clients {
+				id := c.ID + "/" + o.ID
+				k, h := "not run", "not run"
+				if l := rep.Legs["kafka"]; l != nil && l.Cells[id].Status != "" {
+					k = l.Cells[id].Status
+				}
+				if l := rep.Legs["heartwood"]; l != nil && l.Cells[id].Status != "" {
+					h = l.Cells[id].Status
+				}
+				fmt.Println(fmt.Sprintf("ci-linux operation %-40s kafka leg: %-8s heartwood leg: %-8s => %s", id, k, h, rep.Cells[id]))
+			}
 		}
 		printSummary(rep)
 		if n, _ := rep.Summary["failed"].(int); n > 0 {
@@ -362,6 +385,20 @@ func loadReport(path string) *report {
 	if rep.Legs == nil {
 		rep.Legs = map[string]*legReport{}
 	}
+	if filepath.Base(path) == "matrix.json" {
+		if raw, err := os.ReadFile(filepath.Join(filepath.Dir(path), "matrix-ci.json")); err == nil {
+			ci := &report{}
+			if json.Unmarshal(raw, ci) == nil && ci.Legs["kafka"] != nil && ci.Legs["heartwood"] != nil {
+				rep.ci = ci
+				rep.CIEvidence = map[string]any{
+					"file":      "reports/matrix-ci.json",
+					"kafka":     ci.Legs["kafka"].Meta,
+					"what":      "the same matrix run by the CI workflow on Linux; used only for the Kafka leg of operations marked ci-linux",
+					"heartwood": ci.Legs["heartwood"].Meta,
+				}
+			}
+		}
+	}
 	rep.About = "Gate G1 client matrix. Written by matrix/runner (hw-matrix); do not edit. A cell passes only if the same test passed against real Apache Kafka and against Heartwood."
 	return rep
 }
@@ -399,6 +436,8 @@ func meta(repo, target string) map[string]any {
 		"git_dirty":  dirty,
 		"command":    "hw-matrix " + strings.Join(os.Args[1:], " "),
 		"target":     target,
+		"ci_run":     os.Getenv("GITHUB_RUN_ID"),
+		"ci_sha":     os.Getenv("GITHUB_SHA"),
 		"oracle":     "Apache Kafka 4.4.0 (see conformance/PINS.md)",
 	}
 }
@@ -428,6 +467,11 @@ func summarize(def *matrixDef, rep *report) {
 				st = "failed"
 			case h == "pass" && k == "pass":
 				st = "passed"
+			case h == "pass" && o.KafkaLeg == "ci-linux" && rep.ci != nil &&
+				rep.ci.Legs["kafka"] != nil && rep.ci.Legs["kafka"].Cells[id].Status == "pass" &&
+				rep.ci.Legs["heartwood"] != nil && rep.ci.Legs["heartwood"].Cells[id].Status == "pass":
+				// Proven where it can be: both legs passed in the Linux CI run.
+				st = "passed_kafka_leg_proven_in_linux_ci"
 			case h == "pass" && o.KafkaLeg == "ci-linux":
 				st = "passed_heartwood_kafka_leg_pending_ci"
 			case h == "pass":
@@ -447,6 +491,7 @@ func summarize(def *matrixDef, rep *report) {
 		"not_applicable":                        counts["not_applicable"],
 		"applicable":                            total - counts["not_applicable"],
 		"passed":                                counts["passed"],
+		"passed_kafka_leg_proven_in_linux_ci":   counts["passed_kafka_leg_proven_in_linux_ci"],
 		"passed_heartwood_kafka_leg_pending_ci": counts["passed_heartwood_kafka_leg_pending_ci"],
 		"passed_heartwood_kafka_leg_not_run":    counts["passed_heartwood_kafka_leg_not_run"],
 		"failed":                                counts["failed"],
@@ -464,7 +509,8 @@ func printSummary(rep *report) {
 var symbols = map[string]string{
 	"passed": "pass", "not_applicable": "n/a", "failed": "FAIL", "invalid_fails_on_kafka": "INVALID",
 	"passed_heartwood_kafka_leg_pending_ci": "pass*", "passed_heartwood_kafka_leg_not_run": "pass?",
-	"kafka_only_so_far": "kafka only", "not_run": "-",
+	"passed_kafka_leg_proven_in_linux_ci": "pass (CI)",
+	"kafka_only_so_far":                   "kafka only", "not_run": "-",
 }
 
 func markdown(def *matrixDef, rep *report) string {
@@ -482,8 +528,8 @@ func markdown(def *matrixDef, rep *report) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\n`pass`: passed against Apache Kafka 4.4.0 and against Heartwood. `pass*`: passed against Heartwood; the Kafka leg of this operation runs only in Linux CI. `pass?`: passed against Heartwood, Kafka leg not yet run. `kafka only`: the test is proven against Kafka, Heartwood not yet run or not yet implemented. `-`: not run yet (later milestone). `n/a`: not applicable, reason in `matrix/matrix.json`.\n\n")
-	keys := []string{"total", "not_applicable", "applicable", "passed", "passed_heartwood_kafka_leg_pending_ci", "passed_heartwood_kafka_leg_not_run", "failed", "invalid_fails_on_kafka", "kafka_only_so_far", "not_run"}
+	b.WriteString("\n`pass`: passed against Apache Kafka 4.4.0 and against Heartwood. `pass (CI)`: passed against Heartwood here, and against both Kafka and Heartwood in the Linux CI run recorded in `reports/matrix-ci.json` (the operation cannot run against Kafka on Windows). `pass*`: passed against Heartwood; the Kafka leg of this operation runs only in Linux CI and no CI report has been committed yet. `pass?`: passed against Heartwood, Kafka leg not yet run. `kafka only`: the test is proven against Kafka, Heartwood not yet run or not yet implemented. `-`: not run yet (later milestone). `n/a`: not applicable, reason in `matrix/matrix.json`.\n\n")
+	keys := []string{"total", "not_applicable", "applicable", "passed", "passed_kafka_leg_proven_in_linux_ci", "passed_heartwood_kafka_leg_pending_ci", "passed_heartwood_kafka_leg_not_run", "failed", "invalid_fails_on_kafka", "kafka_only_so_far", "not_run"}
 	b.WriteString("| Count | |\n|---|---:|\n")
 	for _, k := range keys {
 		fmt.Fprintf(&b, "| %s | %v |\n", k, rep.Summary[k])
@@ -506,7 +552,7 @@ func skipList(def *matrixDef, rep *report) map[string]any {
 		for _, o := range def.Operations {
 			id := c.ID + "/" + o.ID
 			st := rep.Cells[id]
-			if st == "passed" {
+			if st == "passed" || st == "passed_kafka_leg_proven_in_linux_ci" {
 				continue
 			}
 			reason := ""

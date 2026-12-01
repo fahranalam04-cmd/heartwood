@@ -113,3 +113,35 @@ from the batch headers. A test damages the file five ways and requires every bat
 - Topic deletion against Kafka on Windows was confirmed, not assumed, to shut the broker
   down: the client's delete call succeeds, then the broker fails renaming the directory.
   The Kafka leg of that operation therefore runs in Linux CI only.
+
+## Milestone 2
+
+**12. A test that failed one run in four, and only when the whole suite ran.**
+Reported by an independent run: `heartwood/internal/server` failed once under
+`scripts/test.sh`, then passed ten times alone. Reproduced by running the full suite
+eight times in a row: two failures, both the same line of a different file,
+`rename ...
+ode.tmp ...
+ode: The process cannot access the file because it is being
+used by another process` (and the same for `clean-shutdown.tmp`). Every atomic file
+replace in the broker is write, sync, close, rename; the rename was losing a race with
+something outside the process.
+
+To find out whether that something was Heartwood, a 40-line probe did nothing but write,
+sync, close and rename a small file 4000 times, with none of Heartwood's code, while the
+test suite loaded the machine. It failed 1 time in 4000 on each of two disks with the
+same error, and every failure succeeded on a later attempt (within 3 ms on one disk,
+160 ms on the other). So it is the platform: on Windows a file cannot be renamed while
+any process holds it open without delete sharing, and virus scanners and indexers open
+files moments after they are written. The server test does dozens of atomic replaces per
+run (the node file, one epoch table per partition, clean-shutdown markers), which is why
+it was the one to fail, and load widens the window.
+
+A broker that fails a partition because a scanner looked at a file is wrong, so this is
+a product fix and not a test fix. The Windows disk layer (`storage/osfs_windows.go`, the
+host side, never the deterministic core) now retries a rename or removal for a bounded
+two seconds, only for the two error codes a foreign handle causes, which is what Go's
+own toolchain does for the same reason. A test reproduces the situation on purpose: it
+holds the destination open for 150 ms and requires the atomic write to succeed, then
+holds it for good and requires an error after the bound. It failed before the fix. The
+full suite then ran N times in a row without a failure (see the commit message for N).

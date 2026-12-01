@@ -5,6 +5,7 @@ import (
 	"io"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 type dirLock struct{ h syscall.Handle }
@@ -19,8 +20,18 @@ func lockDir(dir string) (io.Closer, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, err := syscall.CreateFile(path, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil,
-		syscall.OPEN_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	open := func() (syscall.Handle, error) {
+		return syscall.CreateFile(path, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil,
+			syscall.OPEN_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	}
+	h, err := open()
+	// A scanner or indexer may have the file open for a moment after the previous
+	// owner closed it (see storage/osfs_windows.go). Another heartwood process
+	// holds it for good, so a short wait tells the two apart.
+	for wait := time.Millisecond; err == syscall.Errno(32) && wait < 600*time.Millisecond; wait *= 2 {
+		time.Sleep(wait)
+		h, err = open()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("data directory %s is in use by another heartwood process (%v)", dir, err)
 	}

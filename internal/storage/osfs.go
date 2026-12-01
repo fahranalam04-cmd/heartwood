@@ -54,17 +54,19 @@ func (o OSFS) Open(path string, create bool) (File, error) {
 }
 
 func (o OSFS) Remove(path string) error {
-	err := os.Remove(o.path(path))
+	err := retryTransient(func() error { return os.Remove(o.path(path)) })
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
 }
 
-func (o OSFS) RemoveAll(dir string) error { return os.RemoveAll(o.path(dir)) }
+func (o OSFS) RemoveAll(dir string) error {
+	return retryTransient(func() error { return os.RemoveAll(o.path(dir)) })
+}
 
 func (o OSFS) Rename(oldPath, newPath string) error {
-	return os.Rename(o.path(oldPath), o.path(newPath))
+	return retryTransient(func() error { return os.Rename(o.path(oldPath), o.path(newPath)) })
 }
 
 // SyncDir fsyncs a directory so that entries created, renamed or removed in it

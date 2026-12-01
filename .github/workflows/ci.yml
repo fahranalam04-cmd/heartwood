@@ -70,7 +70,14 @@ jobs:
       - name: Install the clients at their pins
         run: scripts/setup-clients.sh
       - name: Client matrix, Kafka leg then Heartwood leg
-        run: scripts/matrix.sh -report "$GITHUB_WORKSPACE/reports/matrix-ci.json"
+        # The summary step of matrix.sh prints the whole table and, one line per
+        # cell, the Kafka-leg result of the operations that can only be proven on
+        # Linux (topic deletion). The report itself is uploaded below.
+        run: scripts/matrix.sh -sweep -report "$GITHUB_WORKSPACE/reports/matrix-ci.json"
+      - name: Put the matrix table on the run's summary page
+        if: always()
+        run: |
+          if [ -f reports/MATRIX.md ]; then cat reports/MATRIX.md >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Fault-injection tools available on this runner (needed from milestone 3)
         if: always()
         run: |
@@ -81,7 +88,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: matrix-report
-          path: reports/matrix-ci.json
+          if-no-files-found: error
+          path: |
+            reports/matrix-ci.json
+            reports/MATRIX.md
 
   reports:
     # Long randomised runs: only on request.
