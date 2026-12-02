@@ -57,6 +57,10 @@ type Config struct {
 	HeartbeatMs       int64
 	// Logf receives diagnostics. It must not feed anything back into the node.
 	Logf func(format string, args ...any)
+	// OnLeader, if set, is told each time this node becomes the leader of a Raft
+	// group (the metadata group has partition -1). Like Logf it only observes; the
+	// simulator's checker uses it to see that no term ever has two leaders.
+	OnLeader func(topicID [16]byte, partition int32, term int32)
 
 	// TestPlantMapOrder plants a determinism bug: Metadata lists all topics by
 	// ranging over a map. It exists only so the determinism test can show it

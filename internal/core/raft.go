@@ -457,6 +457,10 @@ func (p *partition) becomeLeader() {
 		return
 	}
 	n.logf("%s: leader for term %d from offset %d", p.name(), r.term, before.offset)
+	if n.cfg.OnLeader != nil {
+		id, index := p.groupID()
+		n.cfg.OnLeader(id, index, r.term)
+	}
 	n.gainedLeadership(p)
 	for i := range r.peers {
 		p.sendAppend(&r.peers[i])
