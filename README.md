@@ -13,12 +13,12 @@ definitions and checked against bytes recorded from real clients talking to real
 Kafka's own `kafka-dump-log` reads the files Heartwood writes; and every checker in the
 repository has a deliberately broken variant that it is shown to catch.
 
-**Status: milestone 1 of 5.** A single-node broker: produce, fetch (with long polling),
-metadata, topic create, describe and delete, offset lookup. Not yet: consumer groups and
-committed offsets, the idempotent producer (milestone 2); replication, clusters and the
-fault simulator (milestone 3); benchmarks against Kafka (milestone 4); metrics, console,
-container images (milestone 5). The broker advertises only what it implements, so a
-client finds out in the handshake.
+**Status: milestone 2 of 5.** A single-node broker: produce (idempotent or not), fetch
+with long polling, consumer groups with rebalancing, durable committed offsets, topic
+create, describe and delete, offset lookup. Not yet: replication, multi-node clusters and
+the fault simulator (milestone 3); benchmarks against Kafka (milestone 4); metrics,
+console, container images (milestone 5). Transactions are a stretch goal. The broker
+advertises only what it implements, so a client finds out in the handshake.
 
 ## Quickstart (about a minute)
 
@@ -35,16 +35,14 @@ Then, from another terminal, with any Kafka client or with Kafka's own tools:
 ```sh
 kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --create --topic demo --partitions 3
 kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --describe --topic demo
-echo "hello heartwood" | kafka-console-producer.sh --bootstrap-server 127.0.0.1:9092 \
-    --topic demo --command-property enable.idempotence=false
+echo "hello heartwood" | kafka-console-producer.sh --bootstrap-server 127.0.0.1:9092 --topic demo
 kafka-console-consumer.sh --bootstrap-server 127.0.0.1:9092 --topic demo \
-    --partition 0 --offset earliest --max-messages 1
+    --group demo-group --from-beginning --max-messages 1
+kafka-consumer-groups.sh --bootstrap-server 127.0.0.1:9092 --describe --group demo-group
 ```
 
-(`enable.idempotence=false` and `--partition` are needed until milestone 2 adds the
-idempotent producer and consumer groups, which the Java client otherwise uses by
-default.) `heartwood start --help` lists every option; `heartwood api-versions` prints
-what it serves.
+`heartwood start --help` lists every option; `heartwood api-versions` prints what it
+serves.
 
 ## Results so far
 
@@ -54,18 +52,22 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 
 | What | Result |
 |---|---|
-| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **78 passed**: 72 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 6 (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run 46768558986; 0 waiting for CI evidence; 27 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
-| Every advertised version of the main APIs, exercised by franz-go pinned to that version | 50 of 50 (API, version) pairs pass against Heartwood; 44 against Kafka, where the proxy confirmed the pinned version on the wire (the other 6 are DeleteTopics, Linux CI only) [2] |
-| Kafka's `kafka-dump-log` reading files Heartwood wrote | 7 segments, 135 batches, 2,400 records, 12 index files: all valid [3] |
-| **Codec round trip (gate G2)**: every generated message type at every valid version | 197 types, 642 (type, version) pairs, 38,520 random values, 0 failures; the planted encoding bug is caught in 169 pairs [4] |
-| Frames recorded between real clients and real Kafka | 220 requests (written by 6 clients) and 289 responses (written by Kafka) decode and re-encode to identical bytes [5] |
-| Record batches inside those frames | 116 built by clients, 13 served by Kafka, all five codec settings: all validate [6] |
+| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **99 passed**: 93 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 6 (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run 46768558986; 0 waiting for CI evidence; 6 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
+| Every advertised version of the main APIs, exercised by franz-go pinned to that version | 84 of 84 (API, version) pairs pass against Heartwood and 78 against Kafka (the other 6 are DeleteTopics, Linux CI only); on both, the proxy confirmed the pinned version on the wire [2] |
+| Connected clients across a hard kill and restart of the broker | a franz-go group consumer and idempotent producer stay connected through it: 300 records acknowledged, consumed and in the log exactly once, on Kafka and on Heartwood [11] |
+| Negative control of the retry test: same dropped responses, idempotence switched off | the checker reports duplicates on Kafka and on Heartwood, as it must [12] |
+| Kafka's `kafka-dump-log` reading files Heartwood wrote | 7 segments, 135 batches, 2,400 records, 12 index files: all valid; its `--offsets-decoder` reads a committed offset out of Heartwood's `__consumer_offsets` [3] |
+| **Codec round trip (gate G2)**: every generated message type at every valid version | 202 types, 655 (type, version) pairs, 39,300 random values, 0 failures; the planted encoding bug is caught in 170 pairs [4] |
+| Frames recorded between real clients and real Kafka | 483 requests (written by 6 clients) and 575 responses (written by Kafka) decode and re-encode to identical bytes [5] |
+| Record batches inside those frames | 139 built by clients, 47 served by Kafka, all five codec settings: all validate [6] |
 | **Storage recovery (gate G3, storage part)**: random tail damage, then four recovery checks | 60,000 trials on the simulated disk and 240 on real files: 0 violations; 1,358,020 synced batches all kept, 44,903 unsynced batches discarded [7] |
 | ... its negative control (recovery with checksum validation disabled) | caught in 13,107 of 14,015 trials that corrupted data [8] |
 | Single-node crash durability, `fsync=always` | 400 crash trials, 31,212 acknowledged batches, 0 lost; with `fsync=never` the same checker reports losses in 200 of 200 trials [9] |
+| Idempotent producer, single node | 300 trials, 15,933 batches and 8,104 retried sends through crashes: every sequence in the log exactly once, in order; with deduplication switched off the same check fails in 100 of 100 trials [13] |
+| Committed offsets, single node, with compaction running | 300 crash trials: no acknowledged commit lost or regressed; with `fsync=never` the same check fires in 100 of 100 [14] |
 | Determinism of the core | 40 seeds x 500 steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in 20 of 20 seeds [10] |
 
-1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 46768558986 at commit `3f36237`, where all 78 milestone-1 cells passed on both brokers.
+1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 46768558986 at commit `3f36237`, in which 78 cells passed on both brokers and 0 failed.
 2. `reports/matrix.json`, `legs.heartwood.extras.version-sweep` and `legs.kafka.extras.version-sweep`.
 3. `reports/matrix.json`, `legs.heartwood.extras.kafka-dump-log`.
 4. `reports/protocol.json`, `round_trip` and `round_trip_negative_control`.
@@ -75,6 +77,10 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 8. `reports/storage-recovery.json`, `negative_control`.
 9. `reports/core.json`, `crash_durability` and `crash_durability_negative_control` (simulated disk).
 10. `reports/core.json`, `determinism` and `determinism_negative_control` (single node; the cluster simulator is milestone 3).
+11. `reports/matrix.json`, `legs.kafka.extras.restart-under-clients` and `legs.heartwood.extras.restart-under-clients`.
+12. `reports/matrix.json`, `legs.kafka.extras.idempotence-negative-control` and `legs.heartwood.extras.idempotence-negative-control`.
+13. `reports/core.json`, `idempotent_producer` and `idempotent_producer_negative_control` (simulated disk).
+14. `reports/core.json`, `committed_offsets_crash` (simulated disk).
 
 The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 
@@ -90,13 +96,13 @@ The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not 
 | produce-snappy | pass | pass | pass | pass | pass | n/a |
 | produce-lz4 | pass | pass | pass | pass | pass | n/a |
 | produce-zstd | pass | pass | pass | pass | pass | n/a |
-| fetch-earliest | pass | pass | pass | pass | pass | - |
-| fetch-latest | pass | pass | pass | pass | pass | - |
-| fetch-offset | pass | pass | pass | pass | pass | - |
+| fetch-earliest | pass | pass | pass | pass | pass | pass |
+| fetch-latest | pass | pass | pass | pass | pass | pass |
+| fetch-offset | pass | pass | pass | pass | pass | pass |
 | offset-for-timestamp | pass | pass | pass | pass | pass | pass |
-| group-rebalance | - | - | - | - | - | - |
-| commit-resume | - | - | - | - | - | - |
-| idempotent-produce | - | - | - | - | - | - |
+| group-rebalance | pass | pass | pass | pass | pass | pass |
+| commit-resume | pass | pass | pass | pass | pass | pass |
+| idempotent-produce | pass | pass | pass | pass | pass | pass |
 | failover-produce | - | - | - | - | - | - |
 
 What the broker serves is in [`protocol/SUPPORTED.md`](protocol/SUPPORTED.md), generated
@@ -129,15 +135,20 @@ from the handler table.
 - **Storage** keeps record batches exactly as produced, in Kafka's own segment and index
   formats, with CRC-32C checked on write and on recovery, group commit, and recovery that
   cuts a torn tail and nothing else.
+- **Groups and offsets** are records in `__consumer_offsets`, in Kafka's own formats, and
+  the idempotent producer's memory is derived from the partition log itself, so both
+  survive a restart for the same reason the records do.
 
 [`docs/DESIGN.md`](docs/DESIGN.md) is the full design, including the parts not built yet
-(Raft replication, groups, the simulator). [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
+(Raft replication, the simulator). [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
 records what went wrong during the build and how each problem was found.
 
 ## Limits, stated plainly
 
-- One node. No replication, consumer groups, committed offsets, idempotent producer or
-  transactions yet.
+- One node. No replication and no transactions yet.
+- Consumer groups speak the classic protocol only. A member with a static
+  `group.instance.id` is treated as an ordinary member, offsets of long-empty groups never
+  expire, and groups cannot be deleted.
 - The 6 topic-deletion cells cannot run against real Kafka on the development laptop
   (Kafka on Windows shuts down when it deletes anything). Their Kafka leg is evidence from
   one Linux CI run, committed as `reports/matrix-ci.json`.

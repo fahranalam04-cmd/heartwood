@@ -1,4 +1,11 @@
 {
+  "committed_offsets_crash": {
+    "crash_trials": 300,
+    "negative_control_fsync_never_trials": 100,
+    "negative_control_trials_where_checker_fired": 100,
+    "violations": 0,
+    "what": "single node on the simulated disk, with compaction running: after a crash every acknowledged offset commit is still what OffsetFetch returns"
+  },
   "crash_durability": {
     "acknowledged_batches_checked": 31212,
     "acknowledged_batches_lost": 0,
@@ -12,8 +19,8 @@
     "trials_where_checker_fired": 200
   },
   "determinism": {
-    "outputs_hashed_per_pass": 17212,
-    "restarts_and_crashes_per_pass": 372,
+    "outputs_hashed_per_pass": 17979,
+    "restarts_and_crashes_per_pass": 376,
     "runs_per_seed": 2,
     "seeds": 40,
     "seeds_with_differing_runs": 0,
@@ -25,11 +32,23 @@
     "seeds": 20,
     "seeds_detected": 20
   },
+  "idempotent_producer": {
+    "batches": 15933,
+    "retried_sends": 8104,
+    "trials": 300,
+    "violations": 0,
+    "what": "single node on the simulated disk: producers resend batches after lost responses and across crashes; each producer's sequence numbers appear in the log exactly once and in order"
+  },
+  "idempotent_producer_negative_control": {
+    "planted_bug": "retried batches are appended again (Config.TestPlantNoDedup)",
+    "trials": 100,
+    "trials_where_checker_fired": 100
+  },
   "meta": {
     "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10)",
     "cpus": 16,
-    "date": "2026-12-01T22:55:15Z",
-    "git_commit": "3dc146e4356f31879d2f6daf5943b91ab4ce94fe",
+    "date": "2026-12-02T04:43:06Z",
+    "git_commit": "71884abdb4e72bbfed48d02978580ff2a403fa87",
     "git_dirty": "false",
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",

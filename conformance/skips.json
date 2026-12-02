@@ -2,43 +2,13 @@
   "about": "Every cell of the G1 matrix that is not a pass on both legs, with its reason. Written by hw-matrix -summary from reports/matrix.json; do not edit.",
   "by_status": {
     "not_applicable": 3,
-    "not_run": 27
+    "not_run": 6
   },
   "cells": [
-    {
-      "cell": "java-tools/group-rebalance",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "java-tools/commit-resume",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "java-tools/idempotent-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
     {
       "cell": "java-tools/failover-produce",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "franz-go/group-rebalance",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "franz-go/commit-resume",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "franz-go/idempotent-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
     },
     {
       "cell": "franz-go/failover-produce",
@@ -46,59 +16,14 @@
       "reason": "Not attempted: belongs to milestone 3."
     },
     {
-      "cell": "sarama/group-rebalance",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "sarama/commit-resume",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "sarama/idempotent-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
       "cell": "sarama/failover-produce",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 3."
     },
     {
-      "cell": "confluent-kafka-python/group-rebalance",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "confluent-kafka-python/commit-resume",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "confluent-kafka-python/idempotent-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
       "cell": "confluent-kafka-python/failover-produce",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "kafka-python/group-rebalance",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "kafka-python/commit-resume",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "kafka-python/idempotent-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
     },
     {
       "cell": "kafka-python/failover-produce",
@@ -121,45 +46,15 @@
       "reason": "As produce-snappy: no ZSTD codec in KafkaJS itself."
     },
     {
-      "cell": "kafkajs/fetch-earliest",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2. KafkaJS has no consumer API without a group: consumer() requires a groupId and always joins. The cell therefore needs the group coordinator and is attempted in milestone 2."
-    },
-    {
-      "cell": "kafkajs/fetch-latest",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2. As fetch-earliest."
-    },
-    {
-      "cell": "kafkajs/fetch-offset",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2. As fetch-earliest."
-    },
-    {
-      "cell": "kafkajs/group-rebalance",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "kafkajs/commit-resume",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
-      "cell": "kafkajs/idempotent-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 2."
-    },
-    {
       "cell": "kafkajs/failover-produce",
       "status": "not_run",
       "reason": "Not attempted: belongs to milestone 3."
     }
   ],
-  "listed_here": 30,
+  "listed_here": 9,
   "other_skips": [
     "version sweep, kafka leg: skipped [DeleteTopics v1 DeleteTopics v2 DeleteTopics v3 DeleteTopics v4 DeleteTopics v5 DeleteTopics v6]: Kafka on Windows shuts down on topic deletion; this API's Kafka leg runs in Linux CI"
   ],
-  "passed": 72,
+  "passed": 93,
   "total_cells": 108
 }

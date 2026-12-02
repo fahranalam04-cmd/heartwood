@@ -1,34 +1,34 @@
 {
   "captured_frames": {
-    "distinct_client_direction_api_version_kinds": 90,
+    "distinct_client_direction_api_version_kinds": 196,
     "frames_by_client": {
-      "confluent-kafka-python": 101,
-      "franz-go": 82,
-      "java-tools": 108,
-      "kafka-python": 88,
-      "kafkajs": 36,
-      "sarama": 94
+      "confluent-kafka-python": 170,
+      "franz-go": 159,
+      "java-tools": 218,
+      "kafka-python": 174,
+      "kafkajs": 164,
+      "sarama": 173
     },
-    "request_frames_from_real_clients": 220,
-    "response_frames_from_real_kafka": 289,
+    "request_frames_from_real_clients": 483,
+    "response_frames_from_real_kafka": 575,
     "what": "frames recorded between unmodified clients and Apache Kafka 4.4.0 decode fully and re-encode to the identical bytes"
   },
   "captured_record_batches": {
-    "batches_built_by_real_clients": 116,
-    "batches_served_by_real_kafka": 13,
+    "batches_built_by_real_clients": 139,
+    "batches_served_by_real_kafka": 47,
     "by_codec": {
-      "gzip": 17,
-      "lz4": 14,
-      "none": 70,
-      "snappy": 14,
+      "gzip": 19,
+      "lz4": 13,
+      "none": 127,
+      "snappy": 13,
       "zstd": 14
     }
   },
   "meta": {
     "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10)",
     "cpus": 16,
-    "date": "2026-12-01T22:55:15Z",
-    "git_commit": "3dc146e4356f31879d2f6daf5943b91ab4ce94fe",
+    "date": "2026-12-02T04:43:05Z",
+    "git_commit": "71884abdb4e72bbfed48d02978580ff2a403fa87",
     "git_dirty": "false",
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
@@ -37,15 +37,15 @@
   },
   "round_trip": {
     "failures": 0,
-    "message_types": 197,
-    "random_values": 38520,
-    "type_version_pairs": 642,
+    "message_types": 202,
+    "random_values": 39300,
+    "type_version_pairs": 655,
     "what": "every generated message type at every valid version: encode, decode, compare, encode again, compare bytes"
   },
   "round_trip_negative_control": {
-    "pairs_where_checker_fired": 169,
+    "pairs_where_checker_fired": 170,
     "planted_bug": "a null string in a flexible version is written as an empty string",
-    "type_version_pairs": 642
+    "type_version_pairs": 655
   },
   "served_apis": [
     {
@@ -58,9 +58,9 @@
     {
       "Key": 1,
       "Name": "Fetch",
-      "Min": 12,
+      "Min": 11,
       "Max": 18,
-      "Why": "min: Sarama and kafka-python send v12 (KafkaJS's v11 arrives with consumer groups in M2). max: v18; the fields added after v13 concern follower replicas and tiered storage, which a consumer fetch does not use."
+      "Why": "min: KafkaJS sends v11. max: v18; the fields added after v13 concern follower replicas and tiered storage, which a consumer fetch does not use."
     },
     {
       "Key": 2,
@@ -77,11 +77,67 @@
       "Why": "min: KafkaJS sends v6. max: v13."
     },
     {
+      "Key": 8,
+      "Name": "OffsetCommit",
+      "Min": 5,
+      "Max": 10,
+      "Why": "min: KafkaJS sends v5. max: v10, commits by topic id implemented. The member-epoch semantics v9 added belong to the newer consumer protocol, which is not served; classic groups are unaffected."
+    },
+    {
+      "Key": 9,
+      "Name": "OffsetFetch",
+      "Min": 4,
+      "Max": 10,
+      "Why": "min: KafkaJS sends v4. max: v10: several groups per request (v8) and topic ids (v10) implemented."
+    },
+    {
       "Key": 10,
       "Name": "FindCoordinator",
       "Min": 2,
       "Max": 6,
-      "Why": "min: librdkafka sends v2. max: v6. Served ahead of the group APIs (M2) because librdkafka decides whether it may use LZ4 from the presence of this key; without it the client silently sent uncompressed batches. The answer is already true: this node is the coordinator of every group."
+      "Why": "min: librdkafka and KafkaJS send v2. max: v6. Group coordinators only; librdkafka also decides whether it may use LZ4 from the presence of this key (docs/BUILD_NOTES.md, entry 3)."
+    },
+    {
+      "Key": 11,
+      "Name": "JoinGroup",
+      "Min": 5,
+      "Max": 9,
+      "Why": "min: librdkafka and KafkaJS send v5. max: v9. Static membership (group.instance.id) is carried but not given its special treatment: such a member is an ordinary member."
+    },
+    {
+      "Key": 12,
+      "Name": "Heartbeat",
+      "Min": 3,
+      "Max": 4,
+      "Why": "min: librdkafka and KafkaJS send v3. max: v4."
+    },
+    {
+      "Key": 13,
+      "Name": "LeaveGroup",
+      "Min": 1,
+      "Max": 5,
+      "Why": "min: librdkafka sends v1. max: v5."
+    },
+    {
+      "Key": 14,
+      "Name": "SyncGroup",
+      "Min": 3,
+      "Max": 5,
+      "Why": "min: librdkafka and KafkaJS send v3. max: v5."
+    },
+    {
+      "Key": 15,
+      "Name": "DescribeGroups",
+      "Min": 6,
+      "Max": 6,
+      "Why": "v6 only: sent by kafka-consumer-groups --describe."
+    },
+    {
+      "Key": 16,
+      "Name": "ListGroups",
+      "Min": 5,
+      "Max": 5,
+      "Why": "v5 only: sent by kafka-consumer-groups --list."
     },
     {
       "Key": 18,
@@ -103,6 +159,20 @@
       "Min": 1,
       "Max": 6,
       "Why": "min: KafkaJS sends v1. max: v6, deletion by topic id implemented."
+    },
+    {
+      "Key": 22,
+      "Name": "InitProducerId",
+      "Min": 1,
+      "Max": 5,
+      "Why": "min: KafkaJS sends v1. max: v5 (v6 is marked unstable upstream). Idempotent producers only: a transactional id is answered with UNSUPPORTED_VERSION."
+    },
+    {
+      "Key": 23,
+      "Name": "OffsetForLeaderEpoch",
+      "Min": 4,
+      "Max": 4,
+      "Why": "v4 only: sent by the Java consumer to validate its position after a leader epoch change, which every restart of this broker is."
     },
     {
       "Key": 32,
