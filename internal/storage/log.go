@@ -59,16 +59,17 @@ type EpochEntry struct {
 }
 
 const (
-	logSuffix    = ".log"
-	indexSuffix  = ".index"
-	timeSuffix   = ".timeindex"
-	epochsFile   = "epochs"
-	cleanMarker  = "clean-shutdown"
-	indexEntry   = 8  // relative offset u32, position u32
-	timeEntry    = 12 // timestamp i64, relative offset u32
-	scanChunk    = 1 << 20
-	noTimestamp  = int64(-1)
-	segNameWidth = 20
+	logSuffix      = ".log"
+	indexSuffix    = ".index"
+	timeSuffix     = ".timeindex"
+	epochsFile     = "epochs"
+	cleanMarker    = "clean-shutdown"
+	truncateMarker = "truncating"
+	indexEntry     = 8  // relative offset u32, position u32
+	timeEntry      = 12 // timestamp i64, relative offset u32
+	scanChunk      = 1 << 20
+	noTimestamp    = int64(-1)
+	segNameWidth   = 20
 )
 
 type offsetIndexEntry struct {
@@ -550,14 +551,19 @@ func (l *Log) LastEpoch() int32 {
 }
 
 // StartEpoch records that a new leader epoch begins at the current log end and
-// makes that durable. Callers sync the log first, so the entry never points past
-// what is on disk.
+// makes that durable. The log is synced first, so the entry never points past what
+// is on disk: a crash must not be able to take away offsets below a recorded epoch
+// start, because the entry is itself a (zero-width) Raft entry that the node may
+// have acknowledged (DESIGN.md 6.2, 6.7).
 func (l *Log) StartEpoch(epoch int32) error {
 	if l.failed != nil {
 		return l.failed
 	}
 	if epoch <= l.LastEpoch() {
 		return fmt.Errorf("%w: %d after %d", ErrEpoch, epoch, l.LastEpoch())
+	}
+	if err := l.Sync(); err != nil {
+		return err
 	}
 	l.epochs = append(l.epochs, EpochEntry{epoch, l.end})
 	if err := l.writeEpochs(); err != nil {
@@ -591,19 +597,86 @@ func (l *Log) EndOffsetFor(epoch int32) (int32, int64) {
 	return l.epochs[i].Epoch, l.epochs[i+1].Start
 }
 
+// LastPosition is the position of the whole log: its end offset and newest epoch
+// (-1 if no epoch was ever started). Raft elections compare these, epoch first.
+func (l *Log) LastPosition() (offset int64, epoch int32) { return l.end, l.LastEpoch() }
+
+// Holds reports whether the position (offset, epoch) is a cut of this log
+// (DESIGN.md 6.2): the epoch table has the epoch, and the epoch's range, from its
+// start to the start of the next epoch or the log end, includes the offset. Epoch
+// -1 names the cut before the first epoch entry. Only the epoch table and the log
+// end are consulted, never the bytes.
+func (l *Log) Holds(offset int64, epoch int32) bool {
+	if offset < 0 || offset > l.end {
+		return false
+	}
+	if epoch < 0 {
+		return len(l.epochs) == 0 || offset <= l.epochs[0].Start
+	}
+	i := sort.Search(len(l.epochs), func(i int) bool { return l.epochs[i].Epoch >= epoch })
+	if i == len(l.epochs) || l.epochs[i].Epoch != epoch {
+		return false
+	}
+	next := l.end
+	if i+1 < len(l.epochs) {
+		next = l.epochs[i+1].Start
+	}
+	return l.epochs[i].Start <= offset && offset <= next
+}
+
 // ---------------------------------------------------------------- truncate, retain, close
 
 // TruncateTo removes every batch at or after offset, which must be a batch
-// boundary, and every epoch entry that starts after it. Raft uses it to drop an
-// uncommitted suffix that conflicts with the leader's log (M3).
+// boundary, and every epoch entry that starts after it; entries that start exactly
+// at offset stay. Raft needs the stricter TruncateToPosition.
 func (l *Log) TruncateTo(offset int64) error {
+	if offset < 0 || offset > l.end {
+		return ErrOutOfRange
+	}
+	epoch := int32(-1)
+	for _, e := range l.epochs {
+		if e.Start <= offset {
+			epoch = e.Epoch
+		}
+	}
+	return l.truncate(offset, epoch)
+}
+
+// TruncateToPosition cuts the log back to the position (offset, epoch), which it
+// must hold: batches at or after offset go, and so does every epoch entry newer
+// than epoch, including entries that start exactly at offset (markers of leaders
+// whose entries are being removed). A follower uses it to drop a suffix that
+// conflicts with its leader's log.
+//
+// A truncation that removes batches is announced by a marker file before anything
+// is touched and finished by Open if a crash interrupts it, so a restarted node
+// sees either the log before or the log after, never something in between.
+func (l *Log) TruncateToPosition(offset int64, epoch int32) error {
+	if !l.Holds(offset, epoch) {
+		return fmt.Errorf("%w: the log does not hold position (%d, epoch %d)", ErrOutOfRange, offset, epoch)
+	}
+	return l.truncate(offset, epoch)
+}
+
+func (l *Log) truncate(offset int64, epoch int32) error {
 	if l.failed != nil {
 		return l.failed
 	}
 	if offset < l.Start() || offset > l.end {
 		return ErrOutOfRange
 	}
+	keep := len(l.epochs)
+	for keep > 0 && l.epochs[keep-1].Epoch > epoch {
+		keep--
+	}
 	if offset == l.end {
+		if keep == len(l.epochs) {
+			return nil
+		}
+		l.epochs = l.epochs[:keep]
+		if err := l.writeEpochs(); err != nil {
+			return l.fail(err)
+		}
 		return nil
 	}
 	i := l.segmentFor(offset)
@@ -620,6 +693,13 @@ func (l *Log) TruncateTo(offset int64) error {
 		if h, _ := record.ParseHeader(hdr[:]); h.BaseOffset < offset {
 			return ErrNotBoundary
 		}
+	}
+	// Removing segments and cutting a file are several disk operations, and a crash
+	// between them can leave a state that is no cut of any log (a shortened segment
+	// followed by later ones, which recovery would refuse). The intent is therefore
+	// made durable first; Open finishes a truncation it finds announced.
+	if err := WriteFileAtomic(l.fs, l.dir, truncateMarker, []byte(fmt.Sprintf("%d %d\n", offset, epoch))); err != nil {
+		return l.fail(err)
 	}
 	for _, dead := range l.segs[i+1:] {
 		if err := l.removeSegment(dead); err != nil {
@@ -638,13 +718,128 @@ func (l *Log) TruncateTo(offset int64) error {
 	}
 	l.end = offset
 	l.synced = offset
-	for len(l.epochs) > 0 && l.epochs[len(l.epochs)-1].Start > offset {
-		l.epochs = l.epochs[:len(l.epochs)-1]
-	}
+	l.epochs = l.epochs[:keep]
 	if err := l.writeEpochs(); err != nil {
 		return l.fail(err)
 	}
-	return l.fs.SyncDir(l.dir)
+	if err := l.fs.SyncDir(l.dir); err != nil {
+		return l.fail(err)
+	}
+	if err := l.fs.Remove(l.path(truncateMarker)); err != nil {
+		return l.fail(err)
+	}
+	if err := l.fs.SyncDir(l.dir); err != nil {
+		return l.fail(err)
+	}
+	return nil
+}
+
+// finishTruncation completes, at file level, a truncation that was announced by a
+// marker file and interrupted by a crash. It runs at the start of Open, before any
+// segment is trusted, and is safe to repeat.
+func finishTruncation(fs FS, dir string, names []string) error {
+	raw, err := ReadFile(fs, dir+"/"+truncateMarker)
+	if err != nil {
+		return err
+	}
+	var offset int64
+	var epoch int32
+	if _, err := fmt.Sscanf(string(raw), "%d %d", &offset, &epoch); err != nil {
+		return fmt.Errorf("storage: unreadable truncation marker in %s: %v", dir, err)
+	}
+	var bases []int64
+	have := map[string]bool{}
+	for _, n := range names {
+		have[n] = true
+		if strings.HasSuffix(n, logSuffix) && len(n) == segNameWidth+len(logSuffix) {
+			if b, err := strconv.ParseInt(strings.TrimSuffix(n, logSuffix), 10, 64); err == nil {
+				bases = append(bases, b)
+			}
+		}
+	}
+	sort.Slice(bases, func(i, j int) bool { return bases[i] < bases[j] })
+	remove := func(name string) error {
+		if !have[name] {
+			return nil
+		}
+		return fs.Remove(dir + "/" + name)
+	}
+	cut := int64(-1) // base of the segment that contains the cut
+	for i, base := range bases {
+		if base < offset || i == 0 {
+			cut = base
+			continue
+		}
+		for _, suffix := range []string{logSuffix, indexSuffix, timeSuffix} {
+			if err := remove(segName(base, suffix)); err != nil {
+				return err
+			}
+		}
+	}
+	if cut >= 0 {
+		// Walk the batch headers to the first batch at or beyond the cut (or the
+		// first thing that is not a batch) and end the file there. The segment
+		// becomes the active one, so Open's ordinary scan validates what is left.
+		f, err := fs.Open(dir+"/"+segName(cut, logSuffix), false)
+		if err != nil {
+			return err
+		}
+		size, err := f.Size()
+		pos := int64(0)
+		var hdr [record.HeaderSize]byte
+		for err == nil && pos+record.HeaderSize <= size {
+			if _, rerr := f.ReadAt(hdr[:], pos); rerr != nil {
+				err = rerr
+				break
+			}
+			h, perr := record.ParseHeader(hdr[:])
+			if perr != nil || h.BaseOffset >= offset || pos+int64(h.Size()) > size {
+				break
+			}
+			pos += int64(h.Size())
+		}
+		if err == nil {
+			err = f.Truncate(pos)
+		}
+		if err == nil {
+			err = f.Sync()
+		}
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+		for _, suffix := range []string{indexSuffix, timeSuffix} {
+			if err := remove(segName(cut, suffix)); err != nil {
+				return err
+			}
+		}
+	}
+	// The epoch table: drop what the truncation meant to drop. A damaged table is
+	// left for Open to rebuild from the batches that remain.
+	l := &Log{fs: fs, dir: dir}
+	if intact, err := l.loadEpochs(); err != nil {
+		return err
+	} else if intact {
+		keep := len(l.epochs)
+		for keep > 0 && l.epochs[keep-1].Epoch > epoch {
+			keep--
+		}
+		if keep != len(l.epochs) {
+			l.epochs = l.epochs[:keep]
+			if err := l.writeEpochs(); err != nil {
+				return err
+			}
+		}
+	}
+	if err := fs.SyncDir(dir); err != nil {
+		return err
+	}
+	if err := fs.Remove(dir + "/" + truncateMarker); err != nil {
+		return err
+	}
+	return fs.SyncDir(dir)
 }
 
 func (l *Log) removeSegment(s *segment) error {

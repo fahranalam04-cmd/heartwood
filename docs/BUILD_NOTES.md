@@ -175,3 +175,21 @@ The first kafka-python driver ran three group members on one thread, polling eac
 rebalance timeout and the cell failed one run in three. With each member polling on its
 own thread, which is how the library is meant to be used, it settles in seconds. Kafka
 showed the problem, so the test was wrong, not a broker.
+
+**15. Truncating a log was not crash-safe, and nothing had ever truncated one.**
+`Log.TruncateTo` existed since milestone 1 for Raft's benefit and no single-node broker
+ever called it. Before writing any replication code I wrote the test that the compaction
+code already had: stop the simulated disk after every single operation of a truncation,
+crash, reopen. The third stopping point failed to reopen at all:
+`corruption in a sealed segment: valid data ends at byte 444 of 567`. The truncation had
+removed the later segment files (not yet durable, so the crash brought them back) and
+shortened the segment containing the cut (also not yet durable, so the crash left it at
+an arbitrary length). Recovery then saw a damaged segment that was not the last one,
+which it rightly refuses to repair by guessing.
+
+No ordering of those steps is safe by itself, because the intermediate states are not
+cuts of any log. The fix is a redo marker: the target of the truncation is written to a
+small file, atomically, before anything is touched, and `Open` finishes a truncation it
+finds announced before it trusts any segment. The same test now passes at every stopping
+point, and a follower in milestone 3 would have hit this the first time it crashed while
+dropping a deposed leader's entries.

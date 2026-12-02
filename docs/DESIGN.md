@@ -394,10 +394,12 @@ bytes enters this test, which is what lets compacted logs replicate (6.6).
   which matters because the leader may already have counted the longer log.
 - **`TruncateToPosition(offset, epoch)`** removes batches at or after `offset` *and*
   markers newer than `epoch` (including those sitting exactly at `offset`, which the
-  milestone 1 `TruncateTo` kept). The file is cut first, then the epoch table rewritten.
-  A crash between the two leaves the batches gone and a newer marker still present;
-  that state is a legitimate cut of the deposed leader's log (just after its marker),
-  and the next AppendEntries finds the conflict again and finishes the job.
+  milestone 1 `TruncateTo` kept). It is several disk operations (remove later segments,
+  cut one file, rewrite the epoch table), and a crash between them can leave a state
+  that is no cut of any log, so the intent is written first as a small marker file and
+  `Open` finishes a truncation it finds announced. The milestone 1 code had no marker;
+  the first test that stopped the disk after every operation of a truncation found a
+  log that would not reopen (`docs/BUILD_NOTES.md`, entry 15).
 - **Commit.** Each voter's *match* is the newest position of the leader's log it is known
   to hold durably. The commit point is the highest position matched by a quorum, and it
   only counts once its epoch is the leader's own term (it includes the leader's marker).

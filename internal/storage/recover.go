@@ -33,6 +33,15 @@ func Open(fs FS, dir string, cfg Config) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, n := range names {
+		if n == truncateMarker {
+			// A truncation was cut short by a crash: finish it, then start over.
+			if err := finishTruncation(fs, dir, names); err != nil {
+				return nil, err
+			}
+			return Open(fs, dir, cfg)
+		}
+	}
 	clean := false
 	var bases []int64
 	have := map[string]bool{}
@@ -77,6 +86,14 @@ func Open(fs FS, dir string, cfg Config) (*Log, error) {
 	}
 	l.epochsIntact = intact || len(bases) == 0
 	if len(bases) == 0 {
+		// A brand-new log gets its (empty) epoch table before its first segment, so
+		// that from then on a missing table always means damage, never "not written
+		// yet" (the broker treats a rebuilt table with suspicion, DESIGN.md 6.7).
+		if !intact {
+			if err := l.writeEpochs(); err != nil {
+				return nil, err
+			}
+		}
 		s, err := l.newSegment(0)
 		if err != nil {
 			return nil, err
