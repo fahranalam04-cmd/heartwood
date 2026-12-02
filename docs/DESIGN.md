@@ -534,19 +534,31 @@ See section 9.
 
 ### 6.9 Status checklist (updated as the milestone proceeds)
 
-- [ ] storage: `TruncateToPosition`, `Holds`, `StartEpoch` syncs first, hard-state file
-- [ ] core: Raft per group (pre-vote, election, replication, commit, check-quorum)
-- [ ] core: multi-voter start-up (commit hint, no directory sweep, cluster-id record)
-- [ ] core: leader-only serving, NOT_CONTROLLER, forwarding of intents
-- [ ] core: coordinator load and unload on leadership change; OffsetFetch read barrier
-- [ ] simulator: network, faults, clients, checker; cluster determinism test
-- [ ] planted bugs with detection rates; campaign of 10,000 seeds over three profiles
-- [ ] compaction in multi-voter groups (6.6 items 3 and 4)
-- [ ] server: peer transport, `--cluster`; three local processes
-- [ ] real-process chaos test; the six failover cells
+- [x] storage: `TruncateToPosition`, `Holds`, `StartEpoch` syncs first, crash-safe
+      truncation (a redo marker; BUILD_NOTES 15), hard-state file
+- [x] core: Raft per group (pre-vote, election, replication, commit, check-quorum)
+- [x] core: multi-voter start-up (commit hint, no directory sweep, cluster-id record)
+- [x] core: leader-only serving, NOT_CONTROLLER, forwarding of intents
+- [x] core: coordinator load and unload on leadership change; OffsetFetch read barrier
+- [x] simulator: network, faults, clients, checker; cluster determinism test
+- [x] planted bugs (seven) and campaign tests; 3,000 runs clean before the full campaign
+- [ ] the full campaign of 10,000 seeds per profile, and planted-bug rates, in `reports/sim.json`
+- [ ] compaction in multi-voter groups (6.6 items 3 and 4): not enabled; the offsets
+      log of a cluster grows until it is
+- [x] server: peer transport, `--cluster`; three servers on loopback (`TestThreeNodeCluster`)
+- [ ] real-process chaos test; the six failover cells (runner: three-node launchers for
+      Heartwood and for Kafka; the Kafka launcher may run on the laptop only briefly,
+      alone, under the benchmark lock, with 2.5 GB free and 128 to 256 MB heaps)
 - [ ] not planned for this milestone: replication factor below cluster size, changing
       membership, a follower that has fallen behind the leader's log start (it needs the
       equivalent of a snapshot install; until then it stays behind and says so in its log)
+
+Two things the simulator showed about its own planted bugs, kept here because they are
+facts about the design: `TestPlantCommitOldTerm` is never detected, because a leader's
+marker always travels in the same message as the older entries it protects, so the
+condition the flag removes is never the deciding one; and `TestPlantNoTermCheck` is
+detected rarely, because check-quorum makes a stale leader step down within two election
+timeouts, which leaves a narrow window for its messages to do harm.
 
 ## 7. Consumer groups and offsets
 
