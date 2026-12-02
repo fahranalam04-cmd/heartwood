@@ -253,8 +253,10 @@ func (j javaTools) resume(ctx context.Context, a cellArgs) (driverResult, error)
 
 const verifiablePrefix = 7
 
-// produceVerifiable produces with Kafka's VerifiableProducer, which is idempotent
-// by default like every Java producer since 3.0. Its values are "<prefix>.<n>".
+// produceVerifiable produces with Kafka's VerifiableProducer. The tool reports every
+// send and never retries (it sets retries=0, so that each failure is visible), which
+// makes it a checker of acknowledgements, not a client for a retry test. Its values
+// are "<prefix>.<n>".
 func (j javaTools) produceVerifiable(ctx context.Context, a cellArgs) (driverResult, error) {
 	var res driverResult
 	out, err := j.tool(ctx, "", "org.apache.kafka.tools.VerifiableProducer", "--bootstrap-server", a.Bootstrap,
@@ -274,8 +276,8 @@ func (j javaTools) produceVerifiable(ctx context.Context, a cellArgs) (driverRes
 	return res, nil
 }
 
-// recordIndex reads the record number out of a VerifiableProducer value.
-func (j javaTools) recordIndex(_ string, r refRecord) (int, bool) {
+// verifiableIndex reads the record number out of a VerifiableProducer value.
+func verifiableIndex(r refRecord) (int, bool) {
 	rest, ok := strings.CutPrefix(r.Value, strconv.Itoa(verifiablePrefix)+".")
 	if !ok {
 		return 0, false

@@ -38,6 +38,10 @@ type cell struct {
 	op       string
 	runID    string
 	sz       sizes
+	// noIdempotence turns the producer's idempotence off in the idempotent-produce
+	// cell. It is the negative control of that cell's checker: with the same
+	// faults and no idempotence the log must end up with duplicates.
+	noIdempotence bool
 }
 
 func (c *cell) topic() string { return fmt.Sprintf("hw-%s-%s-%s", c.clientID, c.op, c.runID) }

@@ -119,6 +119,7 @@ func main() {
 	reportPath := flag.String("report", "", "report file (default reports/matrix.json; none to skip)")
 	summaryOnly := flag.Bool("summary", false, "recompute the summary from the report and write reports/MATRIX.md")
 	keep := flag.Bool("keep", false, "keep the run directory (broker logs and data)")
+	controls := flag.Bool("controls", false, "also run the negative controls of the harness's own checkers")
 	sweep := flag.Bool("sweep", false, "also run the version sweep: franz-go pinned to each version of the main APIs that Heartwood advertises")
 	dumpLog := flag.Bool("dump-log", false, "heartwood leg: afterwards, have Kafka's kafka-dump-log verify segment and index files Heartwood wrote")
 	unsafeKafka := flag.Bool("unsafe-kafka-ops", false, "on Windows, also run against Kafka the operations marked ci-linux (they may shut Kafka down)")
@@ -295,6 +296,28 @@ func main() {
 			leg.Cells[cdef.ID+"/"+odef.ID] = res
 			fmt.Printf("%-9s %-24s %-22s %-4s %5.1fs  %s\n", *target, cdef.ID, odef.ID, res.Status, res.Seconds, res.Detail)
 		}
+	}
+	if *controls && ctx.Err() == nil && b.alive() {
+		// The idempotent-produce checker must be able to fail: the same faults with
+		// idempotence switched off have to leave duplicates in the log, on Kafka as
+		// on Heartwood.
+		c := &cell{ctx: ctx, b: b, ref: r, cl: clients["franz-go"], clientID: "franz-go", op: "idempotent-control", runID: runID, sz: sz, noIdempotence: true}
+		err := cellIdempotentProduce(c)
+		res := map[string]any{"status": "fail", "detail": "with idempotence off and produce responses dropped, the exactly-once check still passed: it is blind",
+			"what": "franz-go with idempotence disabled, same dropped responses: the checker must report a duplicate"}
+		if err != nil && strings.Contains(err.Error(), "in the log twice") {
+			res["status"], res["detail"] = "pass", "checker reported: "+err.Error()
+		} else if err != nil {
+			res["detail"] = "unexpected failure: " + err.Error()
+		}
+		if res["status"] != "pass" {
+			failed++
+		}
+		if leg.Extras == nil {
+			leg.Extras = map[string]any{}
+		}
+		leg.Extras["idempotence-negative-control"] = res
+		fmt.Println(fmt.Sprintf("%-9s %-24s %-22s %v  %v", *target, "(negative control)", "idempotence off", res["status"], res["detail"]))
 	}
 	if *sweep && ctx.Err() == nil {
 		ranges, serr := servedRanges(*bin)

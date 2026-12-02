@@ -181,9 +181,6 @@ func (j javaTools) run(ctx context.Context, op string, a cellArgs) (driverResult
 	case "resume":
 		return j.resume(ctx, a)
 	case "produce":
-		if a.Idempotent {
-			return j.produceVerifiable(ctx, a)
-		}
 		if err := j.produce(ctx, a, a.First, a.Count); err != nil {
 			return res, err
 		}
@@ -255,11 +252,11 @@ func (j javaTools) produce(ctx context.Context, a cellArgs, first, count int) er
 	if codec == "" {
 		codec = "none"
 	}
-	// Idempotence is on by default in the Java producer and is its own cell; turn
-	// it off explicitly so this one tests plain acks.
+	// Idempotence is on by default in the Java producer and is its own cell; it is
+	// set explicitly either way, so the plain-acks cells test plain acks.
 	args := []string{"--bootstrap-server", a.Bootstrap, "--topic", a.Topic,
 		"--command-property", "acks=" + strconv.Itoa(a.Acks),
-		"--command-property", "enable.idempotence=false",
+		"--command-property", "enable.idempotence=" + strconv.FormatBool(a.Idempotent),
 		"--compression-codec", codec,
 		"--command-property", "client.id=hw-java-tools",
 		"--reader-property", "parse.key=true", "--reader-property", "key.separator=\t"}

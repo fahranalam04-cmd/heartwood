@@ -13,12 +13,6 @@ import (
 
 const groupPartitions = 4
 
-// indexer lets a client whose tool writes records in its own format (Kafka's
-// VerifiableProducer) tell the runner which record is which.
-type indexer interface {
-	recordIndex(topic string, r refRecord) (int, bool)
-}
-
 func standardIndex(topic string, r refRecord, pad int) (int, bool) {
 	i, err := strconv.Atoi(strings.TrimPrefix(r.Key, "k-"))
 	if err != nil || !strings.HasPrefix(r.Key, "k-") || r.Value != recordValue(topic, i, pad) {
@@ -135,7 +129,7 @@ func cellIdempotentProduce(c *cell) error {
 		return err
 	}
 	a := c.args(topic)
-	a.Acks, a.Idempotent, a.Count, a.Pad = -1, true, c.sz.produce, c.sz.producePad
+	a.Acks, a.Idempotent, a.Count, a.Pad = -1, !c.noIdempotence, c.sz.produce, c.sz.producePad
 	// The broker will write the first batches and the client will never hear of
 	// it: the proxy swallows the responses and drops the connection.
 	const drops = 2
@@ -155,10 +149,38 @@ func cellIdempotentProduce(c *cell) error {
 	if err != nil {
 		return err
 	}
-	index := func(r refRecord) (int, bool) { return standardIndex(topic, r, a.Pad) }
-	if ix, ok := c.cl.(indexer); ok {
-		index = func(r refRecord) (int, bool) { return ix.recordIndex(topic, r) }
+	if err := exactlyOnceInOrder(recs, a.Count, dropped, func(r refRecord) (int, bool) { return standardIndex(topic, r, a.Pad) }); err != nil {
+		return err
 	}
+	// The java-tools client also runs Kafka's VerifiableProducer, with no fault
+	// (the tool does not retry): every send it reports acknowledged must be in the
+	// log exactly once.
+	if j, ok := c.cl.(javaTools); ok {
+		vtopic := topic + "-verifiable"
+		if err := c.createViaRef(vtopic, 3); err != nil {
+			return err
+		}
+		va := c.args(vtopic)
+		va.Count = a.Count
+		vres, err := j.produceVerifiable(c.ctx, va)
+		if err != nil {
+			return err
+		}
+		if vres.Acked != va.Count {
+			return fmt.Errorf("kafka VerifiableProducer reports %d of %d acknowledged", vres.Acked, va.Count)
+		}
+		vrecs, err := c.ref.readAll(c.ctx, vtopic, va.Count, 30*time.Second)
+		if err != nil {
+			return err
+		}
+		return exactlyOnceInOrder(vrecs, va.Count, 0, verifiableIndex)
+	}
+	return nil
+}
+
+// exactlyOnceInOrder checks that the log holds records 0..count-1 once each, with
+// gap-free offsets, and in increasing record order within each partition.
+func exactlyOnceInOrder(recs []refRecord, count, dropped int, index func(refRecord) (int, bool)) error {
 	seen := map[int]bool{}
 	last := map[int32]int{}
 	nextOffset := map[int32]int64{}
@@ -170,7 +192,7 @@ func cellIdempotentProduce(c *cell) error {
 	})
 	for _, r := range recs {
 		i, ok := index(r)
-		if !ok || i < 0 || i >= a.Count {
+		if !ok || i < 0 || i >= count {
 			return fmt.Errorf("log holds an unexpected record (key %q) at %d/%d", r.Key, r.Partition, r.Offset)
 		}
 		if seen[i] {
@@ -186,8 +208,8 @@ func cellIdempotentProduce(c *cell) error {
 		}
 		nextOffset[r.Partition]++
 	}
-	if len(seen) != a.Count {
-		return fmt.Errorf("%d of %d records are missing from the log", a.Count-len(seen), a.Count)
+	if len(seen) != count {
+		return fmt.Errorf("%d of %d records are missing from the log", count-len(seen), count)
 	}
 	return nil
 }

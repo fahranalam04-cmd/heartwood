@@ -13,7 +13,7 @@ RUN="$HEARTWOOD_DATA/bin/hw-matrix$EXE"
 OUT="$REPO_ROOT/protocol/captures"
 cd "$REPO_ROOT/matrix"
 rm -f "$OUT"/*.jsonl
-"$RUN" -target kafka -small -capture "$OUT" -report none || echo "capture run reported failures" >&2
+"$RUN" -target kafka -small -milestone 2 -capture "$OUT" -report none || echo "capture run reported failures" >&2
 if [ -n "$EXE" ]; then
   for c in java-tools franz-go sarama confluent-kafka-python kafka-python kafkajs; do
     "$RUN" -target kafka -small -capture "$OUT" -report none -clients "$c" -ops topic-delete -unsafe-kafka-ops || true
