@@ -391,6 +391,9 @@ func (l *Log) Read(offset int64, maxBytes int, upTo int64) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if pos >= s.size {
+			continue // a compacted segment may hold nothing at or after offset
+		}
 		want := int64(max(maxBytes, record.HeaderSize))
 		buf := make([]byte, min(want, s.size-pos))
 		if _, err := s.file.ReadAt(buf, pos); err != nil {

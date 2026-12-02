@@ -184,6 +184,9 @@ type Record struct {
 	TimestampDelta int64
 	Key            []byte // nil when the key is null
 	Value          []byte // nil when the value is null
+	// Raw is the record exactly as encoded, length prefix included. Filter copies
+	// it, so that a kept record is carried over bit for bit.
+	Raw []byte
 }
 
 // EachRecord calls fn for every record of an uncompressed batch, stopping early if
@@ -207,8 +210,9 @@ func EachRecord(b []byte, fn func(Record) bool) error {
 			return fmt.Errorf("%w: record %d has a bad length", ErrInvalid, i)
 		}
 		body := p[n : n+int(size)]
+		raw := p[: n+int(size) : n+int(size)]
 		p = p[n+int(size):]
-		var r Record
+		r := Record{Raw: raw}
 		ok := true
 		next := func() int64 {
 			v, m := varint(body)
@@ -337,3 +341,35 @@ const (
 	OffsetAttributes = 21
 	OffsetProducerID = 43
 )
+
+// Filter returns a copy of an uncompressed batch holding only the records keep
+// accepts, for log compaction. As in Kafka, the batch keeps its base offset, last
+// offset delta, timestamps and producer fields, so surviving records keep their
+// offsets and the batch still covers the same offset range; only the record count,
+// the length and the checksum change. It returns nil if no record is kept, and b
+// itself if every record is.
+func Filter(b []byte, keep func(Record) bool) ([]byte, error) {
+	out := make([]byte, HeaderSize, len(b))
+	copy(out, b[:HeaderSize])
+	kept, total := int32(0), int32(0)
+	err := EachRecord(b, func(r Record) bool {
+		total++
+		if keep(r) {
+			kept++
+			out = append(out, r.Raw...)
+		}
+		return true
+	})
+	switch {
+	case err != nil:
+		return nil, err
+	case kept == total:
+		return b, nil
+	case kept == 0:
+		return nil, nil
+	}
+	binary.BigEndian.PutUint32(out[8:], uint32(len(out)-lengthOverhead))
+	binary.BigEndian.PutUint32(out[57:], uint32(kept))
+	Seal(out)
+	return out, nil
+}

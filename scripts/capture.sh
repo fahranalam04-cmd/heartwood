@@ -10,8 +10,9 @@ set -uo pipefail
 . "$(dirname "$0")/env.sh"
 EXE=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe";; esac
 RUN="$HEARTWOOD_DATA/bin/hw-matrix$EXE"
-OUT="$REPO_ROOT/protocol/captures"
+OUT="${CAPTURE_OUT:-$REPO_ROOT/protocol/captures}"
 cd "$REPO_ROOT/matrix"
+mkdir -p "$OUT"
 rm -f "$OUT"/*.jsonl
 "$RUN" -target kafka -small -milestone 2 -capture "$OUT" -report none || echo "capture run reported failures" >&2
 if [ -n "$EXE" ]; then

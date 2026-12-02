@@ -52,7 +52,7 @@ func Open(fs FS, dir string, cfg Config) (*Log, error) {
 	for _, n := range names {
 		orphanIndex := (strings.HasSuffix(n, indexSuffix) || strings.HasSuffix(n, timeSuffix)) &&
 			!have[n[:strings.LastIndexByte(n, '.')]+logSuffix]
-		if strings.HasSuffix(n, ".tmp") || orphanIndex {
+		if strings.HasSuffix(n, ".tmp") || strings.HasSuffix(n, cleanedSuffix) || orphanIndex {
 			if err := fs.Remove(l.path(n)); err != nil {
 				return nil, err
 			}

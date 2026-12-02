@@ -116,3 +116,40 @@ func TestControlFlag(t *testing.T) {
 		t.Fatalf("%+v %v", h, err)
 	}
 }
+
+func TestFilterKeepsOffsetsAndBytes(t *testing.T) {
+	b := sample(6) // 7 records: keys a..f and one null key
+	SetBaseOffset(b, 100)
+	SetLeaderEpoch(b, 3)
+	keepOdd := func(r Record) bool { return r.OffsetDelta%2 == 1 }
+	f, err := Filter(b, keepOdd)
+	if err != nil || !VerifyCRC(f) {
+		t.Fatalf("filter: %v", err)
+	}
+	h, _ := ParseHeader(f)
+	if h.BaseOffset != 100 || h.LastOffsetDelta != 6 || h.RecordCount != 3 || h.LeaderEpoch != 3 || h.Size() != len(f) {
+		t.Fatalf("filtered header: %+v", h)
+	}
+	var deltas []int32
+	var raws [][]byte
+	EachRecord(f, func(r Record) bool { deltas = append(deltas, r.OffsetDelta); raws = append(raws, r.Raw); return true })
+	if len(deltas) != 3 || deltas[0] != 1 || deltas[1] != 3 || deltas[2] != 5 {
+		t.Fatalf("surviving offsets: %v", deltas)
+	}
+	i := 0
+	EachRecord(b, func(r Record) bool {
+		if keepOdd(r) {
+			if !bytes.Equal(r.Raw, raws[i]) {
+				t.Errorf("record %d was not carried over bit for bit", r.OffsetDelta)
+			}
+			i++
+		}
+		return true
+	})
+	if all, _ := Filter(b, func(Record) bool { return true }); &all[0] != &b[0] {
+		t.Error("keeping everything should return the batch itself")
+	}
+	if none, _ := Filter(b, func(Record) bool { return false }); none != nil {
+		t.Error("keeping nothing should return nil")
+	}
+}

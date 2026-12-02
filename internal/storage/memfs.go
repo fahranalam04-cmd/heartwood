@@ -20,6 +20,10 @@ type MemFS struct {
 	// FailWrites and FailSyncs make every write or sync return an error; tests set
 	// them to check that disk errors are surfaced, not swallowed.
 	FailWrites, FailSyncs bool
+	// DieAfter, when positive, counts down on every mutating operation (write,
+	// truncate, sync, rename, remove) and makes the disk fail for good when it
+	// reaches zero. Tests use it to stop a multi-step operation at every step.
+	DieAfter int
 	// Counters, for tests and for the simulator's reports.
 	Syncs, Writes int
 }
@@ -39,6 +43,17 @@ type Rand interface {
 
 func NewMemFS() *MemFS {
 	return &MemFS{files: map[string]*memFile{}, dirs: map[string]bool{"": true}}
+}
+
+// step counts one mutating operation against DieAfter and reports whether the
+// disk has died.
+func (m *MemFS) step() bool {
+	if m.DieAfter > 0 {
+		if m.DieAfter--; m.DieAfter == 0 {
+			m.FailWrites, m.FailSyncs = true, true
+		}
+	}
+	return m.FailWrites
 }
 
 func clean(p string) string { return strings.Trim(p, "/") }
@@ -108,6 +123,9 @@ func (m *MemFS) Open(path string, create bool) (File, error) {
 }
 
 func (m *MemFS) Remove(path string) error {
+	if m.step() {
+		return fmt.Errorf("memfs: injected write failure")
+	}
 	path = clean(path)
 	if f := m.files[path]; f != nil {
 		if f.linked {
@@ -129,7 +147,9 @@ func (m *MemFS) RemoveAll(dir string) error {
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
-		m.Remove(p)
+		if err := m.Remove(p); err != nil {
+			return err
+		}
 	}
 	for d := range m.dirs { // detlint:ordered deletion only
 		if d == dir || strings.HasPrefix(d, dir+"/") {
@@ -144,6 +164,9 @@ func (m *MemFS) RemoveAll(dir string) error {
 // the directory straight after a rename, so the simplification hides nothing the
 // engine relies on.
 func (m *MemFS) Rename(oldPath, newPath string) error {
+	if m.step() {
+		return fmt.Errorf("memfs: injected write failure")
+	}
 	oldPath, newPath = clean(oldPath), clean(newPath)
 	f := m.files[oldPath]
 	if f == nil || f.removed {
@@ -156,7 +179,7 @@ func (m *MemFS) Rename(oldPath, newPath string) error {
 }
 
 func (m *MemFS) SyncDir(dir string) error {
-	if m.FailSyncs {
+	if m.step() || m.FailSyncs {
 		return fmt.Errorf("memfs: injected sync failure")
 	}
 	dir = clean(dir)
@@ -316,7 +339,7 @@ func (h *memHandle) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func (h *memHandle) WriteAt(p []byte, off int64) (int, error) {
-	if h.fs.FailWrites {
+	if h.fs.step() {
 		return 0, fmt.Errorf("memfs: injected write failure")
 	}
 	h.touch(min(int(off), len(h.f.data)))
@@ -337,7 +360,7 @@ func (h *memHandle) WriteAt(p []byte, off int64) (int, error) {
 }
 
 func (h *memHandle) Truncate(size int64) error {
-	if h.fs.FailWrites {
+	if h.fs.step() {
 		return fmt.Errorf("memfs: injected write failure")
 	}
 	h.touch(min(int(size), len(h.f.data)))
@@ -350,7 +373,7 @@ func (h *memHandle) Truncate(size int64) error {
 }
 
 func (h *memHandle) Sync() error {
-	if h.fs.FailSyncs {
+	if h.fs.step() || h.fs.FailSyncs {
 		return fmt.Errorf("memfs: injected sync failure")
 	}
 	if d := h.f.dirty; d >= 0 {
