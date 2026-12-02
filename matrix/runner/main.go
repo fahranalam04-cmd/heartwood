@@ -122,7 +122,7 @@ func main() {
 	reportPath := flag.String("report", "", "report file (default reports/matrix.json; none to skip)")
 	summaryOnly := flag.Bool("summary", false, "recompute the summary from the report and write reports/MATRIX.md")
 	keep := flag.Bool("keep", false, "keep the run directory (broker logs and data)")
-	controls := flag.Bool("controls", false, "also run the negative controls of the harness's own checkers")
+	controls := flag.Bool("controls", false, "also run the harness's extra checks: the negative control of the idempotence checker, and connected clients riding through a broker restart")
 	sweep := flag.Bool("sweep", false, "also run the version sweep: franz-go pinned to each version of the main APIs that Heartwood advertises")
 	dumpLog := flag.Bool("dump-log", false, "heartwood leg: afterwards, have Kafka's kafka-dump-log verify segment and index files Heartwood wrote")
 	unsafeKafka := flag.Bool("unsafe-kafka-ops", false, "on Windows, also run against Kafka the operations marked ci-linux (they may shut Kafka down)")
@@ -321,6 +321,21 @@ func main() {
 		}
 		leg.Extras["idempotence-negative-control"] = res
 		fmt.Println(fmt.Sprintf("%-9s %-24s %-22s %v  %v", *target, "(negative control)", "idempotence off", res["status"], res["detail"]))
+	}
+	if *controls && ctx.Err() == nil && b.alive() {
+		res := restartCheck(ctx, b, r, runID)
+		if res["status"] != "pass" {
+			failed++
+		}
+		if leg.Extras == nil {
+			leg.Extras = map[string]any{}
+		}
+		leg.Extras["restart-under-clients"] = res
+		detail := res["detail"]
+		if detail == nil {
+			detail = fmt.Sprintf("%v records", res["records"])
+		}
+		fmt.Println(fmt.Sprintf("%-9s %-24s %-22s %v  %v", *target, "(restart check)", "clients stay connected", res["status"], detail))
 	}
 	if *sweep && ctx.Err() == nil {
 		ranges, serr := servedRanges(*bin)

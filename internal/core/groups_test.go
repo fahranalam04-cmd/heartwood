@@ -528,3 +528,39 @@ func TestCommittedOffsetsSurviveACrash(t *testing.T) {
 		"crash_trials": trials, "violations": 0, "negative_control_fsync_never_trials": 100, "negative_control_trials_where_checker_fired": caught,
 		"what": "single node on the simulated disk, with compaction running: after a crash every acknowledged offset commit is still what OffsetFetch returns"})
 }
+
+func TestOffsetForLeaderEpoch(t *testing.T) {
+	h := newHarness(t, groupConfig)
+	h.mustCreate("t", 1)
+	for i := 0; i < 4; i++ {
+		h.produce("t", 0, testBatch("e0", 2, int64(i))) // offsets 0..7 in epoch 0
+	}
+	h.restart() // epoch 1 begins at offset 8
+	h.produce("t", 0, testBatch("e1", 3, 9)) // offsets 8..10
+	ask := func(current, epoch int32, topic string, partition int32) kmsg.OffsetForLeaderEpochResponseEpochEndOffset {
+		req := &kmsg.OffsetForLeaderEpochRequest{ReplicaId: -1, Topics: []kmsg.OffsetForLeaderEpochRequestOffsetForLeaderTopic{{Topic: topic,
+			Partitions: []kmsg.OffsetForLeaderEpochRequestOffsetForLeaderPartition{{Partition: partition, CurrentLeaderEpoch: current, LeaderEpoch: epoch}}}}}
+		return call[*kmsg.OffsetForLeaderEpochResponse](h, 4, req).Topics[0].Partitions[0]
+	}
+	// "My last record was in epoch 0": epoch 0 ended at offset 8.
+	if r := ask(1, 0, "t", 0); r.ErrorCode != 0 || r.LeaderEpoch != 0 || r.EndOffset != 8 {
+		t.Errorf("end of epoch 0: %+v", r)
+	}
+	// The current epoch ends at the high watermark.
+	if r := ask(1, 1, "t", 0); r.ErrorCode != 0 || r.LeaderEpoch != 1 || r.EndOffset != 11 {
+		t.Errorf("end of epoch 1: %+v", r)
+	}
+	// An epoch the log never had: the answer is the last one before it.
+	if r := ask(-1, 7, "t", 0); r.ErrorCode != 0 || r.LeaderEpoch != 1 || r.EndOffset != 11 {
+		t.Errorf("end of a future epoch: %+v", r)
+	}
+	if r := ask(0, 0, "t", 0); r.ErrorCode != errFencedLeaderEpoch {
+		t.Errorf("a client with a stale view of the leader epoch: %+v", r)
+	}
+	if r := ask(-1, 0, "nope", 0); r.ErrorCode != errUnknownTopicOrPartition {
+		t.Errorf("unknown topic: %+v", r)
+	}
+	if r := ask(-1, 0, "t", 4); r.ErrorCode != errUnknownTopicOrPartition {
+		t.Errorf("unknown partition: %+v", r)
+	}
+}
