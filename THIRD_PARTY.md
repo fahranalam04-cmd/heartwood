@@ -8,6 +8,7 @@ library. The items below are inputs, test tools and test clients.
 | What | Where | Licence | Notes |
 |---|---|---|---|
 | Apache Kafka message definitions, tag 4.4.0 (203 JSON files, plus the upstream README describing the format) | `protocol/definitions/` | Apache-2.0 (`protocol/definitions/LICENSE`, `NOTICE`) | Unmodified; `SHA256SUMS` matches the upstream blobs at commit `1156b2752aaa28eafc0b4c4d387e63356793268d`. Input to `cmd/kgen`. The generated `kmsg/*.gen.go` files are derived from them and say so in their headers. |
+| Apache Kafka group coordinator record definitions, tag 4.4.0 (4 JSON files: `OffsetCommitKey`, `OffsetCommitValue`, `GroupMetadataKey`, `GroupMetadataValue`) | `protocol/definitions-coordinator/` | Apache-2.0 (licence and notice in `protocol/definitions/`) | Unmodified, from `group-coordinator/src/main/resources/common/message/`; `SHA256SUMS` matches the upstream blobs at the same commit. Input to `cmd/kgen`: Heartwood writes `__consumer_offsets` in these formats. |
 
 ## Fetched at build or test time, not vendored
 

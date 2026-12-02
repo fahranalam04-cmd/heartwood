@@ -107,6 +107,14 @@ for leg in ("kafka", "heartwood"):
     assert sweep["status"] == "pass" and sweep["versions_confirmed_on_the_wire"] == sweep["api_versions_passed"], \
         "the README says every pinned version was confirmed on the wire on both brokers"
 assert get(hw + "kafka-dump-log.offsets_log_decoded_by_kafka") is True
+# A negative control that never fired would make the row above it meaningless.
+for control in ("protocol:round_trip_negative_control.pairs_where_checker_fired",
+                "storage-recovery:negative_control.trials_where_checker_fired",
+                "core:crash_durability_negative_control.trials_where_checker_fired",
+                "core:determinism_negative_control.seeds_detected",
+                "core:idempotent_producer_negative_control.trials_where_checker_fired",
+                "core:committed_offsets_crash.negative_control_trials_where_checker_fired"):
+    assert get(control) > 0, f"the negative control {control} did not fire"
 
 matrix_md = (root / "reports" / "MATRIX.md").read_text(encoding="utf-8")
 table = matrix_md[matrix_md.index("| Operation |"):]

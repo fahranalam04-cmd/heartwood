@@ -36,11 +36,24 @@ func cellGroupRebalance(c *cell) error {
 	if err != nil {
 		return err
 	}
-	if len(res.Phases) != 3 {
-		return fmt.Errorf("client reported %d settled assignments, want 3 (two members, three, two)", len(res.Phases))
+	if err := checkAssignments(res.Phases, groupPartitions); err != nil {
+		return err
+	}
+	if res.Consumed != count {
+		return fmt.Errorf("the group consumed %d distinct records, %d were written", res.Consumed, count)
+	}
+	return nil
+}
+
+// checkAssignments judges the three settled assignments a group reported (two
+// members, then three, then two again after one left): in each, every partition has
+// exactly one owner and every member owns something.
+func checkAssignments(phases []map[string][]int, partitions int) error {
+	if len(phases) != 3 {
+		return fmt.Errorf("client reported %d settled assignments, want 3 (two members, three, two)", len(phases))
 	}
 	for i, wantMembers := range []int{2, 3, 2} {
-		phase := res.Phases[i]
+		phase := phases[i]
 		if len(phase) != wantMembers {
 			return fmt.Errorf("phase %d: %d members own partitions, want %d: %v", i+1, len(phase), wantMembers, phase)
 		}
@@ -56,19 +69,16 @@ func cellGroupRebalance(c *cell) error {
 				owner[p] = member
 			}
 		}
-		for p := 0; p < groupPartitions; p++ {
+		for p := 0; p < partitions; p++ {
 			if owner[p] == "" {
 				return fmt.Errorf("phase %d: partition %d has no owner: %v", i+1, p, phase)
 			}
 		}
 	}
-	for member := range res.Phases[2] {
-		if _, was := res.Phases[1][member]; !was {
+	for member := range phases[2] {
+		if _, was := phases[1][member]; !was {
 			return fmt.Errorf("after the leave, an unknown member %s holds partitions", member)
 		}
-	}
-	if res.Consumed != count {
-		return fmt.Errorf("the group consumed %d distinct records, %d were written", res.Consumed, count)
 	}
 	return nil
 }
@@ -111,10 +121,16 @@ func cellCommitResume(c *cell) error {
 	if err != nil {
 		return err
 	}
-	if len(res.Records) != a.Count {
-		return fmt.Errorf("the resumed consumer returned %d records, want %d (from offset %d)", len(res.Records), a.Count, committed)
+	return checkResumed(res.Records, committed, a.Count)
+}
+
+// checkResumed judges what a consumer returned after rejoining its group: exactly
+// the records from the committed offset on, none before it, none skipped.
+func checkResumed(records []fetched, committed int64, count int) error {
+	if len(records) != count {
+		return fmt.Errorf("the resumed consumer returned %d records, want %d (from offset %d)", len(records), count, committed)
 	}
-	for i, r := range res.Records {
+	for i, r := range records {
 		want := int(committed) + i
 		if r.O != int64(want) || r.K != recordKey(want) {
 			return fmt.Errorf("the resumed consumer's record %d is offset %d key %q; it should have resumed at the committed offset %d", i, r.O, r.K, committed)

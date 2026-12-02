@@ -143,13 +143,19 @@ func dumpLogCheck(ctx context.Context, b *broker, r ref, data, runDir, runID str
 		}
 		decoded += stripLog4jNoise(out)
 	}
-	commitSeen := regexp.MustCompile(`"group":"` + dumpGroup + `","topic":"` + regexp.QuoteMeta(topic) + `","partition":0[}][}] payload: [{]"version":"[0-9]+","data":[{]"offset":` + fmt.Sprint(dumpOffset) + `[,}]`)
-	if !commitSeen.MatchString(decoded) {
+	if !offsetCommitPattern(dumpGroup, topic, dumpOffset).MatchString(decoded) {
 		return nil, fmt.Errorf("kafka-dump-log --offsets-decoder did not show the committed offset %d of group %s in Heartwood's offsets log: %s", dumpOffset, dumpGroup, tail(decoded, 600))
 	}
 	return map[string]any{"status": "pass", "segments": len(logs), "batches": batches, "records": records,
 		"index_files_verified": indexFiles, "offsets_log_decoded_by_kafka": true,
 		"what": "Apache Kafka's kafka-dump-log read Heartwood's segment and index files: every batch valid, offsets contiguous, no index mismatch"}, nil
+}
+
+// offsetCommitPattern matches the line kafka-dump-log --offsets-decoder prints for a
+// commit of exactly this offset by this group on partition 0 of this topic.
+func offsetCommitPattern(group, topic string, offset int64) *regexp.Regexp {
+	return regexp.MustCompile(`"group":"` + regexp.QuoteMeta(group) + `","topic":"` + regexp.QuoteMeta(topic) +
+		`","partition":0[}][}] payload: [{]"version":"[0-9]+","data":[{]"offset":` + fmt.Sprint(offset) + `[,}]`)
 }
 
 // stripLog4jNoise drops the harmless "main ERROR Reconfiguration failed" lines

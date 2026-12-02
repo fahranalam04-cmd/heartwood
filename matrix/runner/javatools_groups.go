@@ -123,8 +123,11 @@ func (j javaTools) groupRebalance(ctx context.Context, a cellArgs) (driverResult
 	}()
 	join := func(name string) error {
 		v, err := j.startConsumer(ctx, a, "--enable-autocommit")
+		if err != nil {
+			return err
+		}
 		members[name] = v
-		return err
+		return nil
 	}
 	settle := func(live ...string) error {
 		deadline := time.Now().Add(90 * time.Second)
