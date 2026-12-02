@@ -215,6 +215,97 @@ func versionSweep(ctx context.Context, b *broker, r ref, rec *recorder, ranges m
 			}
 			return nil
 		}},
+		{api: "OffsetCommit", key: 8, run: func(ctx context.Context, v int16, _ string) error {
+			cl, err := pin.pinned(8, v)
+			if err != nil {
+				return err
+			}
+			defer cl.Close()
+			group, want := fmt.Sprintf("%s-commit-v%d", base, v), int64(10+v)
+			var offsets kadm.Offsets
+			offsets.AddOffset(read, 0, want, -1)
+			resp, err := kadm.NewClient(cl).CommitOffsets(ctx, group, offsets)
+			if err != nil {
+				return err
+			}
+			if err := resp.Error(); err != nil {
+				return err
+			}
+			if got, err := r.committed(ctx, group, read); err != nil || got != want {
+				return fmt.Errorf("independent read of the commit: %d (%v), want %d", got, err, want)
+			}
+			return nil
+		}},
+		{api: "OffsetFetch", key: 9, run: func(ctx context.Context, v int16, _ string) error {
+			group, want := fmt.Sprintf("%s-fetch-v%d", base, v), int64(20+v)
+			rc, err := r.client()
+			if err != nil {
+				return err
+			}
+			var offsets kadm.Offsets
+			offsets.AddOffset(read, 0, want, -1)
+			resp, err := kadm.NewClient(rc).CommitOffsets(ctx, group, offsets)
+			rc.Close()
+			if err == nil {
+				err = resp.Error()
+			}
+			if err != nil {
+				return fmt.Errorf("setup commit: %w", err)
+			}
+			cl, err := pin.pinned(9, v)
+			if err != nil {
+				return err
+			}
+			defer cl.Close()
+			got, err := kadm.NewClient(cl).FetchOffsets(ctx, group)
+			if err != nil {
+				return err
+			}
+			if o, ok := got.Lookup(read, 0); !ok || o.Err != nil || o.At != want {
+				return fmt.Errorf("fetched %+v, want offset %d", o, want)
+			}
+			return nil
+		}},
+		{api: "JoinGroup", key: 11, run: func(ctx context.Context, v int16, _ string) error {
+			return groupRead(ctx, pin, 11, v, read, base, seeded)
+		}},
+		{api: "Heartbeat", key: 12, run: func(ctx context.Context, v int16, _ string) error {
+			return groupRead(ctx, pin, 12, v, read, base, seeded)
+		}},
+		{api: "LeaveGroup", key: 13, run: func(ctx context.Context, v int16, _ string) error {
+			return groupRead(ctx, pin, 13, v, read, base, seeded)
+		}},
+		{api: "SyncGroup", key: 14, run: func(ctx context.Context, v int16, _ string) error {
+			return groupRead(ctx, pin, 14, v, read, base, seeded)
+		}},
+		{api: "InitProducerId", key: 22, run: func(ctx context.Context, v int16, topic string) error {
+			if err := r.createTopic(ctx, topic, 1); err != nil {
+				return err
+			}
+			// A producer left idempotent (franz-go's default) asks for a producer id
+			// at the pinned version before it can send anything.
+			maxV := kversion.Stable()
+			maxV.SetMaxKeyVersion(22, v)
+			var minV kversion.Versions
+			minV.SetMaxKeyVersion(22, v)
+			cl, err := kgo.NewClient(kgo.SeedBrokers(pin.addr), kgo.ClientID("hw-runner"), kgo.MaxVersions(maxV), kgo.MinVersions(&minV))
+			if err != nil {
+				return err
+			}
+			defer cl.Close()
+			var recs []*kgo.Record
+			for i := 0; i < 5; i++ {
+				recs = append(recs, &kgo.Record{Topic: topic, Key: []byte(recordKey(i)), Value: []byte(recordValue(topic, i, 10))})
+			}
+			if err := cl.ProduceSync(ctx, recs...).FirstErr(); err != nil {
+				return err
+			}
+			got, err := r.readAll(ctx, topic, 5, 15*time.Second)
+			if err != nil || len(got) != 5 {
+				return fmt.Errorf("log holds %d records after an idempotent produce of 5 (%v)", len(got), err)
+			}
+			return nil
+		}},
 		{api: "ApiVersions", key: 18, run: func(ctx context.Context, v int16, _ string) error {
 			cl, err := pin.pinned(18, v)
 			if err != nil {
@@ -342,4 +433,38 @@ func versionSweep(ctx context.Context, b *broker, r ref, rec *recorder, ranges m
 		res["skipped_reason"] = steps[len(steps)-1].skipWhy
 	}
 	return res
+}
+
+// groupRead consumes the seeded topic as the only member of a fresh consumer
+// group, with one of the group APIs pinned to an exact version, stays long enough
+// to heartbeat, and leaves. It exercises JoinGroup, SyncGroup, Heartbeat and
+// LeaveGroup; the proxy check then confirms the pinned one went out at that version.
+func groupRead(ctx context.Context, pin ref, key, v int16, topic, base string, seeded int) error {
+	group := fmt.Sprintf("%s-group-k%d-v%d", base, key, v)
+	cl, err := pin.pinned(key, v, kgo.ConsumerGroup(group), kgo.ConsumeTopics(topic),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.DisableAutoCommit(),
+		kgo.HeartbeatInterval(300*time.Millisecond), kgo.SessionTimeout(10*time.Second))
+	if err != nil {
+		return err
+	}
+	read := 0
+	deadline := time.Now().Add(20 * time.Second)
+	for read < seeded && time.Now().Before(deadline) {
+		pctx, cancel := context.WithTimeout(ctx, time.Second)
+		fs := cl.PollFetches(pctx)
+		cancel()
+		for _, e := range fs.Errors() {
+			if !errors.Is(e.Err, context.DeadlineExceeded) {
+				cl.Close()
+				return e.Err
+			}
+		}
+		read += fs.NumRecords()
+	}
+	time.Sleep(1200 * time.Millisecond) // several heartbeat intervals
+	cl.Close()                          // leaves the group
+	if read != seeded {
+		return fmt.Errorf("the group member read %d of %d records", read, seeded)
+	}
+	return nil
 }
