@@ -193,3 +193,18 @@ small file, atomically, before anything is touched, and `Open` finishes a trunca
 finds announced before it trusts any segment. The same test now passes at every stopping
 point, and a follower in milestone 3 would have hit this the first time it crashed while
 dropping a deposed leader's entries.
+
+**16. The simulator's first real catch: a node with a stale image said "nothing committed".**
+The first campaign over the five-node profile reported, on 2 of 25 seeds,
+`4: group sim-group-2: the committed offset read back is 0, but 2 was acknowledged before
+the read was sent`. No planted bug was switched on. The simulated reader had sent its
+OffsetFetch to an arbitrary node, as a client with stale metadata would, and that node
+had recently restarted: its metadata image did not yet contain `__consumer_offsets`.
+The single-node code path for "the offsets topic does not exist" answers "no error,
+nothing committed", which is right on one node and wrong in a cluster, where the same
+observation only shows that this node is behind. It now answers
+`COORDINATOR_NOT_AVAILABLE` unless it is the only node.
+
+Two things made the simulator find it within minutes of existing: the readers do not
+only ask the node they believe is the coordinator, and invariant 4 is stated against
+what the client was *told* before it asked, not against the broker's own state.

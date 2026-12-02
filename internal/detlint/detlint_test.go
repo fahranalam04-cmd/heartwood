@@ -12,6 +12,7 @@ var corePackages = []string{
 	"../storage",
 	"../record",
 	"../../kmsg",
+	"../sim",
 }
 
 func TestCoreIsDeterministicBySource(t *testing.T) {

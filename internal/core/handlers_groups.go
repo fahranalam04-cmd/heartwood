@@ -272,10 +272,14 @@ func (n *Node) handleLeaveGroup(req *Request) {
 }
 
 // memberCoordinatorCheck is coordinatorCheck for requests that never create
-// anything. A group whose offsets topic does not exist yet has no members, which
-// the caller reports in its own way, so that case is not an error here.
+// anything. On a single node, a group whose offsets topic does not exist yet has
+// no members and no offsets, which the caller reports in its own way, so that is
+// not an error. In a cluster the same observation proves nothing: this node's
+// metadata image may simply be behind (it restarted, or has not heard of the
+// topic yet), and answering "nothing committed" from it was the first bug the
+// simulator found (docs/BUILD_NOTES.md, entry 16).
 func (n *Node) memberCoordinatorCheck(groupID string) int16 {
-	if n.groupPartition(groupID) == nil {
+	if n.groupPartition(groupID) == nil && len(n.voters) == 1 {
 		return errNone
 	}
 	return n.coordinatorCheck(groupID)

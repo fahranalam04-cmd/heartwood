@@ -15,7 +15,7 @@ var Crashes = Profile{Name: "crashes-3", Nodes: 3, RunMs: 8000, Partitions: 2, P
 // Network is a three-node cluster on a network that partitions (both ways and one
 // way), and loses, duplicates, delays and reorders messages.
 var Network = Profile{Name: "network-3", Nodes: 3, RunMs: 8000, Partitions: 2, Producers: 6, Committers: 3,
-	PartitionMeanMs: 700, PartitionMaxMs: 1200, DropPct: 4, DupPct: 4, MaxDelayMs: 40}
+	PartitionMeanMs: 400, PartitionMaxMs: 600, DropPct: 4, DupPct: 4, MaxDelayMs: 40}
 
 // Everything is a five-node cluster under all of it at once, plus slow disks.
 var Everything = Profile{Name: "everything-5", Nodes: 5, RunMs: 8000, Partitions: 2, Producers: 6, Committers: 3,

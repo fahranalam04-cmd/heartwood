@@ -55,6 +55,9 @@ type Config struct {
 	// one and two times this. HeartbeatMs is how often a leader contacts followers.
 	ElectionTimeoutMs int64
 	HeartbeatMs       int64
+	// MaxAppendBytes bounds the record batches in one replication message (at
+	// least one batch is always sent).
+	MaxAppendBytes int
 	// Logf receives diagnostics. It must not feed anything back into the node.
 	Logf func(format string, args ...any)
 	// OnLeader, if set, is told each time this node becomes the leader of a Raft
@@ -77,13 +80,18 @@ type Config struct {
 	TestPlantAckBeforeQuorum bool
 	// TestPlantAckBeforeSync makes a follower acknowledge entries without syncing them.
 	TestPlantAckBeforeSync bool
-	// TestPlantNoTermCheck makes a node accept AppendEntries from an older term.
+	// TestPlantNoTermCheck removes the term comparison from replication: a node
+	// accepts AppendEntries from a leader of an older term, and a leader goes on
+	// counting acknowledgements after a newer term has begun.
 	TestPlantNoTermCheck bool
 	// TestPlantCommitOldTerm counts a quorum's match as committed before the
 	// leader's own marker is part of it.
 	TestPlantCommitOldTerm bool
 	// TestPlantVoteAnyLog grants votes without comparing last positions.
 	TestPlantVoteAnyLog bool
+	// TestPlantNoReadBarrier answers OffsetFetch from the coordinator's memory
+	// without confirming it is still the leader.
+	TestPlantNoReadBarrier bool
 }
 
 // DefaultConfig returns the defaults the real server starts from.
@@ -167,6 +175,9 @@ func New(cfg Config, fs storage.FS) *Node {
 	}
 	if n.cfg.HeartbeatMs <= 0 {
 		n.cfg.HeartbeatMs = 100
+	}
+	if n.cfg.MaxAppendBytes <= 0 {
+		n.cfg.MaxAppendBytes = 1 << 20
 	}
 	return n
 }

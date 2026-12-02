@@ -25,3 +25,11 @@ func TestCalmClusterWorks(t *testing.T) {
 		}
 	}
 }
+
+func TestFaultProfilesSmoke(t *testing.T) {
+	for _, prof := range Profiles {
+		for seed := uint64(1); seed <= 10; seed++ {
+			report(t, Run(prof, seed, nil))
+		}
+	}
+}

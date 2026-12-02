@@ -96,10 +96,7 @@ type raftState struct {
 	keepHint   bool
 }
 
-const (
-	hardStateFile  = "hardstate"
-	maxAppendBytes = 1 << 20
-)
+const hardStateFile = "hardstate"
 
 var hardStateCRC = crc32.MakeTable(crc32.Castagnoli)
 
@@ -488,7 +485,7 @@ func (p *partition) sendAppend(pr *progress) {
 				n.logf("%s: node %d is at offset %d, below this log's start %d; it cannot be caught up", p.name(), pr.id, pr.next.offset, p.log.Start())
 			}
 		} else {
-			data, err := p.log.Read(pr.next.offset, maxAppendBytes, end)
+			data, err := p.log.Read(pr.next.offset, n.cfg.MaxAppendBytes, end)
 			if err != nil {
 				p.fail(err)
 				return
@@ -564,6 +561,9 @@ func (p *partition) peer(id int32) *progress {
 func (p *partition) handleAppendResponse(from int32, m *kmsg.PeerAppendResponse) {
 	n := p.n
 	r := &p.r
+	if n.cfg.TestPlantNoTermCheck && r.role == roleLeader {
+		m.Term = r.term // the planted bug: whatever term the answer is from, count it
+	}
 	if m.Term > r.term {
 		p.setTerm(m.Term)
 		return
@@ -650,7 +650,7 @@ func (p *partition) readBarrier(done func(ok bool)) {
 	switch {
 	case r.role != roleLeader || !r.ready:
 		done(false)
-	case !r.multi:
+	case !r.multi || p.n.cfg.TestPlantNoReadBarrier:
 		done(true)
 	default:
 		r.readWaits = append(r.readWaits, readWait{r.round, done})

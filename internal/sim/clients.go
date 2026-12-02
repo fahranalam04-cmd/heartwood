@@ -466,10 +466,20 @@ func (c *committer) step() {
 		req.SetDefaults()
 		req.GroupId = c.group
 		req.Topics = []kmsg.OffsetFetchRequestTopic{{Name: dataTopic, PartitionIndexes: []int32{c.partition}}}
-		c.send(c.coord, keyOffsetFetch, 7, req, func(body kmsg.Message) {
+		// Half of the reads go to whichever node the client last heard was the
+		// coordinator, the other half to any node at all, as a client with stale
+		// metadata would: a node that is not (or is no longer) the coordinator must
+		// say so and not answer from what it remembers.
+		target, stray := c.coord, false
+		if !c.final && w.rnd.IntN(2) == 0 {
+			target, stray = w.randomNode(), true
+		}
+		c.send(target, keyOffsetFetch, 7, req, func(body kmsg.Message) {
 			r, ok := body.(*kmsg.OffsetFetchResponse)
 			if !ok || r.ErrorCode != errNone || len(r.Topics) != 1 || len(r.Topics[0].Partitions) != 1 || r.Topics[0].Partitions[0].ErrorCode != errNone {
-				c.coord = -1
+				if !stray {
+					c.coord = -1
+				}
 				c.sleep(10+int64(w.rnd.IntN(30)), c.step)
 				return
 			}
@@ -512,3 +522,7 @@ func (c *committer) step() {
 		})
 	}
 }
+
+// idle: a producer with a batch in hand is still working, even between attempts;
+// the run is not over until the batch has a definite answer.
+func (p *producer) idle() bool { return p.corr == 0 && p.batch == nil }

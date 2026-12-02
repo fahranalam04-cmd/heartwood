@@ -251,6 +251,7 @@ func (w *World) config(i int) core.Config {
 	cfg.Log.SegmentBytes = 4096 // small segments, so rolls and multi-segment truncations happen
 	cfg.Log.IndexIntervalBytes = 512
 	cfg.RetentionCheckMs = 400
+	cfg.MaxAppendBytes = 1500 // a few batches per replication message, so catching up takes several
 	if w.Debug {
 		cfg.Logf = func(format string, args ...any) {
 			w.logs = append(w.logs, fmt.Sprintf("%8.3f n%d ", float64(w.now)/float64(ms)/1000, n.id)+fmt.Sprintf(format, args...))
