@@ -1,0 +1,51 @@
+// Heartwood peer message: the answer to a PeerAppendRequest.
+{
+  "type": "data",
+  "name": "PeerAppendResponse",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "TopicId",
+      "type": "uuid",
+      "versions": "0+",
+      "about": "The topic of the partition whose Raft group this message belongs to; all zero for the metadata group."
+    },
+    {
+      "name": "Partition",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The partition index; -1 for the metadata group."
+    },
+    {
+      "name": "Term",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The follower's current term."
+    },
+    {
+      "name": "Success",
+      "type": "bool",
+      "versions": "0+",
+      "about": "True if the follower holds the previous position and now holds everything the message carried."
+    },
+    {
+      "name": "MatchOffset",
+      "type": "int64",
+      "versions": "0+",
+      "about": "On success: the offset of the newest position the follower durably shares with the leader. On failure: the end offset of HintEpoch in the follower's log, or -1."
+    },
+    {
+      "name": "MatchEpoch",
+      "type": "int32",
+      "versions": "0+",
+      "about": "On success: the epoch of that position. On failure: the newest epoch the follower has at or below the one asked about, or -1."
+    },
+    {
+      "name": "Round",
+      "type": "int64",
+      "versions": "0+",
+      "about": "Copied from the request."
+    }
+  ]
+}

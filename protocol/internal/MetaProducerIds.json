@@ -13,6 +13,8 @@
     { "name": "Count", "type": "int32", "versions": "0+",
       "about": "The number of producer ids in the block." },
     { "name": "NodeId", "type": "int32", "versions": "0+",
-      "about": "The node the block was allocated to." }
+      "about": "The node the block was allocated to." },
+    { "name": "Boot", "type": "int64", "versions": "0+",
+      "about": "The boot counter of the incarnation of that node that asked: only it may hand out ids from the block." }
   ]
 }

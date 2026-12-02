@@ -2,8 +2,8 @@ package core
 
 import (
 	"container/heap"
-	"encoding/base64"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -47,6 +47,14 @@ type Config struct {
 	GroupMinSessionMs            int64
 	GroupMaxSessionMs            int64
 	Seed                         uint64
+	// Peers lists every node of the cluster, this one included. Empty (or just
+	// this node) means a single-node broker. Every node is a voter of every Raft
+	// group, and the list cannot change while the cluster has data.
+	Peers []Peer
+	// ElectionTimeoutMs is the base election timeout; each timeout is drawn between
+	// one and two times this. HeartbeatMs is how often a leader contacts followers.
+	ElectionTimeoutMs int64
+	HeartbeatMs       int64
 	// Logf receives diagnostics. It must not feed anything back into the node.
 	Logf func(format string, args ...any)
 
@@ -58,6 +66,20 @@ type Config struct {
 	// appended again instead of being recognised. It is the negative control of
 	// the exactly-once checks (and one of the planted bugs gate G3 asks for).
 	TestPlantNoDedup bool
+	// The replication bugs of gate G3 (docs/DESIGN.md 9), each of which the
+	// simulator's checker must catch:
+	// TestPlantAckBeforeQuorum answers acks=all once the batch is durable on the
+	// leader alone.
+	TestPlantAckBeforeQuorum bool
+	// TestPlantAckBeforeSync makes a follower acknowledge entries without syncing them.
+	TestPlantAckBeforeSync bool
+	// TestPlantNoTermCheck makes a node accept AppendEntries from an older term.
+	TestPlantNoTermCheck bool
+	// TestPlantCommitOldTerm counts a quorum's match as committed before the
+	// leader's own marker is part of it.
+	TestPlantCommitOldTerm bool
+	// TestPlantVoteAnyLog grants votes without comparing last positions.
+	TestPlantVoteAnyLog bool
 }
 
 // DefaultConfig returns the defaults the real server starts from.
@@ -78,6 +100,8 @@ func DefaultConfig() Config {
 		GroupInitialRebalanceDelayMs: 3000,
 		GroupMinSessionMs:            6000,
 		GroupMaxSessionMs:            1_800_000,
+		ElectionTimeoutMs:            1000,
+		HeartbeatMs:                  100,
 	}
 }
 
@@ -89,6 +113,9 @@ type Node struct {
 	now       Time
 	started   bool
 	clusterID string
+	boots     uint64  // how many times this node has started: its incarnation
+	voters    []int32 // every node's id, sorted; the voters of every group
+	quorum    int
 
 	meta     metadata
 	metaPart *partition
@@ -102,11 +129,17 @@ type Node struct {
 	coord  coordinator
 
 	Stats Stats
+	// Failures lists every partition this node has declared failed, with the
+	// reason. Tests and the simulator read it: a node refusing to do something
+	// unsafe (truncating below its high watermark) shows up here.
+	Failures []string
 }
 
 // Stats are counters for tests, logs and (M5) metrics. They never influence behaviour.
 type Stats struct {
 	Requests, Responses    uint64
+	BatchesReplicated      uint64 // batches appended as a follower
+	Truncations            uint64 // conflicting suffixes removed as a follower
 	BatchesAppended        uint64
 	BytesAppended          uint64
 	Syncs                  uint64
@@ -116,7 +149,35 @@ type Stats struct {
 
 // New creates a node over a disk. Nothing is read or written until Start.
 func New(cfg Config, fs storage.FS) *Node {
-	return &Node{cfg: cfg, fs: fs, rnd: NewRand(cfg.Seed), conns: map[ConnID]*pendingOp{}}
+	n := &Node{cfg: cfg, fs: fs, rnd: NewRand(cfg.Seed), conns: map[ConnID]*pendingOp{}}
+	for _, p := range cfg.Peers {
+		n.voters = append(n.voters, p.ID)
+	}
+	if len(n.voters) == 0 {
+		n.voters = []int32{cfg.NodeID}
+	}
+	sort.Slice(n.voters, func(i, j int) bool { return n.voters[i] < n.voters[j] })
+	n.quorum = len(n.voters)/2 + 1
+	if n.cfg.ElectionTimeoutMs <= 0 {
+		n.cfg.ElectionTimeoutMs = 1000
+	}
+	if n.cfg.HeartbeatMs <= 0 {
+		n.cfg.HeartbeatMs = 100
+	}
+	return n
+}
+
+// peerAddr returns the client-facing address of a node of the cluster.
+func (n *Node) peerAddr(id int32) (string, int32, bool) {
+	if id == n.cfg.NodeID && len(n.cfg.Peers) == 0 {
+		return n.cfg.AdvertisedHost, n.cfg.AdvertisedPort, true
+	}
+	for _, p := range n.cfg.Peers {
+		if p.ID == id {
+			return p.Host, p.Port, true
+		}
+	}
+	return "", -1, false
 }
 
 func (n *Node) logf(format string, args ...any) {
@@ -146,15 +207,12 @@ func (n *Node) Start(now Time) error {
 		return err
 	}
 	boots := uint64(0)
-	if raw == nil {
-		id := n.rnd.UUID()
-		n.clusterID = base64.RawURLEncoding.EncodeToString(id[:])
-	} else {
+	if raw != nil {
+		// The cluster id is not here: it is a record in the metadata log, so that
+		// every node of a cluster learns the same one (DESIGN.md 6.5).
 		for _, line := range strings.Split(string(raw), "\n") {
 			k, v, _ := strings.Cut(line, "=")
 			switch k {
-			case "cluster_id":
-				n.clusterID = v
 			case "node_id":
 				if v != fmt.Sprint(n.cfg.NodeID) {
 					return fmt.Errorf("data directory belongs to node %s, not node %d", v, n.cfg.NodeID)
@@ -163,8 +221,17 @@ func (n *Node) Start(now Time) error {
 				boots, _ = strconv.ParseUint(v, 10, 64)
 			}
 		}
-		if n.clusterID == "" {
+		if boots == 0 {
 			return fmt.Errorf("data directory has a damaged %q file", nodeFile)
+		}
+	}
+	if len(n.voters) > 1 {
+		found := false
+		for _, v := range n.voters {
+			found = found || v == n.cfg.NodeID
+		}
+		if !found {
+			return fmt.Errorf("node %d is not in its own cluster list %v", n.cfg.NodeID, n.voters)
 		}
 	}
 	// Each start is a new incarnation with its own random stream. Seeding from the
@@ -172,7 +239,8 @@ func (n *Node) Start(now Time) error {
 	// with it the same "random" topic ids. The boot count is made durable before
 	// the stream is used.
 	boots++
-	text := fmt.Sprintf("heartwood-node 1\ncluster_id=%s\nnode_id=%d\nboots=%d\n", n.clusterID, n.cfg.NodeID, boots)
+	n.boots = boots
+	text := fmt.Sprintf("heartwood-node 2\nnode_id=%d\nboots=%d\n", n.cfg.NodeID, boots)
 	if err := storage.WriteFileAtomic(n.fs, "", nodeFile, []byte(text)); err != nil {
 		return err
 	}
@@ -184,7 +252,13 @@ func (n *Node) Start(now Time) error {
 	if n.cfg.Fsync == FsyncInterval {
 		n.schedule(n.cfg.FsyncIntervalMs*Millisecond, n.runIntervalSync)
 	}
+	if len(n.voters) > 1 {
+		n.schedule(n.cfg.HeartbeatMs*Millisecond, n.runHeartbeats)
+	}
 	n.started = true
+	// Whatever start-up itself proposed (a single node naming its cluster) is
+	// committed before the first event.
+	n.EndBatch(now)
 	return nil
 }
 
@@ -203,6 +277,8 @@ func (n *Node) Handle(now Time, ev Event) {
 			op.cancel()
 			delete(n.conns, e.Conn)
 		}
+	case *PeerMessage:
+		n.handlePeer(e)
 	case Tick:
 	}
 }

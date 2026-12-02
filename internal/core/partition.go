@@ -10,18 +10,19 @@ import (
 )
 
 // partition is this node's replica of one partition: its log plus the replication
-// state around it. In M1 every partition has exactly one replica, which is its own
-// quorum: it leads from the moment it is opened, in a new epoch each time, and
-// its commit point is wherever its own log is durable. M3 replaces "its own log is
-// durable" with "a quorum's logs are durable" (DESIGN.md 6.1); nothing that waits
-// on the high watermark changes.
+// state around it (raft.go). With one voter the replica is its own quorum: it leads
+// from the moment it is opened, in a new epoch each time, and its commit point is
+// wherever its own log is durable. With more, the commit point is wherever a
+// quorum's logs are durable (DESIGN.md 6.2); nothing that waits on the high
+// watermark knows the difference.
 type partition struct {
 	n       *Node
 	topic   *topic // nil for the metadata log
 	index   int32
 	dir     string
 	log     *storage.Log
-	epoch   int32 // current leader epoch (the Raft term in M3)
+	r       raftState
+	epoch   int32 // the current term: the leader epoch clients see
 	hw      int64 // high watermark: everything below is committed
 	failed  bool  // the disk failed under this partition; it answers KAFKA_STORAGE_ERROR
 	deleted bool
@@ -38,6 +39,7 @@ type partition struct {
 	// coordinator record to commit, and each record key's latest offset.
 	commitWaits []commitWait
 	keyLatest   map[string]int64
+	loaded      bool // the groups stored here have been replayed: this node coordinates them
 }
 
 // commitWait is a callback to run once everything up to offset last is committed.
@@ -50,10 +52,12 @@ func partitionDir(id [16]byte, index int32) string {
 	return fmt.Sprintf("topics/%s-%d", hex.EncodeToString(id[:]), index)
 }
 
-// openPartition opens (or creates) a partition's log and starts a new leader
-// epoch on it, durably, before anything can be appended under that epoch.
+// openPartition opens (or creates) a partition's log and sets up its replication
+// state: a single voter starts a new leader epoch at once, durably, before anything
+// can be appended under it; a member of a larger group starts as a follower.
 func (n *Node) openPartition(t *topic, index int32, dir string, cfg storage.Config) (*partition, error) {
 	p := &partition{n: n, topic: t, index: index, dir: dir}
+	p.r.keepHint = t == nil // the metadata group persists its commit point (DESIGN.md 6.3)
 	l, err := storage.Open(n.fs, dir, cfg)
 	if err != nil {
 		return p, err
@@ -62,13 +66,7 @@ func (n *Node) openPartition(t *topic, index int32, dir string, cfg storage.Conf
 	if l.Recovered.TruncatedBytes > 0 {
 		n.logf("recovery cut %d torn byte(s) from the tail of %s; log ends at %d", l.Recovered.TruncatedBytes, dir, l.End())
 	}
-	p.epoch = l.LastEpoch() + 1
-	if err := l.StartEpoch(p.epoch); err != nil {
-		return p, err
-	}
-	// A single voter commits everything it recovered: there is no one to disagree.
-	p.hw = l.End()
-	if err := p.rebuildProducers(); err != nil {
+	if err := p.initRaft(); err != nil {
 		return p, err
 	}
 	return p, nil
@@ -109,27 +107,47 @@ func (p *partition) commit() {
 	if p.deleted || p.failed {
 		return
 	}
-	if p.n.cfg.Fsync == FsyncAlways {
+	leading := p.r.role == roleLeader
+	if p.n.cfg.Fsync == FsyncAlways && !(p.n.cfg.TestPlantAckBeforeSync && !leading) {
 		if err := p.log.Sync(); err != nil {
 			p.fail(err)
 			return
 		}
 		p.n.Stats.Syncs++
 	}
+	if !leading {
+		p.followerCommit()
+		return
+	}
 	p.advance()
+	if p.r.multi && p.r.role == roleLeader {
+		p.replicate()
+	}
 }
 
-// advance moves the high watermark as far as the commit rule allows and completes
-// whatever was waiting for that.
+// advance moves the leader's high watermark as far as the commit rule allows and
+// completes whatever was waiting for that.
 func (p *partition) advance() {
+	if p.r.role != roleLeader {
+		return
+	}
 	local := p.durableEnd()
-	committed := local // one voter: its own durable log is the quorum (M3: quorum match)
+	committed := local // one voter: its own durable log is the quorum
+	becameReady := false
+	if p.r.multi {
+		var own bool
+		committed, own = p.quorumCommit(local)
+		if own && !p.r.ready {
+			p.r.ready, becameReady = true, true
+		}
+	}
 	if committed > p.hw {
 		p.hw = committed
 	}
+	early := p.n.cfg.TestPlantAckBeforeQuorum
 	kept := p.produceWaits[:0]
 	for _, w := range p.produceWaits {
-		reached := (w.acksAll && w.last < p.hw) || (!w.acksAll && w.last < local)
+		reached := (w.acksAll && (w.last < p.hw || (early && w.last < local))) || (!w.acksAll && w.last < local)
 		if reached {
 			w.complete(errNone)
 		} else if !w.done {
@@ -143,16 +161,17 @@ func (p *partition) advance() {
 		p.commitWaits = p.commitWaits[1:]
 		w.done(errNone)
 	}
-	if p.onCommit != nil {
-		p.onCommit()
-	}
+	p.committed()
 	p.wakeFetchers()
+	if becameReady {
+		p.n.leaderReady(p)
+	}
 }
 
 // reached reports whether an acknowledgement condition already holds for a batch
 // ending at offset last: committed (acks=all) or durable on this node (acks=1).
 func (p *partition) reached(last int64, acksAll bool) bool {
-	if acksAll {
+	if acksAll && !p.n.cfg.TestPlantAckBeforeQuorum {
 		return last < p.hw
 	}
 	return last < p.durableEnd()
@@ -179,11 +198,11 @@ func (p *partition) fail(err error) {
 		return
 	}
 	p.failed = true
-	name := "metadata"
-	if p.topic != nil {
-		name = fmt.Sprintf("%s-%d", p.topic.name, p.index)
+	p.n.logf("partition %s failed: %v", p.name(), err)
+	p.n.Failures = append(p.n.Failures, fmt.Sprintf("%s: %v", p.name(), err))
+	if p.r.role == roleLeader && p.r.multi {
+		p.becomeFollower(-1)
 	}
-	p.n.logf("partition %s failed: %v", name, err)
 	p.abortWaits(errKafkaStorageError)
 }
 
@@ -197,16 +216,22 @@ func (p *partition) abortWaits(code int16) {
 	}
 	commits := p.commitWaits
 	p.commitWaits = nil
+	if code == errNotLeaderOrFollower {
+		code = errNotCoordinator // what a group request is told when its coordinator moved
+	}
 	for _, w := range commits {
 		w.done(code)
 	}
 	p.wakeFetchers()
 }
 
-// checkEpoch implements leader-epoch fencing (KIP-320): a client that names the
-// epoch it believes current is told if it is behind or ahead of the broker.
+// checkEpoch says whether this replica may serve a request for the partition: it
+// must be the leader, and a client that names the epoch it believes current is
+// told if it is behind or ahead of the broker (leader-epoch fencing, KIP-320).
 func (p *partition) checkEpoch(clientEpoch int32) int16 {
 	switch {
+	case p.r.role != roleLeader:
+		return errNotLeaderOrFollower
 	case clientEpoch < 0:
 		return errNone
 	case clientEpoch < p.epoch:

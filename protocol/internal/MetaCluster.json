@@ -1,0 +1,16 @@
+// Heartwood metadata log record: the cluster's identity.
+// Proposed once, by the first metadata leader, when the image has no cluster id.
+{
+  "type": "data",
+  "name": "MetaCluster",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "ClusterId",
+      "type": "string",
+      "versions": "0+",
+      "about": "The cluster id, chosen by the first leader of the metadata group."
+    }
+  ]
+}

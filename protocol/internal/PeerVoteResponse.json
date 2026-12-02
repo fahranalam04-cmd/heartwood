@@ -1,0 +1,39 @@
+// Heartwood peer message: the answer to a PeerVoteRequest.
+{
+  "type": "data",
+  "name": "PeerVoteResponse",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "TopicId",
+      "type": "uuid",
+      "versions": "0+",
+      "about": "The topic of the partition whose Raft group this message belongs to; all zero for the metadata group."
+    },
+    {
+      "name": "Partition",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The partition index; -1 for the metadata group."
+    },
+    {
+      "name": "Term",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The receiver's current term, or for a granted pre-vote the term asked about."
+    },
+    {
+      "name": "Granted",
+      "type": "bool",
+      "versions": "0+",
+      "about": "True if the vote (or pre-vote) is granted."
+    },
+    {
+      "name": "PreVote",
+      "type": "bool",
+      "versions": "0+",
+      "about": "Copied from the request."
+    }
+  ]
+}

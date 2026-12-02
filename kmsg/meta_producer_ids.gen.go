@@ -10,6 +10,8 @@ type MetaProducerIds struct {
 	Count int32 // versions 0
 	// The node the block was allocated to.
 	NodeId int32 // versions 0
+	// The boot counter of the incarnation of that node that asked: only it may hand out ids from the block.
+	Boot int64 // versions 0
 	// UnknownTags holds tagged fields this build does not know, in wire order.
 	UnknownTags []TaggedField
 }
@@ -29,6 +31,9 @@ func (m *MetaProducerIds) IsDefault() bool {
 	if m.NodeId != 0 {
 		return false
 	}
+	if m.Boot != 0 {
+		return false
+	}
 	return len(m.UnknownTags) == 0
 }
 
@@ -37,6 +42,7 @@ func (m *MetaProducerIds) Encode(w *Writer, version int16) {
 	w.Int64(m.FirstProducerId)
 	w.Int32(m.Count)
 	w.Int32(m.NodeId)
+	w.Int64(m.Boot)
 	w.Uvarint(uint32(len(m.UnknownTags)))
 	w.UnknownTagsBefore(m.UnknownTags, 0, 1<<32)
 }
@@ -48,6 +54,7 @@ func (m *MetaProducerIds) Decode(r *Reader, version int16) {
 	m.FirstProducerId = r.Int64()
 	m.Count = r.Int32()
 	m.NodeId = r.Int32()
+	m.Boot = r.Int64()
 	for n := r.Uvarint(); n > 0 && r.Err() == nil; n-- {
 		tag, saved := r.BeginTag()
 		switch {

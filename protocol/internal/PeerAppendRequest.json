@@ -1,0 +1,85 @@
+// Heartwood peer message: a Raft AppendEntries for one group.
+// Entries are record batches and epoch markers; positions are (offset, epoch) pairs
+// (docs/DESIGN.md 6.2). Never sent to clients.
+{
+  "type": "data",
+  "name": "PeerAppendRequest",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "TopicId",
+      "type": "uuid",
+      "versions": "0+",
+      "about": "The topic of the partition whose Raft group this message belongs to; all zero for the metadata group."
+    },
+    {
+      "name": "Partition",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The partition index; -1 for the metadata group."
+    },
+    {
+      "name": "Term",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The leader's term."
+    },
+    {
+      "name": "PrevOffset",
+      "type": "int64",
+      "versions": "0+",
+      "about": "The offset of the position the entries follow."
+    },
+    {
+      "name": "PrevEpoch",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The epoch of the position the entries follow; -1 for the cut before any epoch."
+    },
+    {
+      "name": "Markers",
+      "type": "[]PeerEpochMarker",
+      "versions": "0+",
+      "about": "Epoch-table entries (zero-width Raft entries) that follow the previous position, in order.",
+      "fields": [
+        {
+          "name": "Epoch",
+          "type": "int32",
+          "versions": "0+",
+          "about": "The epoch (Raft term) that starts."
+        },
+        {
+          "name": "Start",
+          "type": "int64",
+          "versions": "0+",
+          "about": "The offset at which it starts."
+        }
+      ]
+    },
+    {
+      "name": "Batches",
+      "type": "bytes",
+      "versions": "0+",
+      "about": "Record batches that follow the previous position, concatenated, as stored by the leader."
+    },
+    {
+      "name": "NextOffset",
+      "type": "int64",
+      "versions": "0+",
+      "about": "The offset after everything this message carries: where the next message will continue."
+    },
+    {
+      "name": "HighWatermark",
+      "type": "int64",
+      "versions": "0+",
+      "about": "The leader's high watermark."
+    },
+    {
+      "name": "Round",
+      "type": "int64",
+      "versions": "0+",
+      "about": "A counter the follower echoes, so the leader can tell which of its messages an answer belongs to."
+    }
+  ]
+}

@@ -62,6 +62,10 @@ func (n *Node) handleProduce(req *Request) {
 				fail(errKafkaStorageError, "")
 				continue
 			}
+			if !p.isLeader() {
+				fail(errNotLeaderOrFollower, "")
+				continue
+			}
 			if len(pd.Records) == 0 {
 				continue // nothing to append; Kafka also answers this with no error
 			}

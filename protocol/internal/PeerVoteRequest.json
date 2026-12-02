@@ -1,0 +1,46 @@
+// Heartwood peer message: a Raft RequestVote (or pre-vote) for one group.
+// See docs/DESIGN.md 6.3. Never sent to clients.
+{
+  "type": "data",
+  "name": "PeerVoteRequest",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "TopicId",
+      "type": "uuid",
+      "versions": "0+",
+      "about": "The topic of the partition whose Raft group this message belongs to; all zero for the metadata group."
+    },
+    {
+      "name": "Partition",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The partition index; -1 for the metadata group."
+    },
+    {
+      "name": "Term",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The term the sender is a candidate for (for a pre-vote: the term it would start)."
+    },
+    {
+      "name": "LastOffset",
+      "type": "int64",
+      "versions": "0+",
+      "about": "The end offset of the sender's log."
+    },
+    {
+      "name": "LastEpoch",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The newest epoch in the sender's epoch table; -1 if none."
+    },
+    {
+      "name": "PreVote",
+      "type": "bool",
+      "versions": "0+",
+      "about": "True if this only asks whether a vote would be granted; nothing is recorded by the receiver."
+    }
+  ]
+}

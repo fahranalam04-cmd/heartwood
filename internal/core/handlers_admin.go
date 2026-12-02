@@ -2,6 +2,7 @@ package core
 
 import (
 	"sort"
+	"strconv"
 
 	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
@@ -9,7 +10,24 @@ import (
 const noAuthorizedOperations = -2147483648 // "not requested": Heartwood has no ACLs
 
 func (n *Node) brokers() []kmsg.MetadataResponseBroker {
-	return []kmsg.MetadataResponseBroker{{NodeId: n.cfg.NodeID, Host: n.cfg.AdvertisedHost, Port: n.cfg.AdvertisedPort}}
+	out := make([]kmsg.MetadataResponseBroker, 0, len(n.voters))
+	for _, id := range n.voters {
+		host, port, _ := n.peerAddr(id)
+		out = append(out, kmsg.MetadataResponseBroker{NodeId: id, Host: host, Port: port})
+	}
+	return out
+}
+
+// replicas is the replica set of every partition: every node (DESIGN.md 6.1).
+func (n *Node) replicas() []int32 { return append([]int32(nil), n.voters...) }
+
+// clusterIDOrNil is the cluster id, or nil while no metadata leader has named the
+// cluster yet (the first moments of a new cluster).
+func (n *Node) clusterIDOrNil() *string {
+	if n.clusterID == "" {
+		return nil
+	}
+	return kmsg.Str(n.clusterID)
 }
 
 func (n *Node) handleMetadata(req *Request) {
@@ -17,8 +35,8 @@ func (n *Node) handleMetadata(req *Request) {
 	resp := &kmsg.MetadataResponse{}
 	resp.SetDefaults()
 	resp.Brokers = n.brokers()
-	resp.ClusterId = kmsg.Str(n.clusterID)
-	resp.ControllerId = n.cfg.NodeID
+	resp.ClusterId = n.clusterIDOrNil()
+	resp.ControllerId = n.controllerID()
 	resp.Topics = []kmsg.MetadataResponseTopic{}
 	describe := func(t *topic) kmsg.MetadataResponseTopic {
 		var mt kmsg.MetadataResponseTopic
@@ -29,10 +47,13 @@ func (n *Node) handleMetadata(req *Request) {
 			mp := &mt.Partitions[i]
 			mp.SetDefaults()
 			mp.PartitionIndex = p.index
-			mp.LeaderId, mp.LeaderEpoch = n.cfg.NodeID, p.epoch
-			mp.ReplicaNodes, mp.IsrNodes, mp.OfflineReplicas = []int32{n.cfg.NodeID}, []int32{n.cfg.NodeID}, []int32{}
-			if p.failed {
+			mp.LeaderId, mp.LeaderEpoch = p.leaderID(), p.epoch
+			mp.ReplicaNodes, mp.IsrNodes, mp.OfflineReplicas = n.replicas(), n.replicas(), []int32{}
+			switch {
+			case p.failed:
 				mp.ErrorCode = errKafkaStorageError
+			case mp.LeaderId < 0:
+				mp.ErrorCode = errLeaderNotAvailable // an election is in progress
 			}
 		}
 		return mt
@@ -97,7 +118,34 @@ func (n *Node) handleCreateTopics(req *Request) {
 			out.ErrorCode, out.ErrorMessage = code, kmsg.Str(msg)
 		}
 		rec := &kmsg.MetaTopicCreated{Name: in.Name, NumPartitions: in.NumPartitions, ReplicationFactor: in.ReplicationFactor}
-		if len(in.Assignments) > 0 {
+		if !n.isController() {
+			fail(errNotController, "This node is not the metadata leader.")
+			continue
+		}
+		nodes := int16(len(n.voters))
+		if len(in.Assignments) > 0 && nodes > 1 {
+			// Every partition lives on every node; an assignment can only say how
+			// many partitions there are.
+			if in.NumPartitions != -1 || in.ReplicationFactor != -1 {
+				fail(errInvalidRequest, "Both numPartitions or replicationFactor and replicasAssignments were set.")
+				continue
+			}
+			valid := true
+			got := map[int32]bool{}
+			for _, a := range in.Assignments {
+				valid = valid && len(a.BrokerIds) > 0 && !got[a.PartitionIndex] && a.PartitionIndex >= 0 && int(a.PartitionIndex) < len(in.Assignments)
+				for _, b := range a.BrokerIds {
+					_, _, known := n.peerAddr(b)
+					valid = valid && known
+				}
+				got[a.PartitionIndex] = true
+			}
+			if !valid {
+				fail(errInvalidReplicaAssignment, "The assignment must name partitions 0..n-1 once each, on nodes of this cluster.")
+				continue
+			}
+			rec.NumPartitions, rec.ReplicationFactor = int32(len(in.Assignments)), nodes
+		} else if len(in.Assignments) > 0 {
 			// A manual assignment decides the partition count; with one node the
 			// only valid assignment puts every partition on it.
 			if in.NumPartitions != -1 || in.ReplicationFactor != -1 {
@@ -122,8 +170,11 @@ func (n *Node) handleCreateTopics(req *Request) {
 		if rec.NumPartitions == -1 {
 			rec.NumPartitions = n.cfg.DefaultPartitions
 		}
-		if rec.ReplicationFactor == -1 {
-			rec.ReplicationFactor = 1
+		tooManyReplicas := rec.ReplicationFactor > nodes
+		if rec.ReplicationFactor == -1 || (rec.ReplicationFactor >= 1 && rec.ReplicationFactor < nodes) {
+			// Every partition is replicated on every node: a request for fewer
+			// replicas gets more, and the response says how many (DESIGN.md 6.1).
+			rec.ReplicationFactor = nodes
 		}
 		for _, c := range in.Configs {
 			if c.Value != nil {
@@ -143,8 +194,8 @@ func (n *Node) handleCreateTopics(req *Request) {
 			fail(errInvalidTopic, "The offsets topic is created by the broker.")
 		case rec.NumPartitions < 1:
 			fail(errInvalidPartitions, "Number of partitions must be larger than 0.")
-		case rec.ReplicationFactor != 1:
-			fail(errInvalidReplicationFactor, "Replication factor must be 1: this cluster has one node.")
+		case tooManyReplicas || rec.ReplicationFactor != nodes:
+			fail(errInvalidReplicationFactor, "Replication factor: "+strconv.Itoa(int(in.ReplicationFactor))+" larger than available brokers: "+strconv.Itoa(int(nodes))+".")
 		case cfgErr != nil:
 			fail(errInvalidConfig, cfgErr.Error())
 		}
@@ -257,6 +308,10 @@ func (n *Node) handleDeleteTopics(req *Request) {
 			out.ErrorCode = errUnknownTopicID
 			out.ErrorMessage = kmsg.Str("This server does not host this topic ID.")
 		}
+		if !n.isController() {
+			out.ErrorCode, out.ErrorMessage = errNotController, kmsg.Str("This node is not the metadata leader.")
+			continue
+		}
 		if t == nil {
 			continue
 		}
@@ -304,9 +359,11 @@ func (n *Node) handleDescribeCluster(req *Request) {
 		return
 	}
 	resp.ClusterId = n.clusterID
-	resp.ControllerId = n.cfg.NodeID
-	resp.Brokers = []kmsg.DescribeClusterResponseDescribeClusterBroker{
-		{BrokerId: n.cfg.NodeID, Host: n.cfg.AdvertisedHost, Port: n.cfg.AdvertisedPort}}
+	resp.ControllerId = n.controllerID()
+	resp.Brokers = []kmsg.DescribeClusterResponseDescribeClusterBroker{}
+	for _, b := range n.brokers() {
+		resp.Brokers = append(resp.Brokers, kmsg.DescribeClusterResponseDescribeClusterBroker{BrokerId: b.NodeId, Host: b.Host, Port: b.Port})
+	}
 	resp.ClusterAuthorizedOperations = noAuthorizedOperations
 	n.reply(req, resp)
 }
@@ -437,8 +494,11 @@ func (n *Node) handleDescribeTopicPartitions(req *Request) {
 			}
 			var dp kmsg.DescribeTopicPartitionsResponsePartition
 			dp.SetDefaults()
-			dp.PartitionIndex, dp.LeaderId, dp.LeaderEpoch = p.index, n.cfg.NodeID, p.epoch
-			dp.ReplicaNodes, dp.IsrNodes, dp.OfflineReplicas = []int32{n.cfg.NodeID}, []int32{n.cfg.NodeID}, []int32{}
+			dp.PartitionIndex, dp.LeaderId, dp.LeaderEpoch = p.index, p.leaderID(), p.epoch
+			dp.ReplicaNodes, dp.IsrNodes, dp.OfflineReplicas = n.replicas(), n.replicas(), []int32{}
+			if dp.LeaderId < 0 {
+				dp.ErrorCode = errLeaderNotAvailable
+			}
 			dp.EligibleLeaderReplicas, dp.LastKnownElr = []int32{}, []int32{}
 			out.Partitions = append(out.Partitions, dp)
 			emitted++
@@ -451,8 +511,28 @@ func (n *Node) handleDescribeTopicPartitions(req *Request) {
 	n.reply(req, resp)
 }
 
-// handleFindCoordinator names the coordinator of a consumer group. With one node
-// that is always this node. Transaction and share-group coordinators do not exist
+// coordinatorOf names the node that coordinates a group: the leader of the offsets
+// partition the group id hashes to. With one node that is this node even before
+// the offsets topic exists; in a cluster the topic is created on first demand and
+// the client is told to ask again until its partitions have leaders.
+func (n *Node) coordinatorOf(group string) (id int32, host string, port int32, code int16) {
+	if len(n.voters) == 1 {
+		return n.cfg.NodeID, n.cfg.AdvertisedHost, n.cfg.AdvertisedPort, errNone
+	}
+	p := n.groupPartition(group)
+	if p == nil {
+		n.ensureOffsetsTopic(func(int16) {})
+		return -1, "", -1, errCoordinatorNotAvailable
+	}
+	leader := p.leaderID()
+	if h, pt, ok := n.peerAddr(leader); ok && leader >= 0 {
+		return leader, h, pt, errNone
+	}
+	return -1, "", -1, errCoordinatorNotAvailable
+}
+
+// handleFindCoordinator names the coordinator of a consumer group (coordinatorOf).
+// Transaction and share-group coordinators do not exist
 // in Heartwood, and asking for one is answered with UNSUPPORTED_VERSION, the
 // protocol's "this broker does not have that feature".
 func (n *Node) handleFindCoordinator(req *Request) {
@@ -472,14 +552,14 @@ func (n *Node) handleFindCoordinator(req *Request) {
 			c.Key, c.ErrorCode, c.ErrorMessage = key, code, msg
 			c.NodeId, c.Host, c.Port = -1, "", -1
 			if code == errNone {
-				c.NodeId, c.Host, c.Port = n.cfg.NodeID, n.cfg.AdvertisedHost, n.cfg.AdvertisedPort
+				c.NodeId, c.Host, c.Port, c.ErrorCode = n.coordinatorOf(key)
 			}
 		}
 	} else {
 		resp.ErrorCode, resp.ErrorMessage = code, msg
 		resp.NodeId, resp.Host, resp.Port = -1, "", -1
 		if code == errNone {
-			resp.NodeId, resp.Host, resp.Port = n.cfg.NodeID, n.cfg.AdvertisedHost, n.cfg.AdvertisedPort
+			resp.NodeId, resp.Host, resp.Port, resp.ErrorCode = n.coordinatorOf(body.Key)
 		}
 	}
 	n.reply(req, resp)

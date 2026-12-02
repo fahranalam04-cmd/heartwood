@@ -23,6 +23,7 @@ const (
 	recTopicCreated int16 = 1
 	recTopicDeleted int16 = 2
 	recProducerIDs  int16 = 3
+	recCluster      int16 = 4
 )
 
 type topic struct {
@@ -46,6 +47,13 @@ type metadata struct {
 	proposedIDs map[[16]byte]bool
 	// nextProducerID is the first producer id no block has claimed yet.
 	nextProducerID int64
+	// Leader only: the end of the producer-id blocks proposed and not yet applied,
+	// and whether a cluster-id record is in flight.
+	proposedPIDs     int64
+	proposingCluster bool
+	// deletedDirs collects, during start-up replay, the directories of topics the
+	// log says were deleted; they are removed once replay is done.
+	deletedDirs []string
 }
 
 // metaWait is a proposal whose requester is waiting for the outcome.
@@ -76,32 +84,54 @@ func (n *Node) startMetadata() error {
 			return err
 		}
 	}
-	// Phase 3: remove directories nothing refers to: topics whose deletion was
-	// interrupted by a crash, or created by a record that was never made durable.
-	names, err := n.fs.ReadDir("topics")
-	if err != nil {
-		return err
-	}
-	for _, name := range names {
-		if !live["topics/"+name] {
-			n.logf("removing orphaned partition directory topics/%s", name)
-			if err := n.fs.RemoveAll("topics/" + name); err != nil {
-				return err
+	// Phase 3: remove what a crash left behind. With one voter the image is
+	// complete (the whole log is committed), so any directory it does not name is
+	// an orphan: a deletion that was interrupted, or a topic whose record was never
+	// made durable. With more voters the image may be stale, and a directory it
+	// does not name may hold replicated data this node has acknowledged; only the
+	// directories of topics the log says were deleted are removed (DESIGN.md 6.3).
+	if len(n.voters) == 1 {
+		names, err := n.fs.ReadDir("topics")
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if !live["topics/"+name] {
+				n.logf("removing orphaned partition directory topics/%s", name)
+				if err := n.fs.RemoveAll("topics/" + name); err != nil {
+					return err
+				}
 			}
 		}
+	} else {
+		for _, dir := range n.meta.deletedDirs {
+			if !live[dir] {
+				if err := n.fs.RemoveAll(dir); err != nil {
+					return err
+				}
+			}
+		}
+		if err := n.fs.SyncDir("topics"); err != nil {
+			return err
+		}
 	}
+	n.meta.deletedDirs = nil
 	p.onCommit = func() {
 		if err := n.applyUpTo(p.hw, true); err != nil {
 			p.fail(err)
 		}
 	}
-	// Phase 4: rebuild consumer groups and committed offsets from the offsets topic.
-	if t := n.meta.byName[offsetsTopicName]; t != nil {
-		for _, op := range t.parts {
-			if err := n.loadOffsetsPartition(op); err != nil {
-				return fmt.Errorf("loading %s-%d: %w", offsetsTopicName, op.index, err)
+	if len(n.voters) == 1 {
+		// Phase 4, one voter: this node is the coordinator of every group. Rebuild
+		// them from the offsets topic, and name the cluster if it has no name yet.
+		if t := n.meta.byName[offsetsTopicName]; t != nil {
+			for _, op := range t.parts {
+				if err := n.loadOffsetsPartition(op); err != nil {
+					return fmt.Errorf("loading %s-%d: %w", offsetsTopicName, op.index, err)
+				}
 			}
 		}
+		n.proposeClusterID()
 	}
 	return nil
 }
@@ -132,6 +162,10 @@ func (n *Node) propose(recType int16, msg kmsg.Message, done func(code int16)) {
 	batch := record.Build(n.now.Wall, false, []record.SimpleRecord{{Key: key, Value: w.B}})
 	if n.metaPart.failed {
 		done(errKafkaStorageError)
+		return
+	}
+	if !n.metaPart.isLeader() {
+		done(errNotController)
 		return
 	}
 	base, _, err := n.metaPart.append(batch)
@@ -218,6 +252,7 @@ func (n *Node) applyRecord(r record.Record, live bool) int16 {
 		n.meta.byName[t.name] = t
 		n.meta.byID[t.id] = t
 		if live {
+			defer n.topicOpened(t)
 			if err := n.openTopic(t, nil); err != nil {
 				// The topic exists in metadata; partitions that could not be
 				// opened answer KAFKA_STORAGE_ERROR.
@@ -244,6 +279,21 @@ func (n *Node) applyRecord(r record.Record, live bool) int16 {
 			return errUnknownServerError
 		}
 		n.meta.nextProducerID = rec.FirstProducerId + int64(rec.Count)
+		if live && rec.NodeId == n.cfg.NodeID && rec.Boot == int64(n.boots) {
+			// The block is this incarnation's and nobody else's.
+			n.pids.next, n.pids.end, n.pids.asking = rec.FirstProducerId, n.meta.nextProducerID, false
+			defer n.servePIDs()
+		}
+		return errNone
+	case recCluster:
+		var rec kmsg.MetaCluster
+		rec.Decode(rd, version)
+		if rd.Err() != nil || rec.ClusterId == "" {
+			return errUnknownServerError
+		}
+		if n.clusterID == "" {
+			n.clusterID = rec.ClusterId // the first such record names the cluster for good
+		}
 		return errNone
 	case recTopicDeleted:
 		var rec kmsg.MetaTopicDeleted
@@ -263,9 +313,20 @@ func (n *Node) applyRecord(r record.Record, live bool) int16 {
 				break
 			}
 		}
+		if !live {
+			for i := int32(0); i < t.numPart; i++ {
+				n.meta.deletedDirs = append(n.meta.deletedDirs, partitionDir(t.id, i))
+			}
+		}
 		if live {
 			for _, p := range t.parts {
 				p.deleted = true
+				if p.r.timer != nil {
+					p.r.timer.cancelled = true
+				}
+				if p.r.role == roleLeader && p.r.multi {
+					p.becomeFollower(-1)
+				}
 				p.abortWaits(errUnknownTopicOrPartition)
 				if p.log != nil {
 					if err := p.log.Delete(); err != nil {
@@ -384,4 +445,28 @@ func validTopicName(name string) bool {
 		}
 	}
 	return true
+}
+
+// topicOpened runs after a topic-created record has been applied live. With one
+// voter the node already leads every partition; an offsets partition then has
+// nothing to replay. With more, one replica per partition, the same on every node
+// because it is computed from the topic id, stands for election at once so that a
+// new topic does not wait out an election timeout.
+func (n *Node) topicOpened(t *topic) {
+	if t.name == offsetsTopicName {
+		defer n.flushOffsetsWaiters(errNone)
+	}
+	for _, p := range t.parts {
+		if p == nil || p.log == nil || p.failed {
+			continue
+		}
+		if len(n.voters) == 1 {
+			p.loaded = t.internal
+			continue
+		}
+		first := (int(t.id[0])<<8 | int(t.id[1])) + int(p.index)
+		if n.voters[first%len(n.voters)] == n.cfg.NodeID {
+			p.electSoon()
+		}
+	}
 }

@@ -11,18 +11,24 @@ import (
 // outstanding request, with no deadline of its own (the group's timers decide).
 func (n *Node) hold(op *pendingOp) { n.conns[op.req.Conn] = op }
 
-// withOffsetsTopic runs then once the offsets topic exists; if it cannot be
-// created the request is answered by fail.
-func (n *Node) withOffsetsTopic(op *pendingOp, fail func(code int16), then func()) {
+// withCoordinator runs then once the offsets topic exists and if this node
+// coordinates the group; otherwise the request is answered by fail.
+func (n *Node) withCoordinator(op *pendingOp, groupID string, fail func(code int16), then func()) {
 	n.hold(op)
 	n.ensureOffsetsTopic(func(code int16) {
-		switch {
-		case op.done:
-		case code != errNone:
-			fail(errCoordinatorNotAvailable)
-		default:
-			then()
+		if op.done {
+			return
 		}
+		if code == errNone {
+			code = n.coordinatorCheck(groupID)
+		} else {
+			code = errCoordinatorNotAvailable
+		}
+		if code != errNone {
+			fail(code)
+			return
+		}
+		then()
 	})
 }
 
@@ -32,7 +38,7 @@ func (n *Node) handleJoinGroup(req *Request) {
 	body := req.Body.(*kmsg.JoinGroupRequest)
 	op := &pendingOp{n: n, req: req}
 	fail := func(code int16) { n.finish(op, joinError(req.Version, code, body.MemberId)) }
-	n.withOffsetsTopic(op, fail, func() { n.joinGroup(op, body, fail) })
+	n.withCoordinator(op, body.GroupId, fail, func() { n.joinGroup(op, body, fail) })
 }
 
 func (n *Node) joinGroup(op *pendingOp, body *kmsg.JoinGroupRequest, fail func(code int16)) {
@@ -141,6 +147,10 @@ func (n *Node) handleSyncGroup(req *Request) {
 		resp.ErrorCode, resp.Assignment = code, []byte{}
 		n.finish(op, resp)
 	}
+	if code := n.memberCoordinatorCheck(body.GroupId); code != errNone {
+		fail(code)
+		return
+	}
 	g, m, code := n.findMember(body.GroupId, body.MemberId, body.GenerationId)
 	switch {
 	case code != errNone:
@@ -207,6 +217,9 @@ func (n *Node) handleHeartbeat(req *Request) {
 	resp := &kmsg.HeartbeatResponse{}
 	resp.SetDefaults()
 	g, m, code := n.findMember(body.GroupId, body.MemberId, body.GenerationId)
+	if cc := n.memberCoordinatorCheck(body.GroupId); cc != errNone {
+		code = cc
+	}
 	switch {
 	case code != errNone:
 		resp.ErrorCode = code
@@ -232,10 +245,13 @@ func (n *Node) handleLeaveGroup(req *Request) {
 	}
 	resp.Members = make([]kmsg.LeaveGroupResponseMemberResponse, len(members))
 	g := n.group(body.GroupId, false)
+	cc := n.memberCoordinatorCheck(body.GroupId)
 	for i, lm := range members {
 		out := &resp.Members[i]
 		out.MemberId, out.GroupInstanceId = lm.MemberId, lm.GroupInstanceId
 		switch {
+		case cc != errNone:
+			out.ErrorCode = cc
 		case g == nil:
 			out.ErrorCode = errUnknownMemberID
 		case g.pending[lm.MemberId] != nil:
@@ -249,8 +265,20 @@ func (n *Node) handleLeaveGroup(req *Request) {
 	}
 	if req.Version < 3 {
 		resp.ErrorCode = resp.Members[0].ErrorCode
+	} else if cc != errNone {
+		resp.ErrorCode = cc
 	}
 	n.reply(req, resp)
+}
+
+// memberCoordinatorCheck is coordinatorCheck for requests that never create
+// anything. A group whose offsets topic does not exist yet has no members, which
+// the caller reports in its own way, so that case is not an error here.
+func (n *Node) memberCoordinatorCheck(groupID string) int16 {
+	if n.groupPartition(groupID) == nil {
+		return errNone
+	}
+	return n.coordinatorCheck(groupID)
 }
 
 // ---------------------------------------------------------------- OffsetCommit
@@ -278,7 +306,7 @@ func (n *Node) handleOffsetCommit(req *Request) {
 		}
 		n.finish(op, resp)
 	}
-	n.withOffsetsTopic(op, failAll, func() {
+	n.withCoordinator(op, body.GroupId, failAll, func() {
 		g := n.group(body.GroupId, false)
 		generation := body.GenerationIdOrMemberEpoch
 		switch {
@@ -367,8 +395,69 @@ func (n *Node) handleOffsetCommit(req *Request) {
 
 // ---------------------------------------------------------------- OffsetFetch
 
+// handleOffsetFetch answers with committed offsets. In a cluster it is a
+// linearizable read: before answering, the coordinator confirms with a quorum that
+// it still leads the offsets partition (DESIGN.md 6.5), because a deposed
+// coordinator that had not noticed yet could return an offset older than one its
+// successor has already acknowledged.
 func (n *Node) handleOffsetFetch(req *Request) {
 	body := req.Body.(*kmsg.OffsetFetchRequest)
+	ids := []string{body.GroupId}
+	if req.Version >= 8 {
+		ids = ids[:0]
+		for _, gr := range body.Groups {
+			ids = append(ids, gr.GroupId)
+		}
+	}
+	op := &pendingOp{n: n, req: req}
+	codes := make([]int16, len(ids))
+	var barriers []*partition
+	for i, id := range ids {
+		codes[i] = n.memberCoordinatorCheck(id)
+		p := n.groupPartition(id)
+		if codes[i] != errNone || p == nil || !p.r.multi {
+			continue
+		}
+		seen := false
+		for _, b := range barriers {
+			seen = seen || b == p
+		}
+		if !seen {
+			barriers = append(barriers, p)
+		}
+	}
+	pending, started := len(barriers), false
+	answer := func() { n.finish(op, n.buildOffsetFetch(req, body, codes)) }
+	for _, p := range barriers {
+		p.readBarrier(func(ok bool) {
+			if !ok {
+				for i, id := range ids {
+					if n.groupPartition(id) == p && codes[i] == errNone {
+						codes[i] = errNotCoordinator
+					}
+				}
+			}
+			if pending--; pending == 0 && started {
+				answer()
+			}
+		})
+	}
+	started = true
+	if pending == 0 {
+		answer()
+		return
+	}
+	n.park(op, 5000, func() {
+		for i := range codes {
+			if codes[i] == errNone {
+				codes[i] = errCoordinatorNotAvailable
+			}
+		}
+		answer()
+	})
+}
+
+func (n *Node) buildOffsetFetch(req *Request, body *kmsg.OffsetFetchRequest, codes []int16) *kmsg.OffsetFetchResponse {
 	resp := &kmsg.OffsetFetchResponse{}
 	resp.SetDefaults()
 	// one answers for a single group: the listed partitions, or every committed
@@ -431,8 +520,14 @@ func (n *Node) handleOffsetFetch(req *Request) {
 				wants = append(wants, w)
 			}
 			resp.Groups[i].GroupId = gr.GroupId
+			if codes[i] != errNone {
+				resp.Groups[i].ErrorCode, resp.Groups[i].Topics = codes[i], []kmsg.OffsetFetchResponseTopics{}
+				continue
+			}
 			resp.Groups[i].Topics = one(gr.GroupId, gr.Topics == nil, wants)
 		}
+	} else if codes[0] != errNone {
+		resp.ErrorCode, resp.Topics = codes[0], []kmsg.OffsetFetchResponseTopic{}
 	} else {
 		var wants []want
 		for _, t := range body.Topics {
@@ -449,7 +544,7 @@ func (n *Node) handleOffsetFetch(req *Request) {
 			}
 		}
 	}
-	n.reply(req, resp)
+	return resp
 }
 
 // ---------------------------------------------------------------- DescribeGroups, ListGroups
@@ -464,6 +559,10 @@ func (n *Node) handleDescribeGroups(req *Request) {
 		out.SetDefaults()
 		out.GroupId, out.Members, out.AuthorizedOperations = id, []kmsg.DescribeGroupsResponseDescribedGroupMember{}, noAuthorizedOperations
 		g := n.group(id, false)
+		if cc := n.memberCoordinatorCheck(id); cc != errNone {
+			out.ErrorCode, out.GroupState = cc, ""
+			continue
+		}
 		if g == nil {
 			// Kafka describes a group it has never heard of as Dead; from v6 it
 			// also says so with an error.

@@ -125,7 +125,8 @@ func (p *partition) rebuildProducers() error {
 type pidAllocator struct {
 	next, end int64        // ids in [next, end) are free to hand out
 	waiting   []*pendingOp // InitProducerId requests waiting for a new block
-	proposing bool
+	asking    bool         // the metadata leader has been asked for a block
+	askedAt   int64
 }
 
 func (n *Node) handleInitProducerId(req *Request) {
@@ -169,26 +170,25 @@ func (n *Node) servePIDs() {
 		a.next++
 		n.finish(op, resp)
 	}
-	if len(a.waiting) == 0 || a.proposing {
+	if len(a.waiting) == 0 || a.asking {
 		return
 	}
-	a.proposing = true
-	rec := &kmsg.MetaProducerIds{FirstProducerId: n.meta.nextProducerID, Count: producerIDBlock, NodeId: n.cfg.NodeID}
-	n.propose(recProducerIDs, rec, func(code int16) {
-		a.proposing = false
-		if code != errNone {
-			waiting := a.waiting
-			a.waiting = nil
-			for _, op := range waiting {
-				resp := &kmsg.InitProducerIdResponse{}
-				resp.SetDefaults()
-				resp.ErrorCode, resp.ProducerId, resp.ProducerEpoch = code, -1, -1
-				n.finish(op, resp)
-			}
-			return
-		}
-		// The record is committed: the block is ours and nobody else's.
-		a.next, a.end = rec.FirstProducerId, rec.FirstProducerId+int64(rec.Count)
-		n.servePIDs()
-	})
+	// The metadata leader allocates the block; it becomes this node's when the
+	// record is applied here (applyRecord), and only for this incarnation.
+	a.asking, a.askedAt = true, n.now.Mono
+	n.sendIntent(intentProducerIDs)
+}
+
+// failPIDWaiters answers every waiting InitProducerId with an error.
+func (n *Node) failPIDWaiters(code int16) {
+	a := &n.pids
+	a.asking = false
+	waiting := a.waiting
+	a.waiting = nil
+	for _, op := range waiting {
+		resp := &kmsg.InitProducerIdResponse{}
+		resp.SetDefaults()
+		resp.ErrorCode, resp.ProducerId, resp.ProducerEpoch = code, -1, -1
+		n.finish(op, resp)
+	}
 }

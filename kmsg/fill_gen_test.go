@@ -203,9 +203,15 @@ var generatedMessages = []generatedMessage{
 	{name: "GroupMetadataValue", kind: "coordinator-value", apiKey: -1, min: 0, max: 4, new: func() fillable { return new(GroupMetadataValue) }},
 	{name: "OffsetCommitKey", kind: "coordinator-key", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(OffsetCommitKey) }},
 	{name: "OffsetCommitValue", kind: "coordinator-value", apiKey: -1, min: 0, max: 4, new: func() fillable { return new(OffsetCommitValue) }},
+	{name: "MetaCluster", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaCluster) }},
 	{name: "MetaProducerIds", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaProducerIds) }},
 	{name: "MetaTopicCreated", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicCreated) }},
 	{name: "MetaTopicDeleted", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicDeleted) }},
+	{name: "PeerAppendRequest", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(PeerAppendRequest) }},
+	{name: "PeerAppendResponse", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(PeerAppendResponse) }},
+	{name: "PeerIntent", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(PeerIntent) }},
+	{name: "PeerVoteRequest", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(PeerVoteRequest) }},
+	{name: "PeerVoteResponse", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(PeerVoteResponse) }},
 }
 
 func (m *AbortedTxn) fill(g *filler, version int16) {
@@ -7175,10 +7181,15 @@ func (m *OffsetCommitValue) fill(g *filler, version int16) {
 	}
 }
 
+func (m *MetaCluster) fill(g *filler, version int16) {
+	m.ClusterId = g.str()
+}
+
 func (m *MetaProducerIds) fill(g *filler, version int16) {
 	m.FirstProducerId = g.int64()
 	m.Count = g.int32()
 	m.NodeId = g.int32()
+	m.Boot = g.int64()
 }
 
 func (m *MetaTopicCreated) fill(g *filler, version int16) {
@@ -7205,4 +7216,63 @@ func (m *MetaTopicCreatedMetaTopicConfig) fill(g *filler, version int16) {
 func (m *MetaTopicDeleted) fill(g *filler, version int16) {
 	m.TopicId = g.uuid()
 	m.Name = g.str()
+}
+
+func (m *PeerAppendRequest) fill(g *filler, version int16) {
+	m.TopicId = g.uuid()
+	m.Partition = g.int32()
+	m.Term = g.int32()
+	m.PrevOffset = g.int64()
+	m.PrevEpoch = g.int32()
+	if n := g.arrayLen(false, false); n < 0 {
+		m.Markers = nil
+	} else {
+		m.Markers = make([]PeerAppendRequestPeerEpochMarker, n)
+		for i := range m.Markers {
+			m.Markers[i].SetDefaults()
+			m.Markers[i].fill(g, version)
+		}
+	}
+	m.Batches = g.bytes(false, false)
+	m.NextOffset = g.int64()
+	m.HighWatermark = g.int64()
+	m.Round = g.int64()
+}
+
+func (m *PeerAppendRequestPeerEpochMarker) fill(g *filler, version int16) {
+	m.Epoch = g.int32()
+	m.Start = g.int64()
+}
+
+func (m *PeerAppendResponse) fill(g *filler, version int16) {
+	m.TopicId = g.uuid()
+	m.Partition = g.int32()
+	m.Term = g.int32()
+	m.Success = g.bool()
+	m.MatchOffset = g.int64()
+	m.MatchEpoch = g.int32()
+	m.Round = g.int64()
+}
+
+func (m *PeerIntent) fill(g *filler, version int16) {
+	m.Kind = g.int8()
+	m.NodeId = g.int32()
+	m.Boot = g.int64()
+}
+
+func (m *PeerVoteRequest) fill(g *filler, version int16) {
+	m.TopicId = g.uuid()
+	m.Partition = g.int32()
+	m.Term = g.int32()
+	m.LastOffset = g.int64()
+	m.LastEpoch = g.int32()
+	m.PreVote = g.bool()
+}
+
+func (m *PeerVoteResponse) fill(g *filler, version int16) {
+	m.TopicId = g.uuid()
+	m.Partition = g.int32()
+	m.Term = g.int32()
+	m.Granted = g.bool()
+	m.PreVote = g.bool()
 }

@@ -1,0 +1,29 @@
+// Heartwood peer message: something a node wants the metadata leader to propose.
+// The sender acts when it sees the resulting record applied and repeats the intent
+// if it does not (docs/DESIGN.md 6.5).
+{
+  "type": "data",
+  "name": "PeerIntent",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "Kind",
+      "type": "int8",
+      "versions": "0+",
+      "about": "1: allocate a block of producer ids for the sender. 2: create the offsets topic."
+    },
+    {
+      "name": "NodeId",
+      "type": "int32",
+      "versions": "0+",
+      "about": "The node asking."
+    },
+    {
+      "name": "Boot",
+      "type": "int64",
+      "versions": "0+",
+      "about": "The sender's boot counter, so that a block is only used by the incarnation that asked for it."
+    }
+  ]
+}

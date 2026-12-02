@@ -129,6 +129,12 @@ Heartwood's own formats (from `protocol/internal/`, not part of the Kafka protoc
 
 | Name | Versions | Flexible |
 |---|---|---|
+| MetaCluster | 0 | 0+ |
 | MetaProducerIds | 0 | 0+ |
 | MetaTopicCreated | 0 | 0+ |
 | MetaTopicDeleted | 0 | 0+ |
+| PeerAppendRequest | 0 | 0+ |
+| PeerAppendResponse | 0 | 0+ |
+| PeerIntent | 0 | 0+ |
+| PeerVoteRequest | 0 | 0+ |
+| PeerVoteResponse | 0 | 0+ |

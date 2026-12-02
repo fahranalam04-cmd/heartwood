@@ -93,8 +93,10 @@ type group struct {
 
 type coordinator struct {
 	groups   map[string]*group
-	creating bool          // the offsets topic has been proposed and not yet applied
+	creating bool          // metadata leader: the offsets topic has been proposed and not yet applied
 	waiting  []func(int16) // requests waiting for the offsets topic to exist
+	// When the metadata leader was first and last asked to create the topic.
+	firstAsked, askedAt int64
 }
 
 // ---------------------------------------------------------------- the offsets topic
@@ -107,24 +109,14 @@ func (n *Node) ensureOffsetsTopic(then func(code int16)) {
 		return
 	}
 	c := &n.coord
-	c.waiting = append(c.waiting, then)
-	if c.creating {
-		return
+	if len(c.waiting) == 0 {
+		c.firstAsked = n.now.Mono
 	}
-	c.creating = true
-	rec := &kmsg.MetaTopicCreated{Name: offsetsTopicName, TopicId: n.newTopicID(),
-		NumPartitions: n.cfg.OffsetsPartitions, ReplicationFactor: 1}
-	n.propose(recTopicCreated, rec, func(code int16) {
-		c.creating = false
-		if code == errTopicAlreadyExists {
-			code = errNone
-		}
-		waiting := c.waiting
-		c.waiting = nil
-		for _, w := range waiting {
-			w(code)
-		}
-	})
+	c.waiting = append(c.waiting, then)
+	// The metadata leader builds the record; waiters are released when it is
+	// applied here (topicOpened), or told to try again if it never is.
+	c.askedAt = n.now.Mono
+	n.sendIntent(intentOffsetsTopic)
 }
 
 // offsetsLogConfig is the log configuration of the offsets topic: compacted,
@@ -188,6 +180,10 @@ func (n *Node) appendCoordinator(p *partition, recs []record.SimpleRecord, done 
 		done(errCoordinatorNotAvailable)
 		return
 	}
+	if !p.isLeader() {
+		done(errNotCoordinator)
+		return
+	}
 	base, last, err := p.append(record.Build(n.now.Wall, false, recs))
 	if err != nil {
 		done(errKafkaStorageError)
@@ -216,6 +212,7 @@ func (p *partition) noteKey(key []byte, offset int64) {
 // last recorded generation, members and assignments.
 func (n *Node) loadOffsetsPartition(p *partition) error {
 	p.keyLatest = nil
+	p.loaded = true
 	for from := p.log.Start(); from < p.hw; {
 		data, err := p.log.Read(from, 1<<20, p.hw)
 		if err != nil {
@@ -340,6 +337,9 @@ func (n *Node) compactOffsets() {
 	for _, p := range t.parts {
 		if p.failed || p.deleted || p.log == nil || p.log.Segments() < 2 {
 			continue
+		}
+		if p.r.multi {
+			continue // compaction of replicated partitions: DESIGN.md 6.6, not enabled yet
 		}
 		dropped, err := p.log.Compact(func(offset int64, r record.Record) bool {
 			if offset >= p.hw {

@@ -52,9 +52,26 @@ type ConnClosed struct{ Conn ConnID }
 // when NextDeadline passes.
 type Tick struct{}
 
-func (*Request) isEvent()   {}
-func (ConnClosed) isEvent() {}
-func (Tick) isEvent()       {}
+// PeerMessage is a message from another node of the cluster: one of the kmsg.Peer*
+// types (docs/DESIGN.md 6). Hosts deliver them in any order, late, twice or not at
+// all; the core assumes nothing else about the network.
+type PeerMessage struct {
+	From int32
+	Msg  kmsg.Message
+}
+
+func (*Request) isEvent()     {}
+func (ConnClosed) isEvent()   {}
+func (Tick) isEvent()         {}
+func (*PeerMessage) isEvent() {}
+
+// Peer is one node of the cluster as every node is told about it at start: its id
+// and the address clients reach it at.
+type Peer struct {
+	ID   int32
+	Host string
+	Port int32
+}
 
 // OutputKind says what the host should do with an Output.
 type OutputKind int8
@@ -67,6 +84,8 @@ const (
 	Release
 	// Close: close the connection.
 	Close
+	// SendPeer: deliver Body to the node Peer, best effort.
+	SendPeer
 )
 
 // Output is something the node wants done. Hosts take them with TakeOutputs.
@@ -76,6 +95,7 @@ type Output struct {
 	Key, Version  int16
 	CorrelationID int32
 	Body          kmsg.Message
+	Peer          int32 // SendPeer: the destination node
 }
 
 // Rand is the node's source of randomness: a small deterministic generator
@@ -124,11 +144,14 @@ const (
 	errOffsetOutOfRange          int16 = 1
 	errCorruptMessage            int16 = 2
 	errUnknownTopicOrPartition   int16 = 3
+	errLeaderNotAvailable        int16 = 5
 	errNotLeaderOrFollower       int16 = 6
 	errRequestTimedOut           int16 = 7
 	errMessageTooLarge           int16 = 10
 	errOffsetMetadataTooLarge    int16 = 12
+	errCoordinatorLoadInProgress int16 = 14
 	errCoordinatorNotAvailable   int16 = 15
+	errNotCoordinator            int16 = 16
 	errInvalidTopic              int16 = 17
 	errInvalidRequiredAcks       int16 = 21
 	errIllegalGeneration         int16 = 22
@@ -143,6 +166,7 @@ const (
 	errInvalidReplicationFactor  int16 = 38
 	errInvalidReplicaAssignment  int16 = 39
 	errInvalidConfig             int16 = 40
+	errNotController             int16 = 41
 	errInvalidRequest            int16 = 42
 	errOutOfOrderSequence        int16 = 45
 	errInvalidProducerEpoch      int16 = 47
