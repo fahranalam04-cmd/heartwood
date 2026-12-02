@@ -168,7 +168,7 @@ func TestServerEndToEnd(t *testing.T) {
 		t.Error("an oversized frame did not close the connection")
 	}
 	unknown := dial(t, srv)
-	unknown.send(5, &kmsg.JoinGroupRequest{GroupId: "g"})
+	unknown.send(3, &kmsg.AddPartitionsToTxnRequest{}) // transactions are not served
 	if !unknown.closed() {
 		t.Error("an unserved API did not close the connection")
 	}

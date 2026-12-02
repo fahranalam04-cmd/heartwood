@@ -42,7 +42,7 @@ jobs:
   matrix:
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -73,7 +73,7 @@ jobs:
         # The summary step of matrix.sh prints the whole table and, one line per
         # cell, the Kafka-leg result of the operations that can only be proven on
         # Linux (topic deletion). The report itself is uploaded below.
-        run: scripts/matrix.sh -sweep -report "$GITHUB_WORKSPACE/reports/matrix-ci.json"
+        run: scripts/matrix.sh -sweep -controls -report "$GITHUB_WORKSPACE/reports/matrix-ci.json"
       - name: Put the matrix table on the run's summary page
         if: always()
         run: |

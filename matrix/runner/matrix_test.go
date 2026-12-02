@@ -34,10 +34,10 @@ func TestMatrixDefinition(t *testing.T) {
 			t.Errorf("operation %q is duplicated or incompletely defined", o.ID)
 		}
 		ops[o.ID] = true
-		if o.Milestone == 1 {
+		if o.Milestone <= currentMilestone {
 			c := &cell{op: o.ID}
 			if err := runCellDefined(c); err != nil {
-				t.Errorf("milestone-1 operation %q has no test", o.ID)
+				t.Errorf("operation %q of milestone %d has no test", o.ID, o.Milestone)
 			}
 		}
 	}
@@ -62,13 +62,14 @@ func TestMatrixDefinition(t *testing.T) {
 
 // runCellDefined reports whether runCell knows the operation, without running it.
 func runCellDefined(c *cell) error {
-	known := []string{"topic-create", "topic-describe", "topic-delete", "fetch-earliest", "fetch-latest", "fetch-offset", "offset-for-timestamp"}
+	known := []string{"topic-create", "topic-describe", "topic-delete", "fetch-earliest", "fetch-latest", "fetch-offset", "offset-for-timestamp",
+		"group-rebalance", "commit-resume", "idempotent-produce"}
 	for _, k := range known {
 		if c.op == k {
 			return nil
 		}
 	}
-	if strings.HasPrefix(c.op, "produce-") {
+	if strings.HasPrefix(c.op, "produce-") && c.op != "produce-" {
 		return nil
 	}
 	return os.ErrNotExist

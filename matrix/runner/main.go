@@ -90,6 +90,9 @@ type report struct {
 	Cells   map[string]string     `json:"cells"`
 }
 
+// currentMilestone is the milestone whose cells are run by default.
+const currentMilestone = 2
+
 func findRepo() string {
 	dir, _ := os.Getwd()
 	for {
@@ -113,7 +116,7 @@ func main() {
 	target := flag.String("target", "", "kafka or heartwood")
 	clientsFlag := flag.String("clients", "", "comma-separated client ids (default: all)")
 	opsFlag := flag.String("ops", "", "comma-separated operation ids (default: all up to -milestone)")
-	milestone := flag.Int("milestone", 1, "run cells whose milestone is at most this")
+	milestone := flag.Int("milestone", currentMilestone, "run cells whose milestone is at most this")
 	capture := flag.String("capture", "", "Kafka leg only: write captured frames to this directory")
 	small := flag.Bool("small", false, "use the small workload (for capture runs)")
 	reportPath := flag.String("report", "", "report file (default reports/matrix.json; none to skip)")

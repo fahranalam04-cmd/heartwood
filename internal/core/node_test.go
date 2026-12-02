@@ -85,7 +85,7 @@ func TestUnsupportedVersions(t *testing.T) {
 		t.Fatalf("answer to ApiVersions v99: %+v", out)
 	}
 	// Any other unserved key or version is refused outright.
-	for _, c := range []struct{ key, version int16 }{{kmsg.KeyProduce, 2}, {kmsg.KeyFetch, 19}, {kmsg.KeyJoinGroup, 5}, {999, 0}} {
+	for _, c := range []struct{ key, version int16 }{{kmsg.KeyProduce, 2}, {kmsg.KeyFetch, 19}, {kmsg.KeyJoinGroup, 4}, {kmsg.KeyEndTxn, 3}, {999, 0}} {
 		binary.BigEndian.PutUint16(fake[0:], uint16(c.key))
 		binary.BigEndian.PutUint16(fake[2:], uint16(c.version))
 		if _, err := ParseRequest(1, fake); err == nil {
