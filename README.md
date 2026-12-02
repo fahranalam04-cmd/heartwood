@@ -53,7 +53,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 
 | What | Result |
 |---|---|
-| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **99 passed**: 93 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 6 (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run 46768558986; 0 waiting for CI evidence; 6 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
+| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **99 passed**: 93 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 6 (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run 46849341429; 0 waiting for CI evidence; 6 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
 | Every advertised version of the main APIs, exercised by franz-go pinned to that version | 84 of 84 (API, version) pairs pass against Heartwood and 78 against Kafka (the other 6 are DeleteTopics, Linux CI only); on both, the proxy confirmed the pinned version on the wire [2] |
 | Connected clients across a hard kill and restart of the broker | a franz-go group consumer and idempotent producer stay connected through it: 300 records acknowledged, consumed and in the log exactly once, on Kafka and on Heartwood [11] |
 | Negative control of the retry test: same dropped responses, idempotence switched off | the checker reports duplicates on Kafka and on Heartwood, as it must [12] |
@@ -68,7 +68,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 | Committed offsets, single node, with compaction running | 300 crash trials: no acknowledged commit lost or regressed; with `fsync=never` the same check fires in 100 of 100 [14] |
 | Determinism of the core | 40 seeds x 500 steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in 20 of 20 seeds [10] |
 
-1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 46768558986 at commit `3f36237`, in which 78 cells passed on both brokers and 0 failed.
+1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 46849341429 at commit `68b0e24`, in which 99 cells passed on both brokers and 0 failed.
 2. `reports/matrix.json`, `legs.heartwood.extras.version-sweep` and `legs.kafka.extras.version-sweep`.
 3. `reports/matrix.json`, `legs.heartwood.extras.kafka-dump-log`.
 4. `reports/protocol.json`, `round_trip` and `round_trip_negative_control`.
