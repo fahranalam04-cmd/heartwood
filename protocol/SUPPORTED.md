@@ -17,7 +17,7 @@ This is exactly what the broker's ApiVersions response advertises; a test fails 
 | 13 | LeaveGroup | 1-5 | 0-5 | min: librdkafka sends v1. max: v5. |
 | 14 | SyncGroup | 3-5 | 0-5 | min: librdkafka and KafkaJS send v3. max: v5. |
 | 15 | DescribeGroups | 6-6 | 0-6 | v6 only: sent by kafka-consumer-groups --describe. |
-| 16 | ListGroups | 4-5 | 0-5 | v4-v5: the versions the Java admin client uses to list groups with their state and type. Not exercised by a matrix cell; covered by unit tests. |
+| 16 | ListGroups | 5-5 | 0-5 | v5 only: sent by kafka-consumer-groups --list. |
 | 18 | ApiVersions | 0-5 | 0-5 | all versions: clients fall back to low versions of this one request during negotiation (KIP-511). Captured: v2 to v5. |
 | 19 | CreateTopics | 3-7 | 2-7 | min: KafkaJS sends v3. max: v7. |
 | 20 | DeleteTopics | 1-6 | 1-6 | min: KafkaJS sends v1. max: v6, deletion by topic id implemented. |

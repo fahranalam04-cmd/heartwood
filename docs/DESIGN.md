@@ -172,9 +172,11 @@ it, and a test fails if they differ. A version is advertised only if its semanti
 implemented (for example leader-epoch fencing for Fetch v9+), and the minimum is the
 lowest version any client in the matrix was captured sending to real Kafka
 (`protocol/captures/`), so every advertised range is anchored to recorded traffic. Two
-decisions that follow from this policy: ListOffsets stops at v8, because v9 and later ask
-about tiered storage; and FindCoordinator is served before the group APIs exist, because
-librdkafka infers LZ4 support from its presence (`docs/BUILD_NOTES.md`, entry 3).
+things that follow from this policy: ListOffsets stops at v8, because v9 and later ask
+about tiered storage; and APIs only Kafka's own tools use are served at exactly the one
+version those tools send. (One lesson from milestone 1 belongs here too: librdkafka
+decides whether it may use LZ4 from whether FindCoordinator is advertised at all;
+`docs/BUILD_NOTES.md`, entry 3.)
 
 Fetch sessions (KIP-227) are not implemented: the broker always answers with session id 0,
 which the protocol defines as "no session, send full requests", and every client handles.
@@ -185,7 +187,7 @@ compile time. Generated straight-line code is also easier to read in a debugger.
 
 ## 4. Storage engine
 
-Status: implemented (M1), except compaction (M2).
+Status: implemented (M1; compaction M2).
 
 ### 4.1 Layout
 
@@ -291,10 +293,15 @@ age (`retention.ms`, judged by the segment's maximum timestamp), never the activ
 Files are closed before they are renamed or removed and nothing is memory-mapped, which is
 what makes this work on Windows where Kafka itself cannot delete a segment.
 
-Compaction (M2) is implemented for the internal `__consumer_offsets` log only, whose
-batches the broker writes itself, uncompressed. Compaction of arbitrary topics would need
-the broker to decompress client batches; it is a stretch goal and would bring in the first
-third-party dependency (for snappy, lz4 and zstd).
+Compaction (`Log.Compact`) rewrites sealed segments keeping the records a callback
+accepts; it is used for the internal `__consumer_offsets` log only, whose batches the
+broker writes itself, uncompressed (section 7 has the rule for what may be dropped). Each
+segment is replaced by writing a side file, removing the segment's index files, and
+renaming the side file over the segment, so no crash can pair an old index with a new
+segment; a test stops the disk after every single operation of a pass and reopens.
+Compaction of arbitrary topics would need the broker to decompress client batches; it is
+a stretch goal and would bring in the first third-party dependency (for snappy, lz4 and
+zstd).
 
 Consequence of never decompressing, stated here because it is a real difference from
 Kafka: for a *compressed* batch the broker validates the header and CRC but not the
@@ -379,6 +386,11 @@ all are retriable and make clients refresh metadata. `OffsetForLeaderEpoch` and 
   validate their position with OffsetForLeaderEpoch, which is not served yet. The log
   already answers the question (`EndOffsetFor`); the API arrives with the first test that
   restarts a broker under a live consumer (M2).
+- Compaction makes replicas' logs differ byte for byte: each node compacts its own
+  offsets log on its own timer, and Raft's position checks assume identical logs. M3 must
+  either compact only through the replicated log (a compaction point agreed like any
+  other entry) or exclude compacted ranges from position checks, as Kafka's replication
+  does. Until then compaction is only known safe on one node.
 - Hundreds of groups mean hundreds of `hardstate` files written during an election storm.
   If that is slow, the fallback is one node-wide append-only state log shared by all
   groups, synced once per batch.

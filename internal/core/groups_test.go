@@ -335,13 +335,6 @@ func TestGroupJoinRejections(t *testing.T) {
 	if r := call[*kmsg.JoinGroupResponse](h, 9, joinReq("g", b, "sticky")); r.ErrorCode != errInconsistentGroupProtocol {
 		t.Errorf("a member sharing no protocol with the group: %d", r.ErrorCode)
 	}
-	// Before v4 a new member is admitted at once, with a generated id.
-	if r := call[*kmsg.JoinGroupResponse](h, 5, joinReq("old-style", "", "range")); r.ErrorCode != 0 || r.MemberId == "" || r.GenerationId != 1 {
-		// (v5 is the lowest served version and already uses the two-step join.)
-		if r.ErrorCode != errMemberIDRequired {
-			t.Errorf("v5 join with no member id: %+v", r)
-		}
-	}
 }
 
 func TestInitialRebalanceDelayGathersMembers(t *testing.T) {

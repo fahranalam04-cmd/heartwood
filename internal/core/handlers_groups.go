@@ -65,15 +65,14 @@ func (n *Node) joinGroup(op *pendingOp, body *kmsg.JoinGroupRequest, fail func(c
 		n.prepareRebalance(g)
 	}
 	switch m := g.members[body.MemberId]; {
-	case body.MemberId == "" && req.Version >= 4:
-		// KIP-394: a new member is first told its id and asked to join again with
-		// it, so that a client that never hears the answer leaves nothing behind.
+	case body.MemberId == "":
+		// KIP-394 (every served version has it): a new member is first told its
+		// id and asked to join again with it, so that a client that never hears
+		// the answer leaves nothing behind.
 		id := n.newMemberID(req.ClientID)
 		g.pending[id] = n.schedule(int64(body.SessionTimeoutMs)*Millisecond, func() { delete(g.pending, id) })
 		n.finish(op, joinError(req.Version, errMemberIDRequired, id))
 		return
-	case body.MemberId == "":
-		admit(n.newMemberID(req.ClientID))
 	case g.pending[body.MemberId] != nil:
 		g.pending[body.MemberId].cancelled = true
 		delete(g.pending, body.MemberId)

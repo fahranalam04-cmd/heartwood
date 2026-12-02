@@ -218,8 +218,20 @@ var describeLine = regexp.MustCompile(`(?m)^(\S+)\s+(\S+)\s+(\d+)\s+(\d+)\s+(\d+
 
 func (j javaTools) resume(ctx context.Context, a cellArgs) (driverResult, error) {
 	var res driverResult
-	// First what kafka-consumer-groups says the group's position is.
+	// First what kafka-consumer-groups says: the group is listed, and its position.
 	out, err := j.tool(ctx, "", "org.apache.kafka.tools.consumer.group.ConsumerGroupCommand",
+		"--bootstrap-server", a.Bootstrap, "--list")
+	if err != nil {
+		return res, fmt.Errorf("kafka-consumer-groups --list: %v: %s", err, tail(out, 400))
+	}
+	listed := false
+	for _, line := range strings.Fields(out) {
+		listed = listed || line == a.Group
+	}
+	if !listed {
+		return res, fmt.Errorf("kafka-consumer-groups --list does not show the group: %s", tail(stripLog4jNoise(out), 400))
+	}
+	out, err = j.tool(ctx, "", "org.apache.kafka.tools.consumer.group.ConsumerGroupCommand",
 		"--bootstrap-server", a.Bootstrap, "--describe", "--group", a.Group)
 	if err != nil {
 		return res, fmt.Errorf("kafka-consumer-groups --describe: %v: %s", err, tail(out, 400))

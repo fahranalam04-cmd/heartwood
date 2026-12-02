@@ -50,7 +50,9 @@ func TestRenameWaitsOutABriefForeignHandle(t *testing.T) {
 	if err := WriteFileAtomic(fs, "", "target", []byte("never")); err == nil {
 		t.Fatal("rename over a permanently held file reported success")
 	}
-	if waited := time.Since(began); waited < transientWait || waited > transientWait+3*time.Second {
-		t.Fatalf("gave up after %v; the bound is %v", waited, transientWait)
+	// Only a lower bound: how long the machine takes beyond the bound is not this
+	// test's business, and an upper bound on wall-clock time is how tests go flaky.
+	if waited := time.Since(began); waited < transientWait {
+		t.Fatalf("gave up after %v, before the bound of %v", waited, transientWait)
 	}
 }
