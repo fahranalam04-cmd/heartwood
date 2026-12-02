@@ -26,12 +26,13 @@ const (
 )
 
 type topic struct {
-	name    string
-	id      [16]byte
-	parts   []*partition
-	configs []kmsg.MetaTopicCreatedMetaTopicConfig // overrides, sorted by name
-	logCfg  storage.Config
-	numPart int32
+	name     string
+	id       [16]byte
+	parts    []*partition
+	configs  []kmsg.MetaTopicCreatedMetaTopicConfig // overrides, sorted by name
+	logCfg   storage.Config
+	numPart  int32
+	internal bool // __consumer_offsets: written only by the broker
 }
 
 type metadata struct {
@@ -92,6 +93,14 @@ func (n *Node) startMetadata() error {
 	p.onCommit = func() {
 		if err := n.applyUpTo(p.hw, true); err != nil {
 			p.fail(err)
+		}
+	}
+	// Phase 4: rebuild consumer groups and committed offsets from the offsets topic.
+	if t := n.meta.byName[offsetsTopicName]; t != nil {
+		for _, op := range t.parts {
+			if err := n.loadOffsetsPartition(op); err != nil {
+				return fmt.Errorf("loading %s-%d: %w", offsetsTopicName, op.index, err)
+			}
 		}
 	}
 	return nil
@@ -202,6 +211,9 @@ func (n *Node) applyRecord(r record.Record, live bool) int16 {
 		}
 		t := &topic{name: rec.Name, id: rec.TopicId, numPart: rec.NumPartitions, configs: rec.Configs}
 		t.logCfg, _ = topicLogConfig(n.cfg.Log, rec.Configs)
+		if t.internal = rec.Name == offsetsTopicName; t.internal {
+			t.logCfg = offsetsLogConfig(n.cfg.Log)
+		}
 		n.meta.topics = append(n.meta.topics, t)
 		n.meta.byName[t.name] = t
 		n.meta.byID[t.id] = t

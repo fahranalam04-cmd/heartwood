@@ -104,35 +104,60 @@ elif op == "offset-for-timestamp":
 elif op == "group-rebalance":
     # Three members of one group in this process: A and B join, then C, then A
     # leaves. After each change, wait for the assignment to settle and record it.
+    # Each member polls on its own thread, which is how kafka-python is meant to
+    # be used: a rebalance only makes progress inside poll().
+    import threading
+    from kafka import ConsumerRebalanceListener
     topic, parts = a["topic"], a["partitions"]
-    consumers, consumed, phases = {}, set(), []
+    lock = threading.Lock()
+    owned, stops, threads, consumed, phases, errors = {}, {}, {}, set(), [], []
+
+    class Listener(ConsumerRebalanceListener):
+        def __init__(self, name):
+            self.name = name
+
+        def on_partitions_assigned(self, assigned):
+            with lock:
+                owned[self.name] = {tp.partition for tp in assigned}
+
+        def on_partitions_revoked(self, revoked):
+            with lock:
+                owned[self.name] = set()
+
+    def member(name, stop):
+        try:
+            c = KafkaConsumer(group_id=a["group"], auto_offset_reset="earliest", enable_auto_commit=False,
+                              session_timeout_ms=10000, heartbeat_interval_ms=1000,
+                              max_poll_interval_ms=30000, **base)
+            c.subscribe([topic], listener=Listener(name))
+            while not stop.is_set():
+                for tp, msgs in c.poll(timeout_ms=300).items():
+                    with lock:
+                        consumed.update((tp.partition, m.offset) for m in msgs)
+            c.close()
+        except Exception as e:  # reported by the main thread
+            errors.append(f"{name}: {e!r}")
 
     def join(name):
-        consumers[name] = KafkaConsumer(topic, group_id=a["group"], auto_offset_reset="earliest",
-                                        enable_auto_commit=False, session_timeout_ms=10000,
-                                        heartbeat_interval_ms=1000, max_poll_interval_ms=30000, **base)
-
-    def owned(name):
-        return {tp.partition for tp in consumers[name].assignment()}
-
-    def pump(seconds):
-        end = time.time() + seconds
-        while time.time() < end:
-            for c in list(consumers.values()):
-                for tp, msgs in c.poll(timeout_ms=50).items():
-                    consumed.update((tp.partition, m.offset) for m in msgs)
+        owned[name] = set()
+        stops[name] = threading.Event()
+        threads[name] = threading.Thread(target=member, args=(name, stops[name]), daemon=True)
+        threads[name].start()
 
     def settle(*live):
-        deadline, stable = time.time() + 60, None
+        deadline, stable = time.time() + 90, None
         while True:
-            pump(0.2)
-            sets = [owned(n) for n in live]
+            time.sleep(0.1)
+            if errors:
+                fail(errors[0])
+            with lock:
+                sets = [set(owned[n]) for n in live]
             total = sum(len(s) for s in sets)
             ok = all(sets) and total == parts and len(set().union(*sets)) == parts
             if ok and stable is None:
                 stable = time.time()
             elif ok and time.time() - stable > 1.5:
-                phases.append({n: sorted(owned(n)) for n in live})
+                phases.append({n: sorted(s) for n, s in zip(live, sets)})
                 return
             elif not ok:
                 stable = None
@@ -144,14 +169,21 @@ elif op == "group-rebalance":
     settle("A", "B")
     join("C")
     settle("A", "B", "C")
-    consumers.pop("A").close()
+    stops["A"].set()
+    threads["A"].join(30)
     settle("B", "C")
     end = time.time() + 30
-    while len(consumed) < a["count"] and time.time() < end:
-        pump(0.2)
-    for c in consumers.values():
-        c.close()
-    result({"phases": phases, "consumed": len(consumed)})
+    while time.time() < end:
+        with lock:
+            if len(consumed) >= a["count"]:
+                break
+        time.sleep(0.1)
+    for name in ("B", "C"):
+        stops[name].set()
+    for name in ("B", "C"):
+        threads[name].join(30)
+    with lock:
+        result({"phases": phases, "consumed": len(consumed)})
 elif op in ("commit-part", "resume"):
     c = KafkaConsumer(a["topic"], group_id=a["group"], auto_offset_reset="earliest", enable_auto_commit=False,
                       session_timeout_ms=10000, **base)

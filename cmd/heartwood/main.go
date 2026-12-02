@@ -80,6 +80,8 @@ var options = []option{
 	{"retention-check-ms", "300000", "how often retention runs"},
 	{"default-partitions", "1", "partition count for topics created without one"},
 	{"max-message-bytes", "1048588", "largest record batch accepted"},
+	{"offsets-partitions", "8", "partitions of the __consumer_offsets topic; fixed when the topic is first created"},
+	{"group-initial-rebalance-delay-ms", "3000", "how long a new consumer group waits for more members before its first assignment"},
 	{"log-format", "text", "log output format: text or json"},
 }
 
@@ -148,6 +150,8 @@ func coreConfig(values map[string]string) (core.Config, error) {
 	cc.RetentionCheckMs = num("retention-check-ms")
 	cc.DefaultPartitions = int32(num("default-partitions"))
 	cc.MaxMessageBytes = int(num("max-message-bytes"))
+	cc.OffsetsPartitions = int32(num("offsets-partitions"))
+	cc.GroupInitialRebalanceDelayMs = num("group-initial-rebalance-delay-ms")
 	if err != nil {
 		return cc, err
 	}

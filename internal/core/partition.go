@@ -33,6 +33,17 @@ type partition struct {
 
 	// producers is the idempotent-producer table, derived from the log (producers.go).
 	producers map[int64]*producerEntry
+
+	// For partitions of the offsets topic (groups.go): callbacks waiting for a
+	// coordinator record to commit, and each record key's latest offset.
+	commitWaits []commitWait
+	keyLatest   map[string]int64
+}
+
+// commitWait is a callback to run once everything up to offset last is committed.
+type commitWait struct {
+	last int64
+	done func(code int16)
 }
 
 func partitionDir(id [16]byte, index int32) string {
@@ -127,6 +138,11 @@ func (p *partition) advance() {
 	}
 	clear(p.produceWaits[len(kept):])
 	p.produceWaits = kept
+	for len(p.commitWaits) > 0 && p.commitWaits[0].last < p.hw {
+		w := p.commitWaits[0]
+		p.commitWaits = p.commitWaits[1:]
+		w.done(errNone)
+	}
 	if p.onCommit != nil {
 		p.onCommit()
 	}
@@ -178,6 +194,11 @@ func (p *partition) abortWaits(code int16) {
 	p.produceWaits = nil
 	for _, w := range waits {
 		w.complete(code)
+	}
+	commits := p.commitWaits
+	p.commitWaits = nil
+	for _, w := range commits {
+		w.done(code)
 	}
 	p.wakeFetchers()
 }

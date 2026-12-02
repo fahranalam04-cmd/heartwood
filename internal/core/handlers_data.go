@@ -53,6 +53,9 @@ func (n *Node) handleProduce(req *Request) {
 			case pd.Index < 0 || int(pd.Index) >= len(t.parts):
 				fail(errUnknownTopicOrPartition, "")
 				continue
+			case t.internal:
+				fail(errInvalidTopic, "Clients may not write to the offsets topic.")
+				continue
 			}
 			p := t.parts[pd.Index]
 			if p.failed {

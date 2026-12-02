@@ -26,6 +26,7 @@ func runScript(t testing.TB, seed uint64, steps int, plantBug bool) (digest stri
 		c.Log.SegmentBytes = 3000
 		c.RetentionCheckMs = 700
 		c.Log.RetentionBytes = 20_000
+		c.OffsetsPartitions = 2
 	})
 	rnd := NewRand(seed ^ 0xabcdef)
 	sum := sha256.New()
@@ -107,6 +108,22 @@ func runScript(t testing.TB, seed uint64, steps int, plantBug bool) (digest stri
 			h.crash(rnd.Uint64(), rnd.IntN(2) == 0)
 			clear(busy)
 			restarts++
+		case r < 95:
+			group := []string{"g1", "g2"}[rnd.IntN(2)]
+			if rnd.IntN(3) == 0 {
+				h.send(c, int16(4+rnd.IntN(4)), &kmsg.OffsetFetchRequest{GroupId: group})
+			} else {
+				h.send(c, int16(5+rnd.IntN(5)), commitReq(group, "", -1, topic, int32(rnd.IntN(3)), int64(rnd.IntN(1000))))
+			}
+			busy[c] = true
+		case r < 96:
+			// A join with no member id is answered with a freshly generated one,
+			// which exercises the node's random source.
+			h.send(c, 9, joinReq("g3", "", "range"))
+			busy[c] = true
+		case r < 97:
+			h.send(c, 4, &kmsg.InitProducerIdRequest{ProducerId: -1, ProducerEpoch: -1})
+			busy[c] = true
 		default:
 			h.advance(int64(rnd.IntN(900)))
 			h.n.Handle(h.now, Tick{})

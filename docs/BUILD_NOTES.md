@@ -144,3 +144,34 @@ holds the destination open for 150 ms and requires the atomic write to succeed, 
 holds it for good and requires an error after the bound. It failed before the fix. The
 full suite then ran 12 times in a row without a failure, where before it had failed 2
 runs in 8 (if nothing had changed, 12 clean runs would have about a 3% chance).
+
+**13. Compaction threw away acknowledged offset commits, twice, for mirror-image reasons.**
+Found by the crash test for committed offsets (`TestCommittedOffsetsSurviveACrash`),
+which commits offsets, lets compaction run, crashes the node at a random point and
+requires every acknowledged commit to still be what OffsetFetch returns.
+
+First failure (seed 30): `acknowledged offset 11, after the crash the broker says -1`.
+The coordinator noted "the latest offset of this key" when it *appended* a commit record.
+Compaction ran, saw that an older, durable record was superseded, and dropped it, while
+the newer record was still unsynced in the active segment. Then the node crashed: the new
+record was never on disk, the old one was gone.
+
+The fix was to note a key's latest offset only when its record is committed. That
+produced the second failure (seed 75): `acknowledged offset 35, the broker says 29`. A
+segment that fills up is sealed and synced at once, so a sealed segment can hold records
+that are durable but not yet committed. Compaction looked at such a record, found that
+the key's noted latest offset was still the older one (correctly: the new one was not
+committed yet), concluded the new record was the stale one, and dropped it. A moment
+later it was committed and acknowledged, and it no longer existed.
+
+Both are the same rule seen from two sides, and it is now written into the code:
+compaction may only judge records below the high watermark, using only knowledge that is
+itself committed. This is exactly what Raft will need in milestone 3 (never compact above
+the commit index), and it was found on a single node.
+
+**14. kafka-python stalls a rebalance if you poll it the wrong way.**
+The first kafka-python driver ran three group members on one thread, polling each for
+50 ms in turn. Against real Kafka the rebalance sometimes took the full 30-second
+rebalance timeout and the cell failed one run in three. With each member polling on its
+own thread, which is how the library is meant to be used, it settles in seconds. Kafka
+showed the problem, so the test was wrong, not a broker.

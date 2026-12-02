@@ -23,7 +23,7 @@ func (n *Node) handleMetadata(req *Request) {
 	describe := func(t *topic) kmsg.MetadataResponseTopic {
 		var mt kmsg.MetadataResponseTopic
 		mt.SetDefaults()
-		mt.Name, mt.TopicId = kmsg.Str(t.name), t.id
+		mt.Name, mt.TopicId, mt.IsInternal = kmsg.Str(t.name), t.id, t.internal
 		mt.Partitions = make([]kmsg.MetadataResponsePartition, len(t.parts))
 		for i, p := range t.parts {
 			mp := &mt.Partitions[i]
@@ -139,6 +139,8 @@ func (n *Node) handleCreateTopics(req *Request) {
 			fail(errInvalidRequest, "Duplicate topic name in request.")
 		case n.meta.byName[in.Name] != nil:
 			fail(errTopicAlreadyExists, "Topic '"+in.Name+"' already exists.")
+		case in.Name == offsetsTopicName:
+			fail(errInvalidTopic, "The offsets topic is created by the broker.")
 		case rec.NumPartitions < 1:
 			fail(errInvalidPartitions, "Number of partitions must be larger than 0.")
 		case rec.ReplicationFactor != 1:
@@ -259,6 +261,10 @@ func (n *Node) handleDeleteTopics(req *Request) {
 			continue
 		}
 		out.Name, out.TopicId = kmsg.Str(t.name), t.id
+		if t.internal {
+			out.ErrorCode, out.ErrorMessage = errInvalidTopic, kmsg.Str("The offsets topic cannot be deleted.")
+			continue
+		}
 		if deleting[t.id] {
 			out.ErrorCode, out.ErrorMessage = errInvalidRequest, kmsg.Str("Duplicate topic in request.")
 			continue

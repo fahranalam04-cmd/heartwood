@@ -40,8 +40,13 @@ type Config struct {
 	Log               storage.Config
 	DefaultPartitions int32
 	MaxMessageBytes   int   // largest record batch accepted by Produce
-	RetentionCheckMs  int64 // how often retention runs
-	Seed              uint64
+	RetentionCheckMs  int64 // how often retention and offsets compaction run
+	// Consumer groups.
+	OffsetsPartitions            int32 // partitions of __consumer_offsets, fixed when it is first created
+	GroupInitialRebalanceDelayMs int64 // how long a new group waits for more members before its first assignment
+	GroupMinSessionMs            int64
+	GroupMaxSessionMs            int64
+	Seed                         uint64
 	// Logf receives diagnostics. It must not feed anything back into the node.
 	Logf func(format string, args ...any)
 
@@ -67,6 +72,12 @@ func DefaultConfig() Config {
 		DefaultPartitions: 1,
 		MaxMessageBytes:   1048588, // Kafka's default max.message.bytes
 		RetentionCheckMs:  300_000,
+		// Kafka's defaults, except the partition count (Kafka: 50), which here costs
+		// a directory and an fsync per partition at every start.
+		OffsetsPartitions:            8,
+		GroupInitialRebalanceDelayMs: 3000,
+		GroupMinSessionMs:            6000,
+		GroupMaxSessionMs:            1_800_000,
 	}
 }
 
@@ -88,6 +99,7 @@ type Node struct {
 	seq    uint64
 	conns  map[ConnID]*pendingOp // the one request each connection may have parked
 	pids   pidAllocator
+	coord  coordinator
 
 	Stats Stats
 }
@@ -338,6 +350,7 @@ func (n *Node) runRetention() {
 			n.logf("retention removed %d segment(s) of %s-%d; log now starts at %d", removed, p.topic.name, p.index, p.log.Start())
 		}
 	}
+	n.compactOffsets()
 	n.schedule(n.cfg.RetentionCheckMs*Millisecond, n.runRetention)
 }
 
