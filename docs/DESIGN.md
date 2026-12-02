@@ -383,29 +383,78 @@ all are retriable and make clients refresh metadata. `OffsetForLeaderEpoch` and 
   If that is slow, the fallback is one node-wide append-only state log shared by all
   groups, synced once per batch.
 
-## 7. Consumer groups and offsets (M2 plan)
+## 7. Consumer groups and offsets
 
-Status: not implemented.
+Status: implemented (M2) for one node. Coordinator fail-over arrives with M3.
 
-The classic group protocol (JoinGroup, SyncGroup, Heartbeat, LeaveGroup), which is what
-every client in the matrix uses by default. A group is coordinated by the leader of the
-`__consumer_offsets` partition its id hashes to, as in Kafka, so coordinator fail-over is
-just partition leader fail-over. Group state transitions and committed offsets are records
-appended to that partition and acknowledged when committed; a new coordinator rebuilds its
-groups by replaying the partition. Session and rebalance timeouts are deadlines in the
-same heap as every other waiter. The newer consumer protocol (KIP-848) is a stretch goal:
-no client in the matrix uses it by default.
+The classic group protocol (JoinGroup, SyncGroup, Heartbeat, LeaveGroup), which every
+client in the matrix uses by default. It is a state machine in the core
+(`internal/core/groups.go`): a group is Empty, PreparingRebalance (collecting JoinGroup
+requests), CompletingRebalance (waiting for the leader's SyncGroup) or Stable. JoinGroup
+and SyncGroup responses are parked like any other waiter and released by the state
+machine; session, rebalance and sync deadlines are entries in the node's one timer heap,
+so a rebalance is as deterministic as a produce.
 
-## 8. Idempotent producer (M2 plan)
+A group is coordinated by the leader of the `__consumer_offsets` partition its id hashes
+to, as in Kafka, so that in M3 coordinator fail-over is just partition leader fail-over.
+The topic is created through the metadata log the first time a group needs it.
 
-Status: not implemented; InitProducerId is not advertised, and M1 rejects batches that
-carry a producer id, so nothing can believe it has idempotence when it does not.
+**What is durable.** Two kinds of record, in that partition, in Kafka's own formats
+(generated from Kafka's group-coordinator definitions, so `kafka-dump-log
+--offsets-decoder` reads Heartwood's offsets log, and the harness checks that it does):
 
-Producer ids are handed out from blocks allocated through the metadata log. Each
-partition keeps a table: producer id -> (epoch, the last five batches' sequence ranges and
-offsets). It is updated on append and is a pure function of the log, so followers build
-the same table by applying the same batches, and it survives leader change with no extra
-protocol. On recovery it is rebuilt by scanning batch headers from a periodic snapshot.
+- a committed offset per (group, topic, partition);
+- the group's generation, protocol, leader, members and assignments, written each time a
+  rebalance completes (when the leader's SyncGroup arrives) and when the group empties.
+
+A request that writes a record is answered when the record is committed, and a committed
+offset becomes visible to OffsetFetch at that same moment, not before. On start the
+partitions are replayed. A group comes back Stable with its generation and members, each
+with one session timeout to make itself heard, so consumers keep heartbeating across a
+broker restart with no rebalance. A rebalance that was in progress is not durable: the
+members time out and rejoin.
+
+**Compaction.** The offsets log is compacted on the retention timer: an older commit for
+a key that has a newer one is dropped, and a tombstone once nothing older remains. The
+rule that makes this safe, learnt the hard way (`docs/BUILD_NOTES.md`, entry 13):
+compaction only judges records below the high watermark, using only knowledge that is
+itself committed. M3 needs the same rule against the Raft commit index.
+
+Alternatives considered: keeping group membership purely in memory (simpler; a broker
+restart then forces every group to rebalance, which the commit-resume cell would not
+notice but users would); a separate key-value store for offsets (a second storage engine
+and a second replication story, for something a compacted log already does).
+
+Not implemented: static membership's special treatment (a member with
+`group.instance.id` is an ordinary member), expiry of offsets of long-empty groups,
+DeleteGroups and OffsetDelete, and the newer consumer protocol (KIP-848), which no client
+in the matrix uses by default.
+
+## 8. Idempotent producer
+
+Status: implemented (M2). Transactions are not; a transactional id or a transactional
+batch is refused.
+
+InitProducerId hands out producer ids from blocks allocated by a record in the metadata
+log, so ids are unique across restarts (and, in M3, across nodes). An idempotent producer
+with no transactional id always gets a fresh id with epoch 0, as in Kafka.
+
+Each partition keeps a table: producer id -> (epoch, last sequence, the last five
+batches' sequence ranges and offsets). The rules are Kafka's (`checkSequence` in
+`internal/core/producers.go`): a batch whose sequence range matches one of the last five
+is a retry, and is answered with the offsets it got the first time, after that first
+copy is committed, and is not appended; a gap is `OUT_OF_ORDER_SEQUENCE_NUMBER`; an older
+epoch is `INVALID_PRODUCER_EPOCH`; a new epoch must start at sequence 0; a producer the
+partition has no record of may start anywhere, because retention may have removed its
+history.
+
+The table is a pure function of the log. It is rebuilt from the batch headers when the
+partition is opened and updated by the same code on every append; nothing about it is
+stored separately. So it survives a restart for the same reason the records do, and in
+M3 every replica will hold the same table because every replica holds the same log, with
+no extra protocol. The cost is a header scan of the whole partition at start-up; a
+periodic snapshot would bound it and is M4 work if start-up time needs it. After a Raft
+truncation (M3) the table must be rebuilt, since it may describe batches that are gone.
 
 ## 9. Simulator and checker (M3 plan), browser build (M5 plan)
 
@@ -458,12 +507,13 @@ Status: implemented (M1).
 - Decompress on the broker, to validate inner records and compact any topic.
 - Dynamic membership and partition reassignment.
 
-## 13. Known limits of the current build (milestone 1)
+## 13. Known limits of the current build (milestone 2)
 
 Stated here so that nobody has to discover them:
 
-- One node. No replication, consumer groups, committed offsets, idempotent producer or
-  transactions yet; their API keys are not advertised (FindCoordinator excepted, 3).
+- One node. No replication and no transactions yet; their API keys are not advertised.
+- Consumer groups: the classic protocol only; no static-membership semantics, no expiry
+  of old offsets, no DeleteGroups (section 7).
 - Topics are never created on demand: a Metadata request for an unknown topic gets
   `UNKNOWN_TOPIC_OR_PARTITION`, as Kafka does with `auto.create.topics.enable=false`.
 - The broker does not decompress. Inside a compressed batch it validates nothing beyond

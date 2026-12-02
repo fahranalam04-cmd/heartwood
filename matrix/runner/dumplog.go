@@ -55,6 +55,31 @@ func dumpLogCheck(ctx context.Context, b *broker, r ref, data, runDir, runID str
 		}
 	}
 	want := perCodec * len(codecs)
+	// A committed offset, so that the offsets topic has something for Kafka's
+	// decoder to read.
+	const dumpGroup, dumpOffset = "hw-dumplog-group", 123
+	ac, err := r.client()
+	if err != nil {
+		return nil, err
+	}
+	adm := kadm.NewClient(ac)
+	var toCommit kadm.Offsets
+	toCommit.AddOffset(topic, 0, dumpOffset, -1)
+	committed, err := adm.CommitOffsets(ctx, dumpGroup, toCommit)
+	if err == nil {
+		err = committed.Error()
+	}
+	var offsetsID [16]byte
+	if err == nil {
+		var internal kadm.TopicDetails
+		if internal, err = adm.ListTopicsWithInternal(ctx, "__consumer_offsets"); err == nil {
+			offsetsID = [16]byte(internal["__consumer_offsets"].ID)
+		}
+	}
+	ac.Close()
+	if err != nil {
+		return nil, fmt.Errorf("committing an offset for the decoder check: %w", err)
+	}
 	id := [16]byte(resp.ID)
 	dir := filepath.Join(runDir, "heartwood-data", "topics", hex.EncodeToString(id[:])+"-0")
 	// Stop the broker (a hard kill): the tool must not read files that are still
@@ -104,9 +129,27 @@ func dumpLogCheck(ctx context.Context, b *broker, r ref, data, runDir, runID str
 	if records != want || int(next) != want {
 		return nil, fmt.Errorf("kafka-dump-log found %d records ending at offset %d; %d were written", records, next, want)
 	}
+	// Heartwood writes __consumer_offsets in Kafka's own record formats. Kafka's
+	// offsets decoder must therefore be able to read the commit made above.
+	offsetLogs, _ := filepath.Glob(filepath.Join(runDir, "heartwood-data", "topics", hex.EncodeToString(offsetsID[:])+"-*", "*.log"))
+	decoded := ""
+	for _, lf := range offsetLogs {
+		if st, err := os.Stat(lf); err != nil || st.Size() == 0 {
+			continue
+		}
+		out, err := jt.tool(ctx, "", "org.apache.kafka.tools.DumpLogSegments", "--offsets-decoder", "--files", lf)
+		if err != nil {
+			return nil, fmt.Errorf("kafka-dump-log --offsets-decoder %s: %v: %s", filepath.Base(lf), err, tail(out, 400))
+		}
+		decoded += stripLog4jNoise(out)
+	}
+	commitSeen := regexp.MustCompile(`"group":"` + dumpGroup + `","topic":"` + regexp.QuoteMeta(topic) + `","partition":0[}][}] payload: [{]"version":"[0-9]+","data":[{]"offset":` + fmt.Sprint(dumpOffset) + `[,}]`)
+	if !commitSeen.MatchString(decoded) {
+		return nil, fmt.Errorf("kafka-dump-log --offsets-decoder did not show the committed offset %d of group %s in Heartwood's offsets log: %s", dumpOffset, dumpGroup, tail(decoded, 600))
+	}
 	return map[string]any{"status": "pass", "segments": len(logs), "batches": batches, "records": records,
-		"index_files_verified": indexFiles,
-		"what":                 "Apache Kafka's kafka-dump-log read Heartwood's segment and index files: every batch valid, offsets contiguous, no index mismatch"}, nil
+		"index_files_verified": indexFiles, "offsets_log_decoded_by_kafka": true,
+		"what": "Apache Kafka's kafka-dump-log read Heartwood's segment and index files: every batch valid, offsets contiguous, no index mismatch"}, nil
 }
 
 // stripLog4jNoise drops the harmless "main ERROR Reconfiguration failed" lines
