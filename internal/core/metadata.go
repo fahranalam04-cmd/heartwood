@@ -22,6 +22,7 @@ import (
 const (
 	recTopicCreated int16 = 1
 	recTopicDeleted int16 = 2
+	recProducerIDs  int16 = 3
 )
 
 type topic struct {
@@ -42,6 +43,8 @@ type metadata struct {
 	// proposedIDs holds topic ids handed out but not yet applied, so two creations
 	// in flight cannot share one.
 	proposedIDs map[[16]byte]bool
+	// nextProducerID is the first producer id no block has claimed yet.
+	nextProducerID int64
 }
 
 // metaWait is a proposal whose requester is waiting for the outcome.
@@ -216,6 +219,19 @@ func (n *Node) applyRecord(r record.Record, live bool) int16 {
 				}
 			}
 		}
+		return errNone
+	case recProducerIDs:
+		var rec kmsg.MetaProducerIds
+		rec.Decode(rd, version)
+		if rd.Err() != nil || rec.Count <= 0 {
+			return errUnknownServerError
+		}
+		if rec.FirstProducerId < n.meta.nextProducerID {
+			// The block overlaps one already handed out. One proposer at a time
+			// makes this unreachable; the state machine refuses it regardless.
+			return errUnknownServerError
+		}
+		n.meta.nextProducerID = rec.FirstProducerId + int64(rec.Count)
 		return errNone
 	case recTopicDeleted:
 		var rec kmsg.MetaTopicDeleted

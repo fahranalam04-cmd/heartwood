@@ -49,6 +49,10 @@ type Config struct {
 	// ranging over a map. It exists only so the determinism test can show it
 	// notices (every checker needs a negative control). Nothing else sets it.
 	TestPlantMapOrder bool
+	// TestPlantNoDedup plants a correctness bug: a retried idempotent batch is
+	// appended again instead of being recognised. It is the negative control of
+	// the exactly-once checks (and one of the planted bugs gate G3 asks for).
+	TestPlantNoDedup bool
 }
 
 // DefaultConfig returns the defaults the real server starts from.
@@ -83,6 +87,7 @@ type Node struct {
 	timers timerHeap
 	seq    uint64
 	conns  map[ConnID]*pendingOp // the one request each connection may have parked
+	pids   pidAllocator
 
 	Stats Stats
 }

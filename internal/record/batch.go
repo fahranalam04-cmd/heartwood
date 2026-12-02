@@ -338,9 +338,20 @@ func Seal(b []byte) {
 
 // Field offsets tests may edit before calling Seal.
 const (
-	OffsetAttributes = 21
-	OffsetProducerID = 43
+	OffsetAttributes    = 21
+	OffsetProducerID    = 43
+	OffsetProducerEpoch = 51
+	OffsetBaseSequence  = 53
 )
+
+// SetProducer stamps a batch with a producer id, epoch and base sequence and
+// reseals it, as an idempotent producer would have built it.
+func SetProducer(b []byte, id int64, epoch int16, baseSequence int32) {
+	binary.BigEndian.PutUint64(b[OffsetProducerID:], uint64(id))
+	binary.BigEndian.PutUint16(b[OffsetProducerEpoch:], uint16(epoch))
+	binary.BigEndian.PutUint32(b[OffsetBaseSequence:], uint32(baseSequence))
+	Seal(b)
+}
 
 // Filter returns a copy of an uncompressed batch holding only the records keep
 // accepts, for log compaction. As in Kafka, the batch keeps its base offset, last

@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	"github.com/fahranalam04-cmd/heartwood/internal/record"
 	"github.com/fahranalam04-cmd/heartwood/internal/storage"
 	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
@@ -29,6 +30,9 @@ type partition struct {
 	produceWaits []*produceWait // acknowledgements waiting for durability or commit, by offset
 	fetchWaits   []*pendingOp   // long-poll fetches watching this partition
 	onCommit     func()         // run when the high watermark advances (the metadata log applies)
+
+	// producers is the idempotent-producer table, derived from the log (producers.go).
+	producers map[int64]*producerEntry
 }
 
 func partitionDir(id [16]byte, index int32) string {
@@ -53,6 +57,9 @@ func (n *Node) openPartition(t *topic, index int32, dir string, cfg storage.Conf
 	}
 	// A single voter commits everything it recovered: there is no one to disagree.
 	p.hw = l.End()
+	if err := p.rebuildProducers(); err != nil {
+		return p, err
+	}
 	return p, nil
 }
 
@@ -63,6 +70,9 @@ func (p *partition) append(batch []byte) (base, last int64, err error) {
 	if err != nil {
 		p.fail(err)
 		return 0, 0, err
+	}
+	if h, herr := record.ParseHeader(batch); herr == nil {
+		p.noteProducerBatch(h)
 	}
 	p.n.Stats.BatchesAppended++
 	p.n.Stats.BytesAppended += uint64(len(batch))
@@ -121,6 +131,15 @@ func (p *partition) advance() {
 		p.onCommit()
 	}
 	p.wakeFetchers()
+}
+
+// reached reports whether an acknowledgement condition already holds for a batch
+// ending at offset last: committed (acks=all) or durable on this node (acks=1).
+func (p *partition) reached(last int64, acksAll bool) bool {
+	if acksAll {
+		return last < p.hw
+	}
+	return last < p.durableEnd()
 }
 
 // wakeFetchers gives every long-poll fetch watching this partition another look.

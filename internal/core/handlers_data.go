@@ -62,9 +62,32 @@ func (n *Node) handleProduce(req *Request) {
 			if len(pd.Records) == 0 {
 				continue // nothing to append; Kafka also answers this with no error
 			}
-			if code, msg := n.validateProduced(t, pd.Records); code != errNone {
+			h, code, msg := n.validateProduced(t, pd.Records)
+			if code != errNone {
 				fail(code, msg)
 				continue
+			}
+			if h.ProducerID >= 0 {
+				dup, code := p.checkSequence(h)
+				if code != errNone {
+					fail(code, "")
+					continue
+				}
+				if dup != nil && n.cfg.TestPlantNoDedup {
+					dup = nil
+				}
+				if dup != nil {
+					// A retry of a batch that is already in the log: answer with
+					// the offsets it was given then, and append nothing.
+					pr.BaseOffset, pr.LogStartOffset = dup.base, p.log.Start()
+					if acks != 0 && !p.reached(dup.last, acks == -1) {
+						w := &produceWait{op: op, last: dup.last, acksAll: acks == -1, out: pr}
+						p.produceWaits = append(p.produceWaits, w)
+						waits = append(waits, w)
+						op.waiting++
+					}
+					continue
+				}
 			}
 			base, last, err := p.append(pd.Records)
 			if err != nil {
@@ -100,27 +123,29 @@ func (n *Node) handleProduce(req *Request) {
 // validateProduced checks the record data of one partition of a produce request:
 // exactly one well-formed, checksummed v2 batch of a size the topic accepts, and
 // nothing the broker does not implement.
-func (n *Node) validateProduced(t *topic, records []byte) (int16, string) {
+func (n *Node) validateProduced(t *topic, records []byte) (record.Header, int16, string) {
 	h, err := record.Validate(records)
 	switch {
 	case errors.Is(err, record.ErrMagic):
-		return errUnsupportedForMessageFmt, "Only record batches of message format v2 are accepted."
+		return h, errUnsupportedForMessageFmt, "Only record batches of message format v2 are accepted."
 	case errors.Is(err, record.ErrTrailing):
-		return errInvalidRecord, "A produce request must carry exactly one record batch per partition."
+		return h, errInvalidRecord, "A produce request must carry exactly one record batch per partition."
 	case errors.Is(err, record.ErrInvalid):
-		return errInvalidRecord, err.Error()
+		return h, errInvalidRecord, err.Error()
 	case err != nil:
-		return errCorruptMessage, err.Error()
+		return h, errCorruptMessage, err.Error()
 	case len(records) > n.maxMessageBytes(t):
-		return errMessageTooLarge, "The record batch is larger than max.message.bytes."
+		return h, errMessageTooLarge, "The record batch is larger than max.message.bytes."
 	case h.IsControl():
-		return errInvalidRecord, "Clients may not write control batches."
-	case h.IsTransactional() || h.ProducerID >= 0:
-		// Idempotent and transactional producers arrive in M2. Storing their
-		// batches without sequence checking would be pretending.
-		return errUnknownProducerID, "This broker does not implement idempotent or transactional producers yet."
+		return h, errInvalidRecord, "Clients may not write control batches."
+	case h.IsTransactional():
+		// Storing a transactional batch without transaction support would let a
+		// read-committed consumer see records of a transaction that never commits.
+		return h, errInvalidTxnState, "This broker does not implement transactions."
+	case h.ProducerID >= 0 && (h.BaseSequence < 0 || h.ProducerEpoch < 0):
+		return h, errInvalidRecord, "A batch with a producer id must carry an epoch and a sequence number."
 	}
-	return errNone, ""
+	return h, errNone, ""
 }
 
 // ---------------------------------------------------------------- Fetch

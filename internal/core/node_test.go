@@ -266,9 +266,12 @@ func TestProduceRejections(t *testing.T) {
 	corrupt[len(corrupt)-1] ^= 1
 	oldMagic := append([]byte(nil), good...)
 	oldMagic[16] = 1
-	idem := append([]byte(nil), good...)
-	binary.BigEndian.PutUint64(idem[record.OffsetProducerID:], 7)
-	record.Seal(idem)
+	txn := append([]byte(nil), good...)
+	record.SetProducer(txn, 7, 0, 0)
+	binary.BigEndian.PutUint16(txn[record.OffsetAttributes:], 0x10)
+	record.Seal(txn)
+	noSeq := append([]byte(nil), good...)
+	record.SetProducer(noSeq, 7, 0, -1)
 	control := record.Build(1, true, []record.SimpleRecord{{Key: []byte{0, 0, 0, 0}}})
 	big := record.Build(1, false, []record.SimpleRecord{{Value: make([]byte, 3000)}})
 	cases := []struct {
@@ -280,7 +283,8 @@ func TestProduceRejections(t *testing.T) {
 		{"truncated", good[:len(good)-3], errCorruptMessage},
 		{"two batches", append(append([]byte(nil), good...), good...), errInvalidRecord},
 		{"magic 1", oldMagic, errUnsupportedForMessageFmt},
-		{"idempotent", idem, errUnknownProducerID},
+		{"transactional", txn, errInvalidTxnState},
+		{"producer id without a sequence", noSeq, errInvalidRecord},
 		{"control", control, errInvalidRecord},
 		{"too large", big, errMessageTooLarge},
 	}

@@ -1,0 +1,18 @@
+// Heartwood metadata log record: a block of producer ids was handed to a node.
+// Producer ids must be unique across the cluster and across restarts, so they are
+// allocated in blocks through the metadata log; a node gives them out from its
+// block in memory and asks for another when it runs out or restarts.
+{
+  "type": "data",
+  "name": "MetaProducerIds",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    { "name": "FirstProducerId", "type": "int64", "versions": "0+",
+      "about": "The first producer id of the block." },
+    { "name": "Count", "type": "int32", "versions": "0+",
+      "about": "The number of producer ids in the block." },
+    { "name": "NodeId", "type": "int32", "versions": "0+",
+      "about": "The node the block was allocated to." }
+  ]
+}

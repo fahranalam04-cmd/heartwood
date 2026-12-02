@@ -136,6 +136,9 @@ const (
 	errInvalidReplicaAssignment int16 = 39
 	errInvalidConfig            int16 = 40
 	errInvalidRequest           int16 = 42
+	errOutOfOrderSequence       int16 = 45
+	errInvalidProducerEpoch     int16 = 47
+	errInvalidTxnState          int16 = 48
 	errUnsupportedForMessageFmt int16 = 43
 	errKafkaStorageError        int16 = 56
 	errUnknownProducerID        int16 = 59

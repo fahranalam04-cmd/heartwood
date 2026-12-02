@@ -43,6 +43,8 @@ func init() {
 			"min: KafkaJS sends v3. max: v7."},
 		{kmsg.KeyDeleteTopics, 1, 6, (*Node).handleDeleteTopics,
 			"min: KafkaJS sends v1. max: v6, deletion by topic id implemented."},
+		{kmsg.KeyInitProducerId, 0, 5, (*Node).handleInitProducerId,
+			"placeholder range until captures are in"},
 		{kmsg.KeyDescribeConfigs, 4, 4, (*Node).handleDescribeConfigs,
 			"v4 only: sent by kafka-topics --describe. Topic resources only."},
 		{kmsg.KeyListPartitionReassignments, 0, 0, (*Node).handleListPartitionReassignments,

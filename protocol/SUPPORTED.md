@@ -13,6 +13,7 @@ This is exactly what the broker's ApiVersions response advertises; a test fails 
 | 18 | ApiVersions | 0-5 | 0-5 | all versions: clients fall back to low versions of this one request during negotiation (KIP-511). Captured: v2 to v5. |
 | 19 | CreateTopics | 3-7 | 2-7 | min: KafkaJS sends v3. max: v7. |
 | 20 | DeleteTopics | 1-6 | 1-6 | min: KafkaJS sends v1. max: v6, deletion by topic id implemented. |
+| 22 | InitProducerId | 0-5 | 0-6 | placeholder range until captures are in |
 | 32 | DescribeConfigs | 4-4 | 1-4 | v4 only: sent by kafka-topics --describe. Topic resources only. |
 | 46 | ListPartitionReassignments | 0-0 | 0-0 | v0 only: sent by kafka-topics --describe. There are never reassignments in progress, so the answer is always empty. |
 | 60 | DescribeCluster | 2-2 | 0-2 | v2 only: sent by the Java admin client. |

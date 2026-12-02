@@ -203,6 +203,7 @@ var generatedMessages = []generatedMessage{
 	{name: "GroupMetadataValue", kind: "coordinator-value", apiKey: -1, min: 0, max: 4, new: func() fillable { return new(GroupMetadataValue) }},
 	{name: "OffsetCommitKey", kind: "coordinator-key", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(OffsetCommitKey) }},
 	{name: "OffsetCommitValue", kind: "coordinator-value", apiKey: -1, min: 0, max: 4, new: func() fillable { return new(OffsetCommitValue) }},
+	{name: "MetaProducerIds", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaProducerIds) }},
 	{name: "MetaTopicCreated", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicCreated) }},
 	{name: "MetaTopicDeleted", kind: "data", apiKey: -1, min: 0, max: 0, new: func() fillable { return new(MetaTopicDeleted) }},
 }
@@ -7172,6 +7173,12 @@ func (m *OffsetCommitValue) fill(g *filler, version int16) {
 	if version >= 4 {
 		m.TopicId = g.uuid()
 	}
+}
+
+func (m *MetaProducerIds) fill(g *filler, version int16) {
+	m.FirstProducerId = g.int64()
+	m.Count = g.int32()
+	m.NodeId = g.int32()
 }
 
 func (m *MetaTopicCreated) fill(g *filler, version int16) {
