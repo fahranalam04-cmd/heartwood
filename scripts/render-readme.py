@@ -69,6 +69,17 @@ values = {
     "DET_STEPS": n("core:determinism.steps_per_seed"),
     "DET_NEG": n("core:determinism_negative_control.seeds_detected"),
     "DET_NEG_T": n("core:determinism_negative_control.seeds"),
+    "IDEM_TRIALS": n("core:idempotent_producer.trials"),
+    "IDEM_BATCHES": n("core:idempotent_producer.batches"),
+    "IDEM_RETRIES": n("core:idempotent_producer.retried_sends"),
+    "IDEM_NEG": n("core:idempotent_producer_negative_control.trials_where_checker_fired"),
+    "IDEM_NEG_T": n("core:idempotent_producer_negative_control.trials"),
+    "OFF_TRIALS": n("core:committed_offsets_crash.crash_trials"),
+    "OFF_NEG": n("core:committed_offsets_crash.negative_control_trials_where_checker_fired"),
+    "OFF_NEG_T": n("core:committed_offsets_crash.negative_control_fsync_never_trials"),
+    "RESTART_RECORDS": n(hw + "restart-under-clients.records"),
+    "CI_PASSED": n("matrix-ci:summary.passed"),
+    "CI_FAILED": n("matrix-ci:summary.failed"),
 }
 
 # This milestone's scope, from the matrix definition itself.
@@ -86,6 +97,16 @@ assert get("protocol:round_trip.failures") == 0, "the README says 0 round-trip f
 assert get("core:crash_durability.acknowledged_batches_lost") == 0
 assert get("core:determinism.seeds_with_differing_runs") == 0
 assert get(m + "total") == 108 and get(m + "not_applicable") == 3
+assert get("core:idempotent_producer.violations") == 0 and get("core:committed_offsets_crash.violations") == 0
+for leg in ("kafka", "heartwood"):
+    extras = get(f"matrix:legs.{leg}.extras")
+    assert extras["restart-under-clients"]["status"] == "pass", "the README says the restart check passes on both brokers"
+    assert extras["idempotence-negative-control"]["status"] == "pass", "the README says the negative control fires on both brokers"
+    assert extras["restart-under-clients"]["records"] == get(hw + "restart-under-clients.records")
+    sweep = extras["version-sweep"]
+    assert sweep["status"] == "pass" and sweep["versions_confirmed_on_the_wire"] == sweep["api_versions_passed"], \
+        "the README says every pinned version was confirmed on the wire on both brokers"
+assert get(hw + "kafka-dump-log.offsets_log_decoded_by_kafka") is True
 
 matrix_md = (root / "reports" / "MATRIX.md").read_text(encoding="utf-8")
 table = matrix_md[matrix_md.index("| Operation |"):]
