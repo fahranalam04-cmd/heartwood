@@ -74,11 +74,18 @@ jobs:
         # cell, the Kafka-leg result of the operations that can only be proven on
         # Linux (topic deletion). The report itself is uploaded below.
         run: scripts/matrix.sh -sweep -controls -report "$GITHUB_WORKSPACE/reports/matrix-ci.json"
+      - name: Three brokers, failover cells on Kafka and on Heartwood, then the chaos test
+        # Three small Kafka JVMs, then three Heartwood processes: each client keeps
+        # producing while the partition's leader is killed. Then the chaos test:
+        # hard kills under a franz-go producer and consumer group.
+        env:
+          HEARTWOOD_CHAOS_KILLS: "10"
+        run: scripts/cluster.sh -report "$GITHUB_WORKSPACE/reports/matrix-ci.json"
       - name: Put the matrix table on the run's summary page
         if: always()
         run: |
           if [ -f reports/MATRIX.md ]; then cat reports/MATRIX.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Fault-injection tools available on this runner (needed from milestone 3)
+      - name: Fault-injection tools available on this runner (for the partition variant of the chaos test, not written yet)
         if: always()
         run: |
           sudo iptables -V || echo "iptables: not available"

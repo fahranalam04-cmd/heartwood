@@ -63,7 +63,7 @@ func TestMatrixDefinition(t *testing.T) {
 // runCellDefined reports whether runCell knows the operation, without running it.
 func runCellDefined(c *cell) error {
 	known := []string{"topic-create", "topic-describe", "topic-delete", "fetch-earliest", "fetch-latest", "fetch-offset", "offset-for-timestamp",
-		"group-rebalance", "commit-resume", "idempotent-produce"}
+		"group-rebalance", "commit-resume", "idempotent-produce", clusterOperation}
 	for _, k := range known {
 		if c.op == k {
 			return nil

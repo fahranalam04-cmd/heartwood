@@ -91,7 +91,11 @@ type report struct {
 }
 
 // currentMilestone is the milestone whose cells are run by default.
-const currentMilestone = 2
+const currentMilestone = 3
+
+// clusterOperation is the one operation that needs three brokers; it runs in the
+// cluster leg (hw-matrix -cluster), never against the single broker.
+const clusterOperation = "failover-produce"
 
 func findRepo() string {
 	dir, _ := os.Getwd()
@@ -279,6 +283,9 @@ func main() {
 				continue
 			}
 			if _, na := def.notApplicable(cdef.ID, odef.ID); na {
+				continue
+			}
+			if odef.ID == clusterOperation {
 				continue
 			}
 			if *opsFlag == "" && def.milestone(cdef.ID, odef.ID) > *milestone {
