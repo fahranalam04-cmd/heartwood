@@ -10,8 +10,9 @@ code was not typed by hand. What stands behind it is outside verification, not t
 the author: every client test must pass against real Apache Kafka before it counts
 against Heartwood; the wire codec is generated from Apache Kafka's own message
 definitions and checked against bytes recorded from real clients talking to real Kafka;
-Kafka's own `kafka-dump-log` reads the files Heartwood writes; and every checker in the
-repository has a deliberately broken variant that it is shown to catch.
+Kafka's own `kafka-dump-log` reads the files Heartwood writes; and each correctness
+checker (codec round trip, storage recovery, crash durability, determinism, exactly-once
+produce, committed offsets) has a deliberately broken variant that it is shown to catch.
 
 **Status: milestone 2 of 5.** A single-node broker: produce (idempotent or not), fetch
 with long polling, consumer groups with rebalancing, durable committed offsets, topic
