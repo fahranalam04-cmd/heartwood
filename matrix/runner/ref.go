@@ -108,6 +108,41 @@ func (r ref) seed(ctx context.Context, topic string, first, count, pad int, t0 i
 	return cl.ProduceSync(ctx, recs...).FirstErr()
 }
 
+// seedSpread writes records 0..count-1 across all partitions (by key hash).
+func (r ref) seedSpread(ctx context.Context, topic string, count, pad int) error {
+	cl, err := r.client()
+	if err != nil {
+		return err
+	}
+	defer cl.Close()
+	var recs []*kgo.Record
+	for i := 0; i < count; i++ {
+		recs = append(recs, &kgo.Record{Topic: topic, Key: []byte(recordKey(i)), Value: []byte(recordValue(topic, i, pad))})
+	}
+	return cl.ProduceSync(ctx, recs...).FirstErr()
+}
+
+// committed returns the offset a group has committed for partition 0 of a topic,
+// or -1 if it has none.
+func (r ref) committed(ctx context.Context, group, topic string) (int64, error) {
+	cl, err := r.client()
+	if err != nil {
+		return 0, err
+	}
+	defer cl.Close()
+	offsets, err := kadm.NewClient(cl).FetchOffsets(ctx, group)
+	if err != nil {
+		return 0, err
+	}
+	if o, ok := offsets.Lookup(topic, 0); ok {
+		if o.Err != nil {
+			return 0, o.Err
+		}
+		return o.At, nil
+	}
+	return -1, nil
+}
+
 // readAll reads every partition of the topic from the start. It keeps reading
 // until it has `want` records and a quiet period has passed (so surplus records
 // would be seen too), or until the limit.

@@ -11,11 +11,13 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
 )
 
 type args struct {
@@ -30,6 +32,9 @@ type args struct {
 	Start        string  `json:"start"`
 	ProduceAfter int     `json:"produce_after"`
 	Timestamps   []int64 `json:"timestamps"`
+	Group        string  `json:"group"`
+	Idempotent   bool    `json:"idempotent"`
+	Upto         int64   `json:"upto"`
 }
 
 type rec struct {
@@ -142,14 +147,163 @@ func main() {
 			offs = append(offs, o.Offset)
 		}
 		result(map[string]any{"offsets": offs})
+	case "group-rebalance":
+		groupRebalance(ctx, base, a)
+	case "commit-part":
+		// Read at least Upto records of partition 0, then commit exactly Upto.
+		cl := must(kgo.NewClient(append(base, kgo.ConsumerGroup(a.Group), kgo.ConsumeTopics(a.Topic),
+			kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.DisableAutoCommit())...))
+		seen := int64(0)
+		for seen < a.Upto {
+			fs := cl.PollFetches(ctx)
+			fail(ctx.Err())
+			fail(fs.Err())
+			fs.EachRecord(func(r *kgo.Record) { seen++ })
+		}
+		offsets := map[string]map[int32]kgo.EpochOffset{a.Topic: {0: {Epoch: -1, Offset: a.Upto}}}
+		var commitErr error
+		cl.CommitOffsetsSync(ctx, offsets, func(_ *kgo.Client, _ *kmsg.OffsetCommitRequest, resp *kmsg.OffsetCommitResponse, err error) {
+			commitErr = err
+			if err == nil {
+				for _, t := range resp.Topics {
+					for _, p := range t.Partitions {
+						if e := kerr.ErrorForCode(p.ErrorCode); e != nil {
+							commitErr = e
+						}
+					}
+				}
+			}
+		})
+		fail(commitErr)
+		cl.Close()
+		result(map[string]any{"committed": a.Upto})
+	case "resume":
+		cl := must(kgo.NewClient(append(base, kgo.ConsumerGroup(a.Group), kgo.ConsumeTopics(a.Topic),
+			kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.DisableAutoCommit())...))
+		defer cl.Close()
+		var got []rec
+		deadline := time.Now().Add(45 * time.Second)
+		for len(got) < a.Count && time.Now().Before(deadline) {
+			pctx, pcancel := context.WithTimeout(ctx, time.Second)
+			fs := cl.PollFetches(pctx)
+			pcancel()
+			for _, e := range fs.Errors() {
+				if !errors.Is(e.Err, context.DeadlineExceeded) {
+					fail(e.Err)
+				}
+			}
+			fs.EachRecord(func(r *kgo.Record) { got = append(got, rec{r.Offset, string(r.Key), string(r.Value)}) })
+		}
+		result(map[string]any{"records": got})
 	default:
 		fail(fmt.Errorf("unknown op %q", os.Args[1]))
 	}
 }
 
+// groupRebalance runs three members of one group in this process: A and B join,
+// then C joins, then A leaves. After each change it waits for the assignment to
+// settle and records who owns what. All the while every member consumes.
+func groupRebalance(ctx context.Context, base []kgo.Opt, a args) {
+	var mu sync.Mutex
+	owned := map[string]map[int32]bool{}
+	consumed := map[[2]int64]bool{}
+	clients := map[string]*kgo.Client{}
+	join := func(name string) {
+		mu.Lock()
+		owned[name] = map[int32]bool{}
+		mu.Unlock()
+		set := func(add bool) func(context.Context, *kgo.Client, map[string][]int32) {
+			return func(_ context.Context, _ *kgo.Client, m map[string][]int32) {
+				mu.Lock()
+				defer mu.Unlock()
+				for _, p := range m[a.Topic] {
+					if add {
+						owned[name][p] = true
+					} else {
+						delete(owned[name], p)
+					}
+				}
+			}
+		}
+		cl := must(kgo.NewClient(append(base, kgo.ConsumerGroup(a.Group), kgo.ConsumeTopics(a.Topic),
+			kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+			kgo.SessionTimeout(10*time.Second), kgo.HeartbeatInterval(time.Second), kgo.RebalanceTimeout(20*time.Second),
+			kgo.OnPartitionsAssigned(set(true)), kgo.OnPartitionsRevoked(set(false)), kgo.OnPartitionsLost(set(false)))...))
+		clients[name] = cl
+		go func() {
+			for {
+				fs := cl.PollFetches(ctx)
+				if fs.IsClientClosed() || ctx.Err() != nil {
+					return
+				}
+				mu.Lock()
+				fs.EachRecord(func(r *kgo.Record) { consumed[[2]int64{int64(r.Partition), r.Offset}] = true })
+				mu.Unlock()
+			}
+		}()
+	}
+	var phases []map[string][]int32
+	settle := func(live ...string) {
+		deadline := time.Now().Add(60 * time.Second)
+		stableSince := time.Time{}
+		for {
+			mu.Lock()
+			snap := map[string][]int32{}
+			total, ok := 0, true
+			seen := map[int32]bool{}
+			for _, name := range live {
+				for p := range owned[name] {
+					snap[name] = append(snap[name], p)
+					ok = ok && !seen[p]
+					seen[p] = true
+					total++
+				}
+				sort.Slice(snap[name], func(i, j int) bool { return snap[name][i] < snap[name][j] })
+				ok = ok && len(owned[name]) > 0
+			}
+			mu.Unlock()
+			if ok && total == int(a.Partitions) {
+				if stableSince.IsZero() {
+					stableSince = time.Now()
+				} else if time.Since(stableSince) > 1500*time.Millisecond {
+					phases = append(phases, snap)
+					return
+				}
+			} else {
+				stableSince = time.Time{}
+			}
+			if time.Now().After(deadline) {
+				fail(fmt.Errorf("assignment did not settle for members %v: %v", live, snap))
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	join("A")
+	join("B")
+	settle("A", "B")
+	join("C")
+	settle("A", "B", "C")
+	clients["A"].Close()
+	settle("B", "C")
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		mu.Lock()
+		n := len(consumed)
+		mu.Unlock()
+		if n >= a.Count || time.Now().After(deadline) {
+			clients["B"].Close()
+			clients["C"].Close()
+			result(map[string]any{"phases": phases, "consumed": n})
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func produce(ctx context.Context, base []kgo.Opt, a args, first, count int) int {
 	opts := append([]kgo.Opt{}, base...)
-	opts = append(opts, kgo.DisableIdempotentWrite())
+	if !a.Idempotent {
+		opts = append(opts, kgo.DisableIdempotentWrite())
+	}
 	switch a.Acks {
 	case 0:
 		opts = append(opts, kgo.RequiredAcks(kgo.NoAck()))

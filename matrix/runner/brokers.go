@@ -22,6 +22,7 @@ const (
 	kafkaRefPort      = 39095 // REF listener: the runner's own reader/writer, kept out of the captures
 	proxyPort         = 39192
 	heartwoodPort     = 39292
+	heartwoodProxy    = 39193 // Heartwood advertises this; clients reach it through the proxy too
 )
 
 // broker is a running broker under test.
@@ -225,11 +226,17 @@ log.segment.bytes=1073741824
 }
 
 // startHeartwood starts the broker under test on a fresh data directory.
-func startHeartwood(ctx context.Context, bin, runDir string) (*broker, error) {
+func startHeartwood(ctx context.Context, bin, runDir string, rec *recorder) (*broker, error) {
 	addr := fmt.Sprintf("127.0.0.1:%d", heartwoodPort)
-	b := &broker{name: "heartwood", nodeID: 1, bootstrap: addr, refAddr: addr}
+	front := fmt.Sprintf("127.0.0.1:%d", heartwoodProxy)
+	// As with Kafka, clients reach the broker through the proxy (the broker
+	// advertises the proxy's address), so the same faults can be injected on both
+	// legs. Heartwood has one listener, so the runner's own reader is told the
+	// advertised address as well and its traffic also passes through.
+	b := &broker{name: "heartwood", nodeID: 1, bootstrap: front, refAddr: addr}
 	launch := func() error {
-		cmd := exec.Command(bin, "start", "--listen", addr, "--data", filepath.Join(runDir, "heartwood-data"))
+		cmd := exec.Command(bin, "start", "--listen", addr, "--advertise", front,
+			"--group-initial-rebalance-delay-ms", "0", "--data", filepath.Join(runDir, "heartwood-data"))
 		lf, err := os.OpenFile(filepath.Join(runDir, "heartwood.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {
 			return err
@@ -252,6 +259,12 @@ func startHeartwood(ctx context.Context, bin, runDir string) (*broker, error) {
 		b.logFile.Close()
 		return launch()
 	}
+	p, err := startProxy(front, addr, rec)
+	if err != nil {
+		b.stop()
+		return nil, err
+	}
+	b.proxy = p
 	return b, nil
 }
 

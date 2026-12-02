@@ -28,6 +28,38 @@ type proxy struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	conns    map[net.Conn]bool
+	// Fault injection: while dropProduce is positive, a Produce response from the
+	// broker is not delivered; the client's connection is closed instead, as if
+	// the network had failed after the broker did the work. The client cannot
+	// know whether its batch was written and must retry.
+	dropProduce int
+	dropped     int
+}
+
+// armProduceDrops makes the proxy swallow the next n Produce responses.
+func (p *proxy) armProduceDrops(n int) {
+	p.mu.Lock()
+	p.dropProduce, p.dropped = n, 0
+	p.mu.Unlock()
+}
+
+// disarm stops the fault and reports how many Produce responses were swallowed.
+func (p *proxy) disarm() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dropProduce = 0
+	return p.dropped
+}
+
+func (p *proxy) shouldDrop(key int16) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if key != 0 || p.dropProduce <= 0 {
+		return false
+	}
+	p.dropProduce--
+	p.dropped++
+	return true
 }
 
 func startProxy(listen, upstream string, rec *recorder) (*proxy, error) {
@@ -124,6 +156,9 @@ func (p *proxy) serve(client net.Conn) {
 				mu.Unlock()
 				if ok {
 					p.rec.add("rsp", pd.key, pd.version, frame)
+					if p.shouldDrop(pd.key) {
+						return // the deferred signal closes both sides
+					}
 				}
 			}
 			if writeFrame(client, frame) != nil {

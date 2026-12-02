@@ -28,6 +28,9 @@ type cellArgs struct {
 	Start        string  `json:"start,omitempty"`
 	ProduceAfter int     `json:"produce_after,omitempty"`
 	Timestamps   []int64 `json:"timestamps,omitempty"`
+	Group        string  `json:"group,omitempty"`
+	Idempotent   bool    `json:"idempotent,omitempty"`
+	Upto         int64   `json:"upto,omitempty"`
 }
 
 type partInfo struct {
@@ -49,6 +52,10 @@ type driverResult struct {
 	Acked       int        `json:"acked"`
 	Records     []fetched  `json:"records"`
 	Offsets     []int64    `json:"offsets"`
+	// Group operations.
+	Phases    []map[string][]int `json:"phases"`    // per phase: member -> partitions it owns
+	Consumed  int                `json:"consumed"`  // distinct (partition, offset) pairs consumed by the group
+	Committed int64              `json:"committed"` // the offset the client committed
 }
 
 type client interface {
@@ -167,7 +174,16 @@ func (j javaTools) run(ctx context.Context, op string, a cellArgs) (driverResult
 		if err != nil {
 			return res, fmt.Errorf("kafka-topics --delete: %v: %s", err, tail(out, 400))
 		}
+	case "group-rebalance":
+		return j.groupRebalance(ctx, a)
+	case "commit-part":
+		return j.commitPart(ctx, a)
+	case "resume":
+		return j.resume(ctx, a)
 	case "produce":
+		if a.Idempotent {
+			return j.produceVerifiable(ctx, a)
+		}
 		if err := j.produce(ctx, a, a.First, a.Count); err != nil {
 			return res, err
 		}

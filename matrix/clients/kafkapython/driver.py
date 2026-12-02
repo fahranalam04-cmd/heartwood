@@ -26,7 +26,7 @@ def fail(msg):
 
 def produce(first, count):
     acks = a.get("acks", -1)
-    p = KafkaProducer(acks="all" if acks == -1 else acks, enable_idempotence=False,
+    p = KafkaProducer(acks="all" if acks == -1 else acks, enable_idempotence=bool(a.get("idempotent")),
                       compression_type=a.get("codec") or None, **base)
     pad = "x" * a.get("pad", 0)
     futures = [p.send(a["topic"], key=f"k-{i}".encode(), value=f"{a['topic']}-{i}-{pad}".encode())
@@ -101,5 +101,75 @@ elif op == "offset-for-timestamp":
         offs.append(r.offset if r is not None else -1)
     c.close()
     result({"offsets": offs})
+elif op == "group-rebalance":
+    # Three members of one group in this process: A and B join, then C, then A
+    # leaves. After each change, wait for the assignment to settle and record it.
+    topic, parts = a["topic"], a["partitions"]
+    consumers, consumed, phases = {}, set(), []
+
+    def join(name):
+        consumers[name] = KafkaConsumer(topic, group_id=a["group"], auto_offset_reset="earliest",
+                                        enable_auto_commit=False, session_timeout_ms=10000,
+                                        heartbeat_interval_ms=1000, max_poll_interval_ms=30000, **base)
+
+    def owned(name):
+        return {tp.partition for tp in consumers[name].assignment()}
+
+    def pump(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            for c in list(consumers.values()):
+                for tp, msgs in c.poll(timeout_ms=50).items():
+                    consumed.update((tp.partition, m.offset) for m in msgs)
+
+    def settle(*live):
+        deadline, stable = time.time() + 60, None
+        while True:
+            pump(0.2)
+            sets = [owned(n) for n in live]
+            total = sum(len(s) for s in sets)
+            ok = all(sets) and total == parts and len(set().union(*sets)) == parts
+            if ok and stable is None:
+                stable = time.time()
+            elif ok and time.time() - stable > 1.5:
+                phases.append({n: sorted(owned(n)) for n in live})
+                return
+            elif not ok:
+                stable = None
+            if time.time() > deadline:
+                fail(f"assignment did not settle for {live}: {[sorted(x) for x in sets]}")
+
+    join("A")
+    join("B")
+    settle("A", "B")
+    join("C")
+    settle("A", "B", "C")
+    consumers.pop("A").close()
+    settle("B", "C")
+    end = time.time() + 30
+    while len(consumed) < a["count"] and time.time() < end:
+        pump(0.2)
+    for c in consumers.values():
+        c.close()
+    result({"phases": phases, "consumed": len(consumed)})
+elif op in ("commit-part", "resume"):
+    c = KafkaConsumer(a["topic"], group_id=a["group"], auto_offset_reset="earliest", enable_auto_commit=False,
+                      session_timeout_ms=10000, **base)
+    want = a["upto"] if op == "commit-part" else a["count"]
+    got, end = [], time.time() + 60
+    while len(got) < want and time.time() < end:
+        for msgs in c.poll(timeout_ms=500).values():
+            for m in msgs:
+                if len(got) < want:
+                    got.append({"o": m.offset, "k": m.key.decode(), "v": m.value.decode()})
+    if len(got) < want:
+        fail(f"read only {len(got)} of {want} records")
+    if op == "commit-part":
+        from kafka.structs import OffsetAndMetadata
+        c.commit({TopicPartition(a["topic"], 0): OffsetAndMetadata(a["upto"], "", -1)})
+        c.close()
+        result({"committed": a["upto"]})
+    c.close()
+    result({"records": got})
 else:
     fail("unknown op " + op)

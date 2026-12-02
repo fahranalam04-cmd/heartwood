@@ -221,7 +221,8 @@ func main() {
 		}
 		b, err = startKafka(ctx, data, runDir, rec)
 	case "heartwood":
-		b, err = startHeartwood(ctx, *bin, runDir)
+		rec = newRecorder() // used for the version sweep and fault counts; never written as fixtures
+		b, err = startHeartwood(ctx, *bin, runDir, rec)
 	}
 	if err != nil {
 		fatal("%v", err)
@@ -326,7 +327,7 @@ func main() {
 		}
 		fmt.Printf("%-9s %-24s %-22s %v  %v\n", *target, "(storage format)", "kafka-dump-log", res["status"], detail)
 	}
-	if rec != nil {
+	if rec != nil && *target == "kafka" {
 		if *capture != "" {
 			if _, err := rec.write(*capture); err != nil {
 				fmt.Fprintln(os.Stderr, "capture:", err)

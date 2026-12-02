@@ -26,7 +26,7 @@ def fail(msg):
 
 def produce(first, count):
     conf = dict(base)
-    conf.update({"acks": a.get("acks", -1), "enable.idempotence": False,
+    conf.update({"acks": a.get("acks", -1), "enable.idempotence": bool(a.get("idempotent")),
                  "compression.type": a.get("codec") or "none"})
     p = Producer(conf)
     acked, errs = [0], []
@@ -113,5 +113,90 @@ elif op == "offset-for-timestamp":
         offs.append(r[0].offset)
     c.close()
     result({"offsets": offs})
+elif op == "group-rebalance":
+    # Three members of one group in this process: A and B join, then C, then A
+    # leaves. After each change, wait for the assignment to settle and record it.
+    topic, parts = a["topic"], a["partitions"]
+    owned, consumers, consumed, phases = {}, {}, set(), []
+
+    def join(name):
+        owned[name] = set()
+
+        def on_assign(_c, tps, name=name):
+            owned[name] |= {tp.partition for tp in tps}
+
+        def on_revoke(_c, tps, name=name):
+            owned[name] -= {tp.partition for tp in tps}
+        conf = dict(base)
+        conf.update({"group.id": a["group"], "auto.offset.reset": "earliest", "enable.auto.commit": False,
+                     "session.timeout.ms": 10000, "heartbeat.interval.ms": 1000, "max.poll.interval.ms": 30000})
+        c = Consumer(conf)
+        c.subscribe([topic], on_assign=on_assign, on_revoke=on_revoke, on_lost=on_revoke)
+        consumers[name] = c
+
+    def pump(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            for c in list(consumers.values()):
+                m = c.poll(0.05)
+                if m is not None and not m.error():
+                    consumed.add((m.partition(), m.offset()))
+
+    def settle(*live):
+        deadline, stable = time.time() + 60, None
+        while True:
+            pump(0.2)
+            sets = [owned[n] for n in live]
+            total = sum(len(s) for s in sets)
+            ok = all(sets) and total == parts and len(set().union(*sets)) == parts
+            if ok and stable is None:
+                stable = time.time()
+            elif ok and time.time() - stable > 1.5:
+                phases.append({n: sorted(owned[n]) for n in live})
+                return
+            elif not ok:
+                stable = None
+            if time.time() > deadline:
+                fail(f"assignment did not settle for {live}: {owned}")
+
+    join("A")
+    join("B")
+    settle("A", "B")
+    join("C")
+    settle("A", "B", "C")
+    consumers.pop("A").close()
+    settle("B", "C")
+    end = time.time() + 30
+    while len(consumed) < a["count"] and time.time() < end:
+        pump(0.2)
+    for c in consumers.values():
+        c.close()
+    result({"phases": phases, "consumed": len(consumed)})
+elif op in ("commit-part", "resume"):
+    conf = dict(base)
+    conf.update({"group.id": a["group"], "auto.offset.reset": "earliest", "enable.auto.commit": False,
+                 "session.timeout.ms": 10000})
+    c = Consumer(conf)
+    c.subscribe([a["topic"]])
+    want = a["upto"] if op == "commit-part" else a["count"]
+    got, end = [], time.time() + 60
+    while len(got) < want and time.time() < end:
+        m = c.poll(0.5)
+        if m is None:
+            continue
+        if m.error():
+            fail(m.error())
+        got.append({"o": m.offset(), "k": m.key().decode(), "v": m.value().decode()})
+    if len(got) < want:
+        fail(f"read only {len(got)} of {want} records")
+    if op == "commit-part":
+        # Commit exactly the requested offset, synchronously.
+        done = c.commit(offsets=[TopicPartition(a["topic"], 0, a["upto"])], asynchronous=False)
+        if done[0].error:
+            fail(done[0].error)
+        c.close()
+        result({"committed": a["upto"]})
+    c.close()
+    result({"records": got})
 else:
     fail("unknown op " + op)

@@ -61,7 +61,7 @@ func runCell(c *cell) error {
 		return cellProduce(c, 1, "")
 	case c.op == "produce-acks-all":
 		return cellProduce(c, -1, "")
-	case strings.HasPrefix(c.op, "produce-"):
+	case strings.HasPrefix(c.op, "produce-") && codecIDs[strings.TrimPrefix(c.op, "produce-")] != 0:
 		return cellProduce(c, -1, strings.TrimPrefix(c.op, "produce-"))
 	case c.op == "fetch-earliest":
 		return cellFetch(c, "earliest")
@@ -71,6 +71,12 @@ func runCell(c *cell) error {
 		return cellFetch(c, "offset")
 	case c.op == "offset-for-timestamp":
 		return cellOffsetForTimestamp(c)
+	case c.op == "group-rebalance":
+		return cellGroupRebalance(c)
+	case c.op == "commit-resume":
+		return cellCommitResume(c)
+	case c.op == "idempotent-produce":
+		return cellIdempotentProduce(c)
 	}
 	return fmt.Errorf("operation %s has no test yet", c.op)
 }
@@ -201,6 +207,7 @@ func cellFetch(c *cell, mode string) error {
 	}
 	a := c.args(topic)
 	a.Pad, a.Acks = fetchPad, -1
+	a.Group = "g-" + topic // only clients with no group-less consumer (KafkaJS) use it
 	firstOffset := 0
 	switch mode {
 	case "earliest":
