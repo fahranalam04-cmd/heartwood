@@ -29,6 +29,10 @@ type Config struct {
 	MaxRequestBytes int // a larger frame closes the connection before it is allocated
 	Core            core.Config
 	Logger          *slog.Logger
+	// In a cluster (Core.Peers has more than one node): where this node listens
+	// for the other nodes, and where it reaches each of them, by node id.
+	PeerListen string
+	PeerAddrs  map[int32]string
 }
 
 // Server is a running broker.
@@ -46,6 +50,9 @@ type Server struct {
 	wg     sync.WaitGroup
 
 	conns map[core.ConnID]*conn // owned by the loop
+
+	peerLn net.Listener
+	links  map[int32]*peerLink // outgoing links, by node id; read-only after Start
 }
 
 // conn is one client connection.
@@ -108,8 +115,17 @@ func Start(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s.ln = ln
+	if len(cfg.Core.Peers) > 1 {
+		if err := s.startPeers(); err != nil {
+			ln.Close()
+			s.node.Shutdown()
+			lock.Close()
+			return nil, err
+		}
+	}
 	s.log.Info("heartwood started", "listen", ln.Addr().String(), "data", cfg.DataDir,
-		"cluster_id", s.node.ClusterID(), "node_id", cfg.Core.NodeID, "recovery_ms", time.Since(began).Milliseconds())
+		"cluster_id", s.node.ClusterID(), "node_id", cfg.Core.NodeID, "nodes", max(len(cfg.Core.Peers), 1),
+		"recovery_ms", time.Since(began).Milliseconds())
 	go s.loop()
 	s.wg.Add(1)
 	go s.accept()
@@ -126,6 +142,9 @@ func (s *Server) now() core.Time {
 // Close stops the server and closes every log cleanly.
 func (s *Server) Close() error {
 	s.ln.Close()
+	if s.peerLn != nil {
+		s.peerLn.Close()
+	}
 	close(s.quit)
 	<-s.done
 	s.wg.Wait()
@@ -272,6 +291,10 @@ func (s *Server) loop() {
 		// The group-commit point: one sync covers everything appended above.
 		s.node.EndBatch(s.now())
 		for _, o := range s.node.TakeOutputs() {
+			if o.Kind == core.SendPeer {
+				s.sendPeer(o)
+				continue
+			}
 			c := s.conns[o.Conn]
 			if c == nil {
 				continue // the connection went away while its request was pending
@@ -292,6 +315,8 @@ func (s *Server) handle(ev any) {
 		delete(s.conns, e.c.id)
 		s.node.Handle(s.now(), core.ConnClosed{Conn: e.c.id})
 	case *core.Request:
+		s.node.Handle(s.now(), e)
+	case *core.PeerMessage:
 		s.node.Handle(s.now(), e)
 	}
 }

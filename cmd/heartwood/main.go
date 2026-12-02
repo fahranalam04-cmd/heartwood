@@ -57,6 +57,7 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   heartwood start [--listen host:port] [--advertise host:port] [--data dir] [--fsync always|interval=<ms>|never] [--config file]
+                  [--node-id n --cluster "1=host:port/host:port,2=...,3=..."]
   heartwood api-versions [--markdown]
   heartwood version
 
@@ -82,7 +83,41 @@ var options = []option{
 	{"max-message-bytes", "1048588", "largest record batch accepted"},
 	{"offsets-partitions", "8", "partitions of the __consumer_offsets topic; fixed when the topic is first created"},
 	{"group-initial-rebalance-delay-ms", "3000", "how long a new consumer group waits for more members before its first assignment"},
+	{"cluster", "", "every node of the cluster, the same list on every node: id=client-host:port/peer-host:port, comma separated (empty: a single-node broker)"},
+	{"peer-listen", "", "address to listen on for the other nodes (default: this node's peer address in --cluster)"},
+	{"election-timeout-ms", "1000", "base Raft election timeout; each timeout is drawn between one and two times this"},
+	{"heartbeat-ms", "100", "how often a leader contacts its followers"},
 	{"log-format", "text", "log output format: text or json"},
+}
+
+// clusterNodes parses --cluster into the nodes' client addresses (for the core)
+// and peer addresses (for the server).
+func clusterNodes(text string) ([]core.Peer, map[int32]string, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, nil, nil
+	}
+	var peers []core.Peer
+	addrs := map[int32]string{}
+	for _, item := range strings.Split(text, ",") {
+		bad := fmt.Errorf("--cluster: %q is not id=client-host:port/peer-host:port", item)
+		idText, rest, ok := strings.Cut(strings.TrimSpace(item), "=")
+		client, peer, ok2 := strings.Cut(rest, "/")
+		id, err := strconv.Atoi(idText)
+		if !ok || !ok2 || err != nil || id < 0 {
+			return nil, nil, bad
+		}
+		host, portText, err := net.SplitHostPort(client)
+		port, perr := strconv.Atoi(portText)
+		if _, _, err2 := net.SplitHostPort(peer); err != nil || perr != nil || err2 != nil || host == "" || port == 0 {
+			return nil, nil, bad
+		}
+		if _, dup := addrs[int32(id)]; dup {
+			return nil, nil, fmt.Errorf("--cluster: node %d is listed twice", id)
+		}
+		peers = append(peers, core.Peer{ID: int32(id), Host: host, Port: int32(port)})
+		addrs[int32(id)] = peer
+	}
+	return peers, addrs, nil
 }
 
 // settings resolves every option from, in increasing precedence: its default, the
@@ -152,7 +187,11 @@ func coreConfig(values map[string]string) (core.Config, error) {
 	cc.MaxMessageBytes = int(num("max-message-bytes"))
 	cc.OffsetsPartitions = int32(num("offsets-partitions"))
 	cc.GroupInitialRebalanceDelayMs = num("group-initial-rebalance-delay-ms")
+	cc.ElectionTimeoutMs, cc.HeartbeatMs = num("election-timeout-ms"), num("heartbeat-ms")
 	if err != nil {
+		return cc, err
+	}
+	if cc.Peers, _, err = clusterNodes(values["cluster"]); err != nil {
 		return cc, err
 	}
 	switch f := values["fsync"]; {
@@ -185,6 +224,22 @@ func coreConfig(values map[string]string) (core.Config, error) {
 		return cc, fmt.Errorf("--advertise: clients cannot connect to %s; when listening on every interface, set --advertise to an address they can reach", host)
 	}
 	cc.AdvertisedHost, cc.AdvertisedPort = host, int32(port)
+	if len(cc.Peers) > 0 {
+		// In a cluster the address clients are told is the one in the shared list.
+		found := false
+		for _, p := range cc.Peers {
+			if p.ID == cc.NodeID {
+				found = true
+				if values["advertise"] != "" && (p.Host != host || p.Port != int32(port)) {
+					return cc, fmt.Errorf("--advertise %s differs from this node's client address in --cluster (%s:%d)", advertise, p.Host, p.Port)
+				}
+				cc.AdvertisedHost, cc.AdvertisedPort = p.Host, p.Port
+			}
+		}
+		if !found {
+			return cc, fmt.Errorf("--cluster does not list this node (--node-id %d)", cc.NodeID)
+		}
+	}
 	return cc, nil
 }
 
@@ -202,7 +257,13 @@ func start(args []string) error {
 		handler = slog.NewJSONHandler(os.Stderr, nil)
 	}
 	logger := slog.New(handler)
-	srv, err := server.Start(server.Config{Listen: values["listen"], DataDir: values["data"], Core: cc, Logger: logger})
+	_, peerAddrs, _ := clusterNodes(values["cluster"])
+	peerListen := values["peer-listen"]
+	if peerListen == "" {
+		peerListen = peerAddrs[cc.NodeID]
+	}
+	srv, err := server.Start(server.Config{Listen: values["listen"], DataDir: values["data"], Core: cc, Logger: logger,
+		PeerListen: peerListen, PeerAddrs: peerAddrs})
 	if err != nil {
 		return err
 	}
