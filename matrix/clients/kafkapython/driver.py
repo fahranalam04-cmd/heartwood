@@ -60,6 +60,27 @@ elif op == "describe-topic":
 elif op == "delete-topic":
     KafkaAdminClient(**base).delete_topics([a["topic"]])
     result({})
+elif op == "failover-produce":
+    # One record at a time with kafka-python's idempotent producer while the harness
+    # kills the partition's leader. A record the client gives up on is sent again by
+    # the application, and reported as such.
+    p = KafkaProducer(acks="all", enable_idempotence=True, delivery_timeout_ms=15000, request_timeout_ms=5000, **base)
+    acked, resent = [], []
+    deadline = time.time() + 90
+    for i in range(a["count"]):
+        while True:
+            try:
+                p.send(a["topic"], key=f"k-{i}".encode(), value=f"{a['topic']}-{i}-".encode()).get(timeout=30)
+                break
+            except Exception as e:  # noqa: BLE001 - whatever the client raises, the record is sent again
+                if time.time() > deadline:
+                    fail(f"record {i} could not be produced: {e!r}")
+                resent.append(i)
+                time.sleep(0.2)
+        acked.append(i)
+        time.sleep(a.get("pace_ms", 0) / 1000)
+    p.close()
+    result({"acked_ids": acked, "resent": resent})
 elif op == "produce":
     result({"acked": produce(a.get("first", 0), a["count"])})
 elif op == "fetch":

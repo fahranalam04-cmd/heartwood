@@ -68,6 +68,30 @@ elif op == "delete-topic":
     adm = AdminClient(base)  # keep a reference: the future dies with the client
     adm.delete_topics([a["topic"]])[a["topic"]].result(30)
     result({})
+elif op == "failover-produce":
+    # One record at a time with librdkafka's idempotent producer while the harness
+    # kills the partition's leader. A record the client gives up on is sent again by
+    # the application, and reported as such.
+    conf = dict(base)
+    conf.update({"acks": -1, "enable.idempotence": True, "message.timeout.ms": 15000})
+    p = Producer(conf)
+    acked, resent = [], []
+    deadline = time.time() + 90
+    for i in range(a["count"]):
+        while True:
+            errs = []
+            p.produce(a["topic"], key=f"k-{i}".encode(), value=f"{a['topic']}-{i}-".encode(),
+                      on_delivery=lambda err, _m, errs=errs: errs.append(err) if err else None)
+            left = p.flush(30)
+            if not errs and not left:
+                break
+            if time.time() > deadline:
+                fail(f"record {i} could not be produced: {errs[:1]} unflushed={left}")
+            resent.append(i)
+            time.sleep(0.2)
+        acked.append(i)
+        time.sleep(a.get("pace_ms", 0) / 1000)
+    result({"acked_ids": acked, "resent": resent})
 elif op == "produce":
     result({"acked": produce(a.get("first", 0), a["count"])})
 elif op == "fetch":

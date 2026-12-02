@@ -23,6 +23,7 @@ import (
 
 type args struct {
 	Bootstrap    string  `json:"bootstrap"`
+	PaceMs       int     `json:"pace_ms"`
 	Topic        string  `json:"topic"`
 	Partitions   int32   `json:"partitions"`
 	Acks         int     `json:"acks"`
@@ -62,7 +63,7 @@ func main() {
 	}
 	var a args
 	fail(json.Unmarshal([]byte(os.Args[2]), &a))
-	brokers := []string{a.Bootstrap}
+	brokers := strings.Split(a.Bootstrap, ",")
 	switch os.Args[1] {
 	case "create-topic":
 		adm := must(sarama.NewClusterAdmin(brokers, config()))
@@ -93,6 +94,37 @@ func main() {
 		result(map[string]any{})
 	case "produce":
 		result(map[string]any{"acked": produce(brokers, a, a.First, a.Count)})
+	case "failover-produce":
+		// One record at a time with Sarama's idempotent producer while the harness
+		// kills the partition's leader. A record Sarama gives up on is sent again by
+		// the application, and reported as such.
+		cfg := config()
+		cfg.Producer.Idempotent = true
+		cfg.Producer.RequiredAcks = sarama.WaitForAll
+		cfg.Producer.Retry.Max = 20
+		cfg.Producer.Retry.Backoff = 250 * time.Millisecond
+		cfg.Net.MaxOpenRequests = 1
+		p := must(sarama.NewSyncProducer(brokers, cfg))
+		acked, resent := []int{}, []int{}
+		deadline := time.Now().Add(90 * time.Second)
+		for i := 0; i < a.Count; i++ {
+			for {
+				_, _, err := p.SendMessage(&sarama.ProducerMessage{Topic: a.Topic,
+					Key: sarama.StringEncoder(fmt.Sprintf("k-%d", i)), Value: sarama.StringEncoder(fmt.Sprintf("%s-%d-", a.Topic, i))})
+				if err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					fail(err)
+				}
+				resent = append(resent, i)
+				time.Sleep(200 * time.Millisecond)
+			}
+			acked = append(acked, i)
+			time.Sleep(time.Duration(a.PaceMs) * time.Millisecond)
+		}
+		p.Close()
+		result(map[string]any{"acked_ids": acked, "resent": resent})
 	case "fetch":
 		c := must(sarama.NewConsumer(brokers, config()))
 		defer c.Close()

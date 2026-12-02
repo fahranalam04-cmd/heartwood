@@ -22,6 +22,7 @@ import (
 
 type args struct {
 	Bootstrap    string  `json:"bootstrap"`
+	PaceMs       int     `json:"pace_ms"`
 	Topic        string  `json:"topic"`
 	Partitions   int32   `json:"partitions"`
 	Acks         int     `json:"acks"`
@@ -51,7 +52,7 @@ func main() {
 	fail(json.Unmarshal([]byte(os.Args[2]), &a))
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	base := []kgo.Opt{kgo.SeedBrokers(a.Bootstrap), kgo.ClientID("hw-franz-go")}
+	base := []kgo.Opt{kgo.SeedBrokers(strings.Split(a.Bootstrap, ",")...), kgo.ClientID("hw-franz-go")}
 	switch os.Args[1] {
 	case "create-topic":
 		cl := must(kgo.NewClient(base...))
@@ -90,6 +91,27 @@ func main() {
 		result(map[string]any{})
 	case "produce":
 		result(map[string]any{"acked": produce(ctx, base, a, a.First, a.Count)})
+	case "failover-produce":
+		// One record at a time, acks=all, idempotent (franz-go's default), while the
+		// harness kills the partition's leader. A record the client gives up on is
+		// sent again by the application, and reported as such.
+		cl := must(kgo.NewClient(append(base, kgo.RequiredAcks(kgo.AllISRAcks()), kgo.RecordDeliveryTimeout(15*time.Second))...))
+		defer cl.Close()
+		acked, resent := []int{}, []int{}
+		for i := 0; i < a.Count; i++ {
+			for {
+				rec := &kgo.Record{Topic: a.Topic, Key: []byte(fmt.Sprintf("k-%d", i)), Value: []byte(fmt.Sprintf("%s-%d-", a.Topic, i))}
+				if err := cl.ProduceSync(ctx, rec).FirstErr(); err == nil {
+					break
+				}
+				fail(ctx.Err())
+				resent = append(resent, i)
+				time.Sleep(200 * time.Millisecond)
+			}
+			acked = append(acked, i)
+			time.Sleep(time.Duration(a.PaceMs) * time.Millisecond)
+		}
+		result(map[string]any{"acked_ids": acked, "resent": resent})
 	case "fetch":
 		var off kgo.Offset
 		switch a.Start {

@@ -31,6 +31,7 @@ type cellArgs struct {
 	Group        string  `json:"group,omitempty"`
 	Idempotent   bool    `json:"idempotent,omitempty"`
 	Upto         int64   `json:"upto,omitempty"`
+	PaceMs       int     `json:"pace_ms,omitempty"`
 }
 
 type partInfo struct {
@@ -56,6 +57,10 @@ type driverResult struct {
 	Phases    []map[string][]int `json:"phases"`    // per phase: member -> partitions it owns
 	Consumed  int                `json:"consumed"`  // distinct (partition, offset) pairs consumed by the group
 	Committed int64              `json:"committed"` // the offset the client committed
+	// The failover cell: the numbers of the records the client got acknowledged, and
+	// of those its application code had to send again after the library gave up.
+	AckedIDs []int `json:"acked_ids"`
+	Resent   []int `json:"resent"`
 }
 
 type client interface {
@@ -168,6 +173,25 @@ func (j javaTools) run(ctx context.Context, op string, a cellArgs) (driverResult
 				l = -1
 			}
 			res.Partitions = append(res.Partitions, partInfo{p, l})
+		}
+	case "failover-produce":
+		// Kafka's VerifiableProducer at a steady rate. It reports every send and
+		// never retries, so what it reports as acknowledged is exactly what must be
+		// in the log, and sends that fail while the leader is gone are simply not
+		// acknowledged.
+		out, _ := j.tool(ctx, "", "org.apache.kafka.tools.VerifiableProducer", "--bootstrap-server", a.Bootstrap,
+			"--topic", a.Topic, "--max-messages", strconv.Itoa(a.Count), "--acks", "-1",
+			"--throughput", strconv.Itoa(1000/max(a.PaceMs, 1)), "--value-prefix", strconv.Itoa(verifiablePrefix))
+		for _, line := range strings.Split(out, "\n") {
+			var e vEvent
+			if json.Unmarshal([]byte(strings.TrimSpace(line)), &e) == nil && e.Name == "producer_send_success" {
+				if i, ok := verifiableIndex(refRecord{Value: e.Value}); ok {
+					res.AckedIDs = append(res.AckedIDs, i)
+				}
+			}
+		}
+		if len(res.AckedIDs) == 0 {
+			return res, fmt.Errorf("kafka VerifiableProducer reported no successful send: %s", tail(stripLog4jNoise(out), 600))
 		}
 	case "delete-topic":
 		out, err := j.tool(ctx, "", "org.apache.kafka.tools.TopicCommand", append(bs, "--delete", "--topic", a.Topic)...)

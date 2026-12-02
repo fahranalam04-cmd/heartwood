@@ -132,3 +132,36 @@ func TestOffsetsDecoderPattern(t *testing.T) {
 		}
 	}
 }
+
+func TestFailoverChecker(t *testing.T) {
+	log := func(ids ...int) []string {
+		var out []string
+		for _, i := range ids {
+			out = append(out, recordKey(i))
+		}
+		return out
+	}
+	var all []int
+	for i := 0; i < failoverCount; i++ {
+		all = append(all, i)
+	}
+	if err := judgeFailover(log(all...), append([]int(nil), all...), nil, true); err != nil {
+		t.Fatalf("a correct failover was rejected: %v", err)
+	}
+	// An application-level resend may duplicate; that is allowed, and only that.
+	withDup := append(log(all...), recordKey(17))
+	if err := judgeFailover(withDup, append([]int(nil), all...), []int{17}, true); err != nil {
+		t.Fatalf("a duplicate of a record the application sent twice was rejected: %v", err)
+	}
+	wantErr(t, "a duplicate nobody asked for", judgeFailover(withDup, append([]int(nil), all...), nil, true), "never sent it again")
+	wantErr(t, "an acknowledged record is missing", judgeFailover(log(all[:200]...), append([]int(nil), all...), nil, true), "is not in the log")
+	wantErr(t, "the client stopped at the failover", judgeFailover(log(all...), append([]int(nil), all[:100]...), nil, false), "did not recover")
+	wantErr(t, "not every record got through", judgeFailover(log(all...), append([]int(nil), all[1:]...), nil, true), "did not carry on")
+	wantErr(t, "a gap in the offsets", judgeFailover(append(log(all...), "<offset 9 after 300 records>"), append([]int(nil), all...), nil, true), "gap")
+	// Without retries (Kafka's VerifiableProducer) losing sends during the failover is
+	// expected, as long as later ones got through.
+	some := append(append([]int(nil), all[:90]...), all[150:]...)
+	if err := judgeFailover(log(some...), some, nil, false); err != nil {
+		t.Fatalf("a client without retries that recovered was rejected: %v", err)
+	}
+}

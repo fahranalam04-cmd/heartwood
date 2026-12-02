@@ -127,6 +127,8 @@ func main() {
 	dumpLog := flag.Bool("dump-log", false, "heartwood leg: afterwards, have Kafka's kafka-dump-log verify segment and index files Heartwood wrote")
 	unsafeKafka := flag.Bool("unsafe-kafka-ops", false, "on Windows, also run against Kafka the operations marked ci-linux (they may shut Kafka down)")
 	bin := flag.String("heartwood-bin", "", "heartwood binary (default: build ./cmd/heartwood)")
+	clusterMode := flag.Bool("cluster", false, "start three nodes of -target instead of one and run the failover cells")
+	chaosKills := flag.Int("chaos", 0, "heartwood only: start three nodes and run the chaos test with this many hard kills")
 	flag.Parse()
 
 	repo := findRepo()
@@ -214,6 +216,11 @@ func main() {
 		if out, berr := build.CombinedOutput(); berr != nil {
 			fatal("build heartwood: %v: %s", berr, out)
 		}
+	}
+	if *clusterMode || *chaosKills > 0 {
+		code := clusterLeg(ctx, *target, data, runDir, *bin, repo, &def, rep, *reportPath, runID, *clientsFlag, *chaosKills, *keep, want)
+		stop()
+		os.Exit(code)
 	}
 	var rec *recorder
 	var b *broker

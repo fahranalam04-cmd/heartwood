@@ -4,7 +4,7 @@ const { Kafka, CompressionTypes, logLevel } = require('kafkajs');
 
 const op = process.argv[2];
 const a = JSON.parse(process.argv[3]);
-const kafka = new Kafka({ clientId: 'hw-kafkajs', brokers: [a.bootstrap], logLevel: logLevel.NOTHING });
+const kafka = new Kafka({ clientId: 'hw-kafkajs', brokers: a.bootstrap.split(','), logLevel: logLevel.NOTHING });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const result = (d) => { console.log('RESULT ' + JSON.stringify(d)); process.exit(0); };
@@ -53,6 +53,37 @@ async function produce(first, count) {
     await admin.deleteTopics({ topics: [a.topic] });
     await admin.disconnect();
     result({});
+  } else if (op === 'failover-produce') {
+    // One record at a time with KafkaJS's idempotent producer while the harness
+    // kills the partition's leader. A record the client gives up on is sent again
+    // by the application (with a fresh producer), and reported as such.
+    const make = async () => {
+      const p = kafka.producer({ idempotent: true, maxInFlightRequests: 1, retry: { retries: 12, initialRetryTime: 200 } });
+      await p.connect();
+      return p;
+    };
+    let producer = await make();
+    const acked = [];
+    const resent = [];
+    const deadline = Date.now() + 90000;
+    for (let i = 0; i < a.count; i++) {
+      for (;;) {
+        try {
+          await producer.send({ topic: a.topic, acks: -1, messages: [{ key: `k-${i}`, value: `${a.topic}-${i}-` }] });
+          break;
+        } catch (e) {
+          if (Date.now() > deadline) fail(e);
+          resent.push(i);
+          try { await producer.disconnect(); } catch (_) { /* it is being replaced */ }
+          await sleep(200);
+          producer = await make();
+        }
+      }
+      acked.push(i);
+      await sleep(a.pace_ms || 0);
+    }
+    await producer.disconnect();
+    result({ acked_ids: acked, resent });
   } else if (op === 'produce') {
     result({ acked: await produce(a.first || 0, a.count) });
   } else if (op === 'offset-for-timestamp') {
