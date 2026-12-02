@@ -535,7 +535,7 @@ func TestOffsetForLeaderEpoch(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		h.produce("t", 0, testBatch("e0", 2, int64(i))) // offsets 0..7 in epoch 0
 	}
-	h.restart() // epoch 1 begins at offset 8
+	h.restart()                              // epoch 1 begins at offset 8
 	h.produce("t", 0, testBatch("e1", 3, 9)) // offsets 8..10
 	ask := func(current, epoch int32, topic string, partition int32) kmsg.OffsetForLeaderEpochResponseEpochEndOffset {
 		req := &kmsg.OffsetForLeaderEpochRequest{ReplicaId: -1, Topics: []kmsg.OffsetForLeaderEpochRequestOffsetForLeaderTopic{{Topic: topic,
