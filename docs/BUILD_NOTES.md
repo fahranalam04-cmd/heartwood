@@ -208,3 +208,16 @@ observation only shows that this node is behind. It now answers
 Two things made the simulator find it within minutes of existing: the readers do not
 only ask the node they believe is the coordinator, and invariant 4 is stated against
 what the client was *told* before it asked, not against the broker's own state.
+
+**17. Two planted bugs the checker barely sees, and why that is a finding and not a gap.**
+Seven bugs are planted behind test-only flags. Five are caught often, each by the
+invariant it was written to break. Two are not. Removing the "commit only in your own
+term" rule is never detected: in this design a new leader's marker is sent in the same
+message as the older entries it protects, so a follower's acknowledgement always covers
+both, and the rule is never the one that decides. I tried to make it bite by sending
+entries in small messages; it still did not. Removing the term check from replication is
+caught in only a few runs in a hundred: a leader that cannot reach a quorum steps down
+within two election timeouts, so a stale leader rarely lives long enough to be believed.
+Both rows stay in the README table with their real rates. A table of planted bugs in
+which everything scores 100% would say more about the choice of bugs than about the
+checker.

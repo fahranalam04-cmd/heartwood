@@ -13,12 +13,15 @@ Kafka's own `kafka-dump-log` reads the files Heartwood writes; and each correctn
 checker (codec round trip, storage recovery, crash durability, determinism, exactly-once
 produce, committed offsets) has a deliberately broken variant that it is shown to catch.
 
-**Status: milestone 2 of 5.** A single-node broker: produce (idempotent or not), fetch
-with long polling, consumer groups with rebalancing, durable committed offsets, topic
-create, describe and delete, offset lookup. Not yet: replication, multi-node clusters and
-the fault simulator (milestone 3); benchmarks against Kafka (milestone 4); metrics,
-console, container images (milestone 5). Transactions are a stretch goal. The broker
-advertises only what it implements, so a client finds out in the handshake.
+**Status: milestone 3 of 5.** A broker that runs alone or as a cluster: every partition
+and the cluster's metadata are replicated with Raft, a produce with `acks=all` is
+answered once a quorum holds it durably, and clients fail over by themselves when a
+leader dies. Idempotent produce, long-poll fetch, consumer groups with durable committed
+offsets, topic create, describe and delete, offset lookup. A deterministic simulator runs
+whole clusters under injected faults, with a checker and planted bugs. Not yet:
+benchmarks against Kafka (milestone 4); metrics, console, container images (milestone
+5). Transactions are a stretch goal. The broker advertises only what it implements, so
+a client finds out in the handshake.
 
 ## Quickstart (about a minute)
 
@@ -40,6 +43,19 @@ kafka-console-consumer.sh --bootstrap-server 127.0.0.1:9092 --topic demo \
     --group demo-group --from-beginning --max-messages 1
 kafka-consumer-groups.sh --bootstrap-server 127.0.0.1:9092 --describe --group demo-group
 ```
+
+A three-node cluster is the same binary started three times with the same `--cluster`
+list (each entry is `id=client-address/peer-address`):
+
+```sh
+C="1=127.0.0.1:9092/127.0.0.1:9192,2=127.0.0.1:9093/127.0.0.1:9193,3=127.0.0.1:9094/127.0.0.1:9194"
+./heartwood start --node-id 1 --listen 127.0.0.1:9092 --cluster "$C" --data ./data-1 &
+./heartwood start --node-id 2 --listen 127.0.0.1:9093 --cluster "$C" --data ./data-2 &
+./heartwood start --node-id 3 --listen 127.0.0.1:9094 --cluster "$C" --data ./data-3 &
+kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --create --topic demo3 --partitions 3 --replication-factor 3
+```
+
+Kill any one of the three and clients carry on; start it again and it catches up.
 
 `heartwood start --help` lists every option; `heartwood api-versions` prints what it
 serves.
@@ -65,6 +81,10 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 | Single-node crash durability, `fsync=always` | @CR_TRIALS@ crash trials, @CR_ACKED@ acknowledged batches, 0 lost; with `fsync=never` the same checker reports losses in @CR_NEG@ of @CR_NEG_T@ trials [9] |
 | Idempotent producer, single node | @IDEM_TRIALS@ trials, @IDEM_BATCHES@ batches and @IDEM_RETRIES@ retried sends through crashes: every sequence in the log exactly once, in order; with deduplication switched off the same check fails in @IDEM_NEG@ of @IDEM_NEG_T@ trials [13] |
 | Committed offsets, single node, with compaction running | @OFF_TRIALS@ crash trials: no acknowledged commit lost or regressed; with `fsync=never` the same check fires in @OFF_NEG@ of @OFF_NEG_T@ [14] |
+| **Simulator campaign (gate G3)**: whole clusters under crashes with lost and torn writes, partitions, message loss, duplication, delay and reordering, slow disks; seven invariants checked | @SIM_SEEDS@ seeds over @SIM_PROFILES@ cluster profiles, @SIM_OPS@ client operations, @SIM_FAULTS@ faults injected: @SIM_VIOL@ seeds with an invariant violation, @SIM_STUCK@ that did not converge after healing [15] |
+| ... its negative controls: seven bugs planted behind test-only flags, same seeds | see the table below [16] |
+| Determinism of whole clusters | @SIMDET_PAIRS@ (profile, seed) pairs each run twice, @SIMDET_EVENTS@ events per pass: @SIMDET_DIFF@ differing; the planted map-order dependence is noticed in @SIMDET_NEG@ of @SIMDET_PAIRS@ [17] |
+| **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | @CHAOS_KILLS@ kills, @CHAOS_ACKED@ records acknowledged, @CHAOS_LOST@ lost, @CHAOS_DUP@ duplicates, @CHAOS_UNKNOWN@ sends with unknown outcome; the group consumed all but @CHAOS_MISSED@ of the acknowledged records [18] |
 | Determinism of the core | @DET_SEEDS@ seeds x @DET_STEPS@ steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in @DET_NEG@ of @DET_NEG_T@ seeds [10] |
 
 1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run @CI_RUN@ at commit `@CI_SHA@`, in which @CI_PASSED@ cells passed on both brokers and @CI_FAILED@ failed.
@@ -81,6 +101,26 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 12. `reports/matrix.json`, `legs.kafka.extras.idempotence-negative-control` and `legs.heartwood.extras.idempotence-negative-control`.
 13. `reports/core.json`, `idempotent_producer` and `idempotent_producer_negative_control` (simulated disk).
 14. `reports/core.json`, `committed_offsets_crash` (simulated disk).
+15. `reports/sim.json`, `campaign` (per profile: parameters, seeds, operations, faults, violations).
+16. `reports/sim.json`, `planted_bugs`.
+17. `reports/sim.json`, `determinism` and `determinism_negative_control`.
+18. `reports/matrix.json`, `legs.heartwood.extras.chaos`. The Linux CI variant with network partitions is not written yet.
+
+Planted bugs: how often a checker invariant fired over the first @PLANT_SEEDS@ seeds of
+each profile (the same seeds the campaign uses), and which invariants. A run that only
+failed to converge is not counted as a detection. Invariants: 1 no acknowledged record
+lost, 2 offsets gap-free and ordered as acknowledged, 3 no duplicates from an idempotent
+producer, 4 committed offsets never regress, 5 one leader per term, 6 replicas'
+committed prefixes agree, 7 a crash forgets nothing acknowledged, 8 a node failed an
+internal check.
+
+@PLANT_TABLE@
+
+Two rows are low on purpose and are left in: they are facts about the design, explained
+in `docs/DESIGN.md` 6.9. A leader's marker always travels with the entries it protects,
+so removing the own-term commit rule changes nothing observable; and a stale leader
+steps down within two election timeouts, which leaves little time for a missing term
+check to do damage.
 
 The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 
@@ -116,17 +156,28 @@ from the handler table.
 - **Storage** keeps record batches exactly as produced, in Kafka's own segment and index
   formats, with CRC-32C checked on write and on recovery, group commit, and recovery that
   cuts a torn tail and nothing else.
+- **Replication** is Raft, one group per partition plus one for metadata, with the
+  partition's own log as the Raft log: entries are the record batches, and a new leader's
+  no-op is a zero-width epoch marker, so offsets stay exactly what Kafka's would be.
+- **The simulator** (`internal/sim`) runs N cores on N simulated disks from one seed, and
+  is held to the same no-clock, no-goroutine, no-map-order rules as the core.
 - **Groups and offsets** are records in `__consumer_offsets`, in Kafka's own formats, and
   the idempotent producer's memory is derived from the partition log itself, so both
   survive a restart for the same reason the records do.
 
 [`docs/DESIGN.md`](docs/DESIGN.md) is the full design, including the parts not built yet
-(Raft replication, the simulator). [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
+(metrics, the console, the browser build). [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
 records what went wrong during the build and how each problem was found.
 
 ## Limits, stated plainly
 
-- One node. No replication and no transactions yet.
+- No transactions yet.
+- A cluster's node list is fixed when it is first started, and every partition is
+  replicated on every node: a topic asked for with a smaller replication factor gets the
+  cluster size (and says so), a larger one is refused. No reassignment.
+- A replica that falls behind the oldest record its leader still has (retention ran while
+  it was down) cannot catch up; that needs the equivalent of a snapshot install.
+- The offsets log is compacted on a single node only; in a cluster it grows.
 - Consumer groups speak the classic protocol only. A member with a static
   `group.instance.id` is treated as an ordinary member, offsets of long-empty groups never
   expire, and groups cannot be deleted.

@@ -105,7 +105,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -115,6 +115,11 @@ jobs:
       - name: Regenerate the test-derived reports at scale
         env:
           HEARTWOOD_RECOVERY_SCALE: ${{ inputs.recovery_scale }}
+          # A tenth of the campaign the committed report was made with: enough to
+          # show the simulator finds nothing on Linux either, within a runner's time.
+          HEARTWOOD_SIM_SEEDS: "1000"
+          HEARTWOOD_SIM_PLANT_SEEDS: "50"
+          HEARTWOOD_SIM_DET_SEEDS: "20"
         run: scripts/reports.sh
       - uses: actions/upload-artifact@v4
         with:

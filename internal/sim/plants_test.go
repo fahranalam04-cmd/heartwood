@@ -143,11 +143,14 @@ func TestCampaign(t *testing.T) {
 		for _, e := range examples {
 			t.Errorf("%s %s", prof.Name, e)
 		}
+		// Written after every profile, so that an interrupted campaign leaves what
+		// it finished (marked incomplete) rather than nothing.
+		report["profiles"] = profiles
+		report["complete"] = len(profiles) == len(Profiles)
+		report["total"] = map[string]any{"seeds": totalSeeds, "client_operations_completed": totalOps, "faults_injected": totalFaults,
+			"seeds_with_invariant_violations": totalViolations, "seeds_not_converged_after_healing": totalStuck}
+		testreport.Section(t, "sim", "campaign", report)
 	}
-	report["profiles"] = profiles
-	report["total"] = map[string]any{"seeds": totalSeeds, "client_operations_completed": totalOps, "faults_injected": totalFaults,
-		"seeds_with_invariant_violations": totalViolations, "seeds_not_converged_after_healing": totalStuck}
-	testreport.Section(t, "sim", "campaign", report)
 }
 
 // TestPlantedBugs runs every planted bug over the first HEARTWOOD_SIM_PLANT_SEEDS

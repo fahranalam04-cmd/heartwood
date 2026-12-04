@@ -30,7 +30,7 @@ Non-goals:
 
 ## 2. The central decision: a deterministic, event-driven core
 
-Status: implemented for the single-node broker (M1). The simulator that exploits it is M3.
+Status: implemented (M1); the simulator that exploits it, M3 (section 9).
 
 ### 2.1 Shape
 
@@ -311,7 +311,7 @@ that batch's first offset instead of the exact record.
 
 ## 5. Metadata
 
-Status: single-node form implemented (M1). Replicated in M3 without changing its users.
+Status: implemented; replicated since M3 (section 6.5).
 
 Cluster metadata (topics, their ids, partition counts, configs; in M3 replica assignments
 and node registrations; in M2 producer-id blocks) is a state machine fed by a log of
@@ -328,8 +328,7 @@ the same name cannot confuse old data with new.
 
 ## 6. Replication
 
-Status: milestone 3, in progress. The checklist at the end of this section (6.9) says
-what is built; everything above it is the design the code follows.
+Status: implemented (M3), with the limits listed in 6.9 and section 13.
 
 ### 6.1 Layout
 
@@ -542,13 +541,13 @@ See section 9.
 - [x] core: coordinator load and unload on leadership change; OffsetFetch read barrier
 - [x] simulator: network, faults, clients, checker; cluster determinism test
 - [x] planted bugs (seven) and campaign tests; 3,000 runs clean before the full campaign
-- [ ] the full campaign of 10,000 seeds per profile, and planted-bug rates, in `reports/sim.json`
+- [x] the full campaign of 10,000 seeds per profile, and planted-bug rates, in `reports/sim.json`
 - [ ] compaction in multi-voter groups (6.6 items 3 and 4): not enabled; the offsets
       log of a cluster grows until it is
 - [x] server: peer transport, `--cluster`; three servers on loopback (`TestThreeNodeCluster`)
-- [ ] real-process chaos test; the six failover cells (runner: three-node launchers for
-      Heartwood and for Kafka; the Kafka launcher may run on the laptop only briefly,
-      alone, under the benchmark lock, with 2.5 GB free and 128 to 256 MB heaps)
+- [x] real-process chaos test; the six failover cells, proven against a three-broker
+      Kafka first (on the laptop the Kafka cluster runs only briefly, alone, under the
+      benchmark lock, with 2.5 GB free and 128 to 256 MB heaps: `scripts/cluster.sh`)
 - [ ] not planned for this milestone: replication factor below cluster size, changing
       membership, a follower that has fallen behind the leader's log start (it needs the
       equivalent of a snapshot install; until then it stays behind and says so in its log)
@@ -562,7 +561,7 @@ timeouts, which leaves a narrow window for its messages to do harm.
 
 ## 7. Consumer groups and offsets
 
-Status: implemented (M2) for one node. Coordinator fail-over arrives with M3.
+Status: implemented (M2); coordinator fail-over since M3 (section 6.5).
 
 The classic group protocol (JoinGroup, SyncGroup, Heartbeat, LeaveGroup), which every
 client in the matrix uses by default. It is a state machine in the core
@@ -636,7 +635,7 @@ the answer to truncation, since a node that truncates is a follower and holds no
 
 ## 9. Simulator and checker (milestone 3), browser build (M5 plan)
 
-Status: milestone 3, in progress (checklist in 6.9).
+Status: implemented (M3). Results are in `reports/sim.json` and the README.
 
 `internal/sim` owns N cores, N `memfs` disks, a virtual clock and one seeded generator.
 It is itself held to the determinism rules of 2.2 (`detlint` covers it): no goroutines, no
@@ -725,6 +724,10 @@ Status: implemented (M1).
 
 - One loop goroutine owns the core. Each connection has a reader goroutine (frame, decode,
   post event, wait for its turn) and a writer goroutine (encode, write).
+- In a cluster, each node dials every other node and sends on that link only; what it
+  receives arrives on the links the others dialled. A link has a bounded queue and is
+  best effort: a full queue or a dead connection drops messages and Raft retries. Peer
+  messages are generated codecs like everything else on the wire.
 - Frames larger than `socket.request.max.bytes` close the connection before allocation.
 - A request for an API or version that is not served gets the protocol's
   `UNSUPPORTED_VERSION` answer where one exists (ApiVersions); otherwise the connection
@@ -755,11 +758,26 @@ Status: implemented (M1).
 - Decompress on the broker, to validate inner records and compact any topic.
 - Dynamic membership and partition reassignment.
 
-## 13. Known limits of the current build (milestone 2)
+## 13. Known limits of the current build (milestone 3)
 
 Stated here so that nobody has to discover them:
 
-- One node. No replication and no transactions yet; their API keys are not advertised.
+- No transactions; their API keys are not advertised.
+- Cluster membership is static and every node replicates every partition (6.1): no
+  per-topic replica sets, no reassignment, no adding or removing nodes.
+- A follower that has fallen behind the leader's log start cannot be caught up (it needs
+  a snapshot install); it stays behind and the leader logs it.
+- The offsets log is compacted only in single-voter groups (6.6); in a cluster it grows.
+- The metadata log is never trimmed (no snapshots of the image).
+- Metadata responses list every node as in-sync: Heartwood commits by quorum and keeps
+  no ISR.
+- A deposed leader that has not noticed yet can serve Fetch and ListOffsets from its own,
+  possibly stale, high watermark. What it returns is committed data, never wrong data;
+  OffsetFetch, where staleness would be visible as a regression, is a linearizable read.
+- Nodes talk to each other in plain TCP with no authentication: the peer port must not
+  be reachable by anything but the cluster.
+- The chaos test kills processes. Network partitions between real processes (the Linux
+  CI variant gate G3 mentions) are not tested outside the simulator yet.
 - Consumer groups: the classic protocol only; no static-membership semantics, no expiry
   of old offsets, no DeleteGroups (section 7).
 - Topics are never created on demand: a Metadata request for an unknown topic gets
@@ -772,6 +790,4 @@ Stated here so that nobody has to discover them:
   `cleanup.policy=delete`), anything else is `INVALID_CONFIG`.
 - Retention never removes the active segment (Kafka rolls an expired active segment and
   removes it).
-- Starting a new epoch on every partition at start-up costs one small synced file write
-  per partition, so start-up time grows with the partition count.
 - No authentication, TLS, quotas or ACLs.

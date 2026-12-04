@@ -78,6 +78,23 @@ values = {
     "OFF_NEG": n("core:committed_offsets_crash.negative_control_trials_where_checker_fired"),
     "OFF_NEG_T": n("core:committed_offsets_crash.negative_control_fsync_never_trials"),
     "RESTART_RECORDS": n(hw + "restart-under-clients.records"),
+    "SIM_SEEDS": n("sim:campaign.total.seeds"),
+    "SIM_PROFILES": str(len(get("sim:campaign.profiles"))),
+    "SIM_OPS": n("sim:campaign.total.client_operations_completed"),
+    "SIM_FAULTS": n("sim:campaign.total.faults_injected"),
+    "SIM_VIOL": n("sim:campaign.total.seeds_with_invariant_violations"),
+    "SIM_STUCK": n("sim:campaign.total.seeds_not_converged_after_healing"),
+    "SIMDET_PAIRS": n("sim:determinism.profile_seed_pairs"),
+    "SIMDET_EVENTS": n("sim:determinism.events_per_pass"),
+    "SIMDET_DIFF": n("sim:determinism.pairs_with_differing_runs"),
+    "SIMDET_NEG": n("sim:determinism_negative_control.pairs_detected"),
+    "PLANT_SEEDS": n("sim:planted_bugs.seeds_per_profile"),
+    "CHAOS_KILLS": n(hw + "chaos.kills"),
+    "CHAOS_ACKED": n(hw + "chaos.records_acknowledged"),
+    "CHAOS_LOST": n(hw + "chaos.acknowledged_records_lost"),
+    "CHAOS_DUP": n(hw + "chaos.duplicates"),
+    "CHAOS_UNKNOWN": n(hw + "chaos.sends_with_unknown_outcome"),
+    "CHAOS_MISSED": n(hw + "chaos.acknowledged_records_not_consumed_by_the_group"),
     "CI_PASSED": n("matrix-ci:summary.passed"),
     "CI_FAILED": n("matrix-ci:summary.failed"),
 }
@@ -115,6 +132,23 @@ for control in ("protocol:round_trip_negative_control.pairs_where_checker_fired"
                 "core:idempotent_producer_negative_control.trials_where_checker_fired",
                 "core:committed_offsets_crash.negative_control_trials_where_checker_fired"):
     assert get(control) > 0, f"the negative control {control} did not fire"
+
+assert get("sim:campaign.complete") is True, "the README reports a finished campaign"
+assert get(hw + "chaos.status") == "pass", "the README reports a chaos run that passed"
+assert get("sim:determinism_negative_control.pairs_detected") > 0
+
+# The planted-bug table: one row per bug, detection over all profiles and per profile.
+rows = ["| Planted bug | Caught in | Per profile | Invariants that fired |", "|---|---|---|---|"]
+for bug in get("sim:planted_bugs.bugs"):
+    per, fired = [], {}
+    for p in bug["by_profile"]:
+        per.append(f"{p['profile']} {p['seeds_where_an_invariant_fired']:,}/{p['seeds']:,}")
+        for inv, count in p["seeds_by_invariant"].items():
+            fired[inv] = fired.get(inv, 0) + count
+    share = 100 * bug["seeds_where_an_invariant_fired"] / bug["seeds"]
+    invariants = ", ".join(f"{k} ({fired[k]:,})" for k in sorted(fired)) or "none"
+    rows.append(f"| `{bug['planted_bug']}`: {bug['what']} | {bug['seeds_where_an_invariant_fired']:,} of {bug['seeds']:,} runs ({share:.1f}%) | {'; '.join(per)} | {invariants} |")
+values["PLANT_TABLE"] = "\n".join(rows)
 
 matrix_md = (root / "reports" / "MATRIX.md").read_text(encoding="utf-8")
 table = matrix_md[matrix_md.index("| Operation |"):]
