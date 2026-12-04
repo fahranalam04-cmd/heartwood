@@ -85,6 +85,7 @@ var options = []option{
 	{"group-initial-rebalance-delay-ms", "3000", "how long a new consumer group waits for more members before its first assignment"},
 	{"cluster", "", "every node of the cluster, the same list on every node: id=client-host:port/peer-host:port, comma separated (empty: a single-node broker)"},
 	{"peer-listen", "", "address to listen on for the other nodes (default: this node's peer address in --cluster)"},
+	{"peer-bind", "", "local IP address to make outgoing peer connections from (default: chosen by the system)"},
 	{"election-timeout-ms", "1000", "base Raft election timeout; each timeout is drawn between one and two times this"},
 	{"heartbeat-ms", "100", "how often a leader contacts its followers"},
 	{"log-format", "text", "log output format: text or json"},
@@ -263,7 +264,7 @@ func start(args []string) error {
 		peerListen = peerAddrs[cc.NodeID]
 	}
 	srv, err := server.Start(server.Config{Listen: values["listen"], DataDir: values["data"], Core: cc, Logger: logger,
-		PeerListen: peerListen, PeerAddrs: peerAddrs})
+		PeerListen: peerListen, PeerAddrs: peerAddrs, PeerBind: values["peer-bind"]})
 	if err != nil {
 		return err
 	}

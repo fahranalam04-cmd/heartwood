@@ -133,6 +133,7 @@ func main() {
 	bin := flag.String("heartwood-bin", "", "heartwood binary (default: build ./cmd/heartwood)")
 	clusterMode := flag.Bool("cluster", false, "start three nodes of -target instead of one and run the failover cells")
 	chaosKills := flag.Int("chaos", 0, "heartwood only: start three nodes and run the chaos test with this many hard kills")
+	chaosPartitions := flag.Int("chaos-partitions", 0, "heartwood only, Linux with passwordless sudo: the chaos test also cuts a node off from the others this many times, with iptables")
 	flag.Parse()
 
 	repo := findRepo()
@@ -221,8 +222,8 @@ func main() {
 			fatal("build heartwood: %v: %s", berr, out)
 		}
 	}
-	if *clusterMode || *chaosKills > 0 {
-		code := clusterLeg(ctx, *target, data, runDir, *bin, repo, &def, rep, *reportPath, runID, *clientsFlag, *chaosKills, *keep, want)
+	if *clusterMode || *chaosKills > 0 || *chaosPartitions > 0 {
+		code := clusterLeg(ctx, *target, data, runDir, *bin, repo, &def, rep, *reportPath, runID, *clientsFlag, *chaosKills, *chaosPartitions, *keep, want)
 		stop()
 		os.Exit(code)
 	}

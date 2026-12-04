@@ -793,8 +793,10 @@ Stated here so that nobody has to discover them:
   OffsetFetch, where staleness would be visible as a regression, is a linearizable read.
 - Nodes talk to each other in plain TCP with no authentication: the peer port must not
   be reachable by anything but the cluster.
-- The chaos test kills processes. Network partitions between real processes (the Linux
-  CI variant gate G3 mentions) are not tested outside the simulator yet.
+- The chaos test on the development machine kills processes. The variant with network
+  partitions between real processes (`scripts/chaos-partitions.sh`, iptables on Linux)
+  exists but can only run in CI, on request; until a run is recorded, partitions are
+  evidence from the simulator only.
 - Consumer groups: the classic protocol only; no static-membership semantics, no expiry
   of old offsets, no DeleteGroups (section 7).
 - Topics are never created on demand: a Metadata request for an unknown topic gets

@@ -85,7 +85,7 @@ jobs:
         if: always()
         run: |
           if [ -f reports/MATRIX.md ]; then cat reports/MATRIX.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Fault-injection tools available on this runner (for the partition variant of the chaos test, not written yet)
+      - name: Fault-injection tools available on this runner (used by the chaos-partitions job)
         if: always()
         run: |
           sudo iptables -V || echo "iptables: not available"
@@ -99,6 +99,31 @@ jobs:
           path: |
             reports/matrix-ci.json
             reports/MATRIX.md
+
+  chaos-partitions:
+    # Gate G3's Linux variant of the chaos test: hard kills and real network
+    # partitions (iptables) between three Heartwood processes. Only on request. It
+    # cannot run on the Windows development machine, so this job is its only test.
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: matrix/go.sum
+      - name: Chaos test with kills and network partitions
+        run: scripts/chaos-partitions.sh -report "$GITHUB_WORKSPACE/reports/chaos-partitions.json"
+      - name: The firewall is as it was
+        if: always()
+        run: sudo iptables -S INPUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chaos-partitions
+          path: reports/chaos-partitions.json
 
   reports:
     # Long randomised runs: only on request.

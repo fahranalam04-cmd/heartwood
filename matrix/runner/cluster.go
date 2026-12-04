@@ -30,6 +30,7 @@ const (
 type clusterNode struct {
 	id      int32
 	addr    string
+	ip      string
 	proc    *proc
 	logFile *os.File
 	launch  func() error
@@ -130,19 +131,33 @@ func (c *cluster) createTopic(ctx context.Context, topic string, partitions int3
 	return err
 }
 
-func startHeartwoodCluster(ctx context.Context, bin, runDir string) (*cluster, error) {
+// nodeIP is the loopback address of node i (0-based). Normally every node is on
+// 127.0.0.1. For the network-partition test each node gets its own address in
+// 127.0.0.0/8 and makes its peer connections from it, so that a firewall rule can
+// cut one node off from the others while clients (on 127.0.0.1) still reach it.
+func nodeIP(i int, spread bool) string {
+	if spread {
+		return fmt.Sprintf("127.0.0.%d", i+2)
+	}
+	return "127.0.0.1"
+}
+
+func startHeartwoodCluster(ctx context.Context, bin, runDir string, spread bool) (*cluster, error) {
 	c := &cluster{name: "heartwood"}
 	var list []string
 	for i := 0; i < clusterNodes; i++ {
-		list = append(list, fmt.Sprintf("%d=127.0.0.1:%d/127.0.0.1:%d", i+1, hwClusterPort+i, hwClusterPort+10+i))
+		list = append(list, fmt.Sprintf("%d=%s:%d/%s:%d", i+1, nodeIP(i, spread), hwClusterPort+i, nodeIP(i, spread), hwClusterPort+10+i))
 	}
 	for i := 0; i < clusterNodes; i++ {
-		n := &clusterNode{id: int32(i + 1), addr: fmt.Sprintf("127.0.0.1:%d", hwClusterPort+i)}
+		n := &clusterNode{id: int32(i + 1), addr: fmt.Sprintf("%s:%d", nodeIP(i, spread), hwClusterPort+i), ip: nodeIP(i, spread)}
 		dir := filepath.Join(runDir, fmt.Sprintf("heartwood-%d", i+1))
 		n.launch = func() error {
 			cmd := exec.Command(bin, "start", "--node-id", strconv.Itoa(int(n.id)), "--listen", n.addr, "--cluster", strings.Join(list, ","),
 				"--election-timeout-ms", "500", "--heartbeat-ms", "50", "--offsets-partitions", "4",
 				"--group-initial-rebalance-delay-ms", "0", "--data", dir)
+			if spread {
+				cmd.Args = append(cmd.Args, "--peer-bind", n.ip)
+			}
 			lf, err := os.OpenFile(dir+".log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 			if err != nil {
 				return err
@@ -458,13 +473,16 @@ func endOffset(ctx context.Context, c *cluster, topic string, partition int32) (
 // clusterLeg runs what needs three nodes: the failover cells of the matrix, or the
 // chaos test. It returns the process exit code.
 func clusterLeg(ctx context.Context, target, data, runDir, bin, repo string, def *matrixDef, rep *report, reportPath, runID, clientsFlag string,
-	chaosKills int, keep bool, want func(list, id string) bool) int {
+	chaosKills, chaosPartitions int, keep bool, want func(list, id string) bool) int {
 	var c *cluster
 	var err error
 	if target == "kafka" {
 		c, err = startKafkaCluster(ctx, data, runDir)
 	} else {
-		c, err = startHeartwoodCluster(ctx, bin, runDir)
+		// HEARTWOOD_CHAOS_SPREAD=1 puts the nodes on separate loopback addresses
+		// without any partition, which is how that part of the partition variant is
+		// checked on machines that have no iptables.
+		c, err = startHeartwoodCluster(ctx, bin, runDir, chaosPartitions > 0 || os.Getenv("HEARTWOOD_CHAOS_SPREAD") == "1")
 	}
 	cleanup := func() {
 		if c != nil {
@@ -490,13 +508,17 @@ func clusterLeg(ctx context.Context, target, data, runDir, bin, repo string, def
 		leg.Extras = map[string]any{}
 	}
 	ran, failed := 0, 0
-	if chaosKills > 0 {
-		res := chaosTest(ctx, c, chaosKills, runID)
+	if chaosKills > 0 || chaosPartitions > 0 {
+		res := chaosTest(ctx, c, chaosKills, chaosPartitions, runID)
 		res["meta"] = meta(repo, target)
-		leg.Extras["chaos"] = res
+		name := "chaos"
+		if chaosPartitions > 0 {
+			name = "chaos-partitions" // kept apart: it only runs on Linux, in CI
+		}
+		leg.Extras[name] = res
 		detail := res["detail"]
 		if detail == nil {
-			detail = fmt.Sprintf("%v kills, %v records acknowledged, %v lost, %v duplicates, %v unknown outcomes", res["kills"],
+			detail = fmt.Sprintf("%v kills, %v partitions, %v records acknowledged, %v lost, %v duplicates, %v unknown outcomes", res["kills"], res["partitions"],
 				res["records_acknowledged"], res["acknowledged_records_lost"], res["duplicates"], res["sends_with_unknown_outcome"])
 		}
 		fmt.Printf("%-9s %-24s %-22s %v  %v\n", target, "(chaos)", "hard kills", res["status"], detail)

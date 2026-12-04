@@ -33,6 +33,10 @@ type Config struct {
 	// for the other nodes, and where it reaches each of them, by node id.
 	PeerListen string
 	PeerAddrs  map[int32]string
+	// PeerBind, if set, is the local IP address outgoing peer links are made from.
+	// It lets a firewall rule tell one node's traffic from another's when several
+	// nodes share a machine (the network-partition test relies on that).
+	PeerBind string
 }
 
 // Server is a running broker.

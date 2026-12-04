@@ -104,7 +104,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 15. `reports/sim.json`, `campaign` (per profile: parameters, seeds, operations, faults, violations).
 16. `reports/sim.json`, `planted_bugs`.
 17. `reports/sim.json`, `determinism` and `determinism_negative_control`.
-18. `reports/matrix.json`, `legs.heartwood.extras.chaos`. The Linux CI variant with network partitions is not written yet.
+18. `reports/matrix.json`, `legs.heartwood.extras.chaos`. The Linux variant, which also cuts nodes off from each other with iptables, is `scripts/chaos-partitions.sh` and the `chaos-partitions` CI job (run on request); it cannot run on the Windows development machine, and no result of it is claimed here.
 
 Planted bugs: how often a checker invariant fired over the first @PLANT_SEEDS@ seeds of
 each profile (the same seeds the campaign uses), and which invariants. A run that only

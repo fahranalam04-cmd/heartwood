@@ -86,8 +86,12 @@ func writeFrame(nc net.Conn, payload []byte) error {
 func (s *Server) peerSend(l *peerLink) {
 	defer s.wg.Done()
 	hello := binary.BigEndian.AppendUint32([]byte(peerMagic), uint32(s.cfg.Core.NodeID))
+	dialer := net.Dialer{Timeout: time.Second}
+	if ip := net.ParseIP(s.cfg.PeerBind); ip != nil {
+		dialer.LocalAddr = &net.TCPAddr{IP: ip}
+	}
 	for {
-		nc, err := net.DialTimeout("tcp", l.addr, time.Second)
+		nc, err := dialer.Dial("tcp", l.addr)
 		if err == nil {
 			if tc, ok := nc.(*net.TCPConn); ok {
 				tc.SetNoDelay(true)
