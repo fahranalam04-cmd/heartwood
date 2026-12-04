@@ -1,35 +1,9 @@
 {
   "about": "Every cell of the G1 matrix that is not a pass on both legs, with its reason. Written by hw-matrix -summary from reports/matrix.json; do not edit.",
   "by_status": {
-    "not_applicable": 3,
-    "not_run": 6
+    "not_applicable": 3
   },
   "cells": [
-    {
-      "cell": "java-tools/failover-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "franz-go/failover-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "sarama/failover-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "confluent-kafka-python/failover-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 3."
-    },
-    {
-      "cell": "kafka-python/failover-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 3."
-    },
     {
       "cell": "kafkajs/produce-snappy",
       "status": "not_applicable",
@@ -44,17 +18,12 @@
       "cell": "kafkajs/produce-zstd",
       "status": "not_applicable",
       "reason": "As produce-snappy: no ZSTD codec in KafkaJS itself."
-    },
-    {
-      "cell": "kafkajs/failover-produce",
-      "status": "not_run",
-      "reason": "Not attempted: belongs to milestone 3."
     }
   ],
-  "listed_here": 9,
+  "listed_here": 3,
   "other_skips": [
     "version sweep, kafka leg: skipped [DeleteTopics v1 DeleteTopics v2 DeleteTopics v3 DeleteTopics v4 DeleteTopics v5 DeleteTopics v6]: Kafka on Windows shuts down on topic deletion; this API's Kafka leg runs in Linux CI"
   ],
-  "passed": 93,
+  "passed": 99,
   "total_cells": 108
 }

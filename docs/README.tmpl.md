@@ -116,11 +116,21 @@ internal check.
 
 @PLANT_TABLE@
 
-Two rows are low on purpose and are left in: they are facts about the design, explained
-in `docs/DESIGN.md` 6.9. A leader's marker always travels with the entries it protects,
-so removing the own-term commit rule changes nothing observable; and a stale leader
-steps down within two election timeouts, which leaves little time for a missing term
-check to do damage.
+Three rows are at or near zero and are left in, because a table in which every planted
+bug scored 100% would say more about the choice of bugs than about the checker
+(`docs/DESIGN.md` 6.9, `docs/BUILD_NOTES.md` 17):
+
+- `commit-old-term` is never caught: a leader's marker always travels in the same message
+  as the older entries it protects, so the rule the flag removes is never the deciding
+  one in this design.
+- `no-term-check` is caught rarely: a leader that cannot reach a quorum steps down within
+  two election timeouts, so a stale leader seldom lives long enough to be believed.
+- `no-read-barrier` is never caught, and that one is a limit of the simulator, not a
+  property of the design: a deposed coordinator has to be asked for a committed offset
+  in the short time before it steps down, after its successor has acknowledged a newer
+  one to the same client, and the simulated clients did not produce that sequence in
+  these runs. Invariant 4 itself does fire (see the other rows); what the barrier relies
+  on in a follower is tested by hand in `internal/core/raft_test.go`.
 
 The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 

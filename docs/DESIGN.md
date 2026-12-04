@@ -552,12 +552,17 @@ See section 9.
       membership, a follower that has fallen behind the leader's log start (it needs the
       equivalent of a snapshot install; until then it stays behind and says so in its log)
 
-Two things the simulator showed about its own planted bugs, kept here because they are
-facts about the design: `TestPlantCommitOldTerm` is never detected, because a leader's
-marker always travels in the same message as the older entries it protects, so the
-condition the flag removes is never the deciding one; and `TestPlantNoTermCheck` is
-detected rarely, because check-quorum makes a stale leader step down within two election
-timeouts, which leaves a narrow window for its messages to do harm.
+Three things the simulator showed about its own planted bugs. Two are facts about the
+design: `TestPlantCommitOldTerm` is never detected, because a leader's marker always
+travels in the same message as the older entries it protects, so the condition the flag
+removes is never the deciding one; and `TestPlantNoTermCheck` is detected rarely,
+because check-quorum makes a stale leader step down within two election timeouts, which
+leaves a narrow window for its messages to do harm. The third is a limit of the
+simulator: `TestPlantNoReadBarrier` was not detected in 1,500 runs, because the
+simulated clients did not happen to ask a deposed coordinator for an offset in the
+moment before it stepped down. The read barrier's dependence on followers answering
+only for the current leader is tested by hand (`internal/core/raft_test.go`); a
+simulated client that hunts for stale coordinators is the obvious next addition.
 
 ## 7. Consumer groups and offsets
 

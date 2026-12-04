@@ -222,6 +222,12 @@ Both rows stay in the README table with their real rates. A table of planted bug
 which everything scores 100% would say more about the choice of bugs than about the
 checker.
 
+A third row joined them in the final run. `no-read-barrier` had fired in a few early
+runs; after the stale-image bug of entry 16 was fixed it fired in none of 1,500. Those
+early detections had been the other bug showing through. The barrier's real failure
+needs a deposed coordinator to be asked at the right instant, and the simulated clients
+do not hunt for that. That is a gap in the simulator's clients, stated as one.
+
 **18. Two bugs 9,000 clean simulator seeds did not find, found by reading.**
 A review of the follower code before the long campaign turned up state that outlived
 the leader it belonged to. A follower owes its leader an answer at the end of the batch

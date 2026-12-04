@@ -14,12 +14,15 @@ Kafka's own `kafka-dump-log` reads the files Heartwood writes; and each correctn
 checker (codec round trip, storage recovery, crash durability, determinism, exactly-once
 produce, committed offsets) has a deliberately broken variant that it is shown to catch.
 
-**Status: milestone 2 of 5.** A single-node broker: produce (idempotent or not), fetch
-with long polling, consumer groups with rebalancing, durable committed offsets, topic
-create, describe and delete, offset lookup. Not yet: replication, multi-node clusters and
-the fault simulator (milestone 3); benchmarks against Kafka (milestone 4); metrics,
-console, container images (milestone 5). Transactions are a stretch goal. The broker
-advertises only what it implements, so a client finds out in the handshake.
+**Status: milestone 3 of 5.** A broker that runs alone or as a cluster: every partition
+and the cluster's metadata are replicated with Raft, a produce with `acks=all` is
+answered once a quorum holds it durably, and clients fail over by themselves when a
+leader dies. Idempotent produce, long-poll fetch, consumer groups with durable committed
+offsets, topic create, describe and delete, offset lookup. A deterministic simulator runs
+whole clusters under injected faults, with a checker and planted bugs. Not yet:
+benchmarks against Kafka (milestone 4); metrics, console, container images (milestone
+5). Transactions are a stretch goal. The broker advertises only what it implements, so
+a client finds out in the handshake.
 
 ## Quickstart (about a minute)
 
@@ -42,6 +45,19 @@ kafka-console-consumer.sh --bootstrap-server 127.0.0.1:9092 --topic demo \
 kafka-consumer-groups.sh --bootstrap-server 127.0.0.1:9092 --describe --group demo-group
 ```
 
+A three-node cluster is the same binary started three times with the same `--cluster`
+list (each entry is `id=client-address/peer-address`):
+
+```sh
+C="1=127.0.0.1:9092/127.0.0.1:9192,2=127.0.0.1:9093/127.0.0.1:9193,3=127.0.0.1:9094/127.0.0.1:9194"
+./heartwood start --node-id 1 --listen 127.0.0.1:9092 --cluster "$C" --data ./data-1 &
+./heartwood start --node-id 2 --listen 127.0.0.1:9093 --cluster "$C" --data ./data-2 &
+./heartwood start --node-id 3 --listen 127.0.0.1:9094 --cluster "$C" --data ./data-3 &
+kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --create --topic demo3 --partitions 3 --replication-factor 3
+```
+
+Kill any one of the three and clients carry on; start it again and it catches up.
+
 `heartwood start --help` lists every option; `heartwood api-versions` prints what it
 serves.
 
@@ -53,12 +69,12 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 
 | What | Result |
 |---|---|
-| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **99 passed**: 93 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 6 (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run 46849341429; 0 waiting for CI evidence; 6 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
+| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **105 passed**: 99 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 6 (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run 46849341429; 0 waiting for CI evidence; 0 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
 | Every advertised version of the main APIs, exercised by franz-go pinned to that version | 84 of 84 (API, version) pairs pass against Heartwood and 78 against Kafka (the other 6 are DeleteTopics, Linux CI only); on both, the proxy confirmed the pinned version on the wire [2] |
 | Connected clients across a hard kill and restart of the broker | a franz-go group consumer and idempotent producer stay connected through it: 300 records acknowledged, consumed and in the log exactly once, on Kafka and on Heartwood [11] |
 | Negative control of the retry test: same dropped responses, idempotence switched off | the checker reports duplicates on Kafka and on Heartwood, as it must [12] |
 | Kafka's `kafka-dump-log` reading files Heartwood wrote | 7 segments, 135 batches, 2,400 records, 12 index files: all valid; its `--offsets-decoder` reads a committed offset out of Heartwood's `__consumer_offsets` [3] |
-| **Codec round trip (gate G2)**: every generated message type at every valid version | 202 types, 655 (type, version) pairs, 39,300 random values, 0 failures; the planted encoding bug is caught in 170 pairs [4] |
+| **Codec round trip (gate G2)**: every generated message type at every valid version | 208 types, 661 (type, version) pairs, 39,660 random values, 0 failures; the planted encoding bug is caught in 170 pairs [4] |
 | Frames recorded between real clients and real Kafka | 483 requests (written by 6 clients) and 575 responses (written by Kafka) decode and re-encode to identical bytes [5] |
 | Record batches inside those frames | 139 built by clients, 47 served by Kafka, all five codec settings: all validate [6] |
 | **Storage recovery (gate G3, storage part)**: random tail damage, then four recovery checks | 60,000 trials on the simulated disk and 240 on real files: 0 violations; 1,358,020 synced batches all kept, 44,903 unsynced batches discarded [7] |
@@ -66,6 +82,10 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 | Single-node crash durability, `fsync=always` | 400 crash trials, 31,212 acknowledged batches, 0 lost; with `fsync=never` the same checker reports losses in 200 of 200 trials [9] |
 | Idempotent producer, single node | 300 trials, 15,933 batches and 8,104 retried sends through crashes: every sequence in the log exactly once, in order; with deduplication switched off the same check fails in 100 of 100 trials [13] |
 | Committed offsets, single node, with compaction running | 300 crash trials: no acknowledged commit lost or regressed; with `fsync=never` the same check fires in 100 of 100 [14] |
+| **Simulator campaign (gate G3)**: whole clusters under crashes with lost and torn writes, partitions, message loss, duplication, delay and reordering, slow disks; seven invariants checked | 30,000 seeds over 3 cluster profiles, 20,303,212 client operations, 26,002,122 faults injected (233,171 crashes, 281,896 partitions, 55,846 slow-disk pauses, 21,501,795 messages lost, 3,929,414 duplicated): 0 seeds with an invariant violation, 0 that did not converge after healing [15] |
+| ... its negative controls: seven bugs planted behind test-only flags, same seeds | see the table below [16] |
+| Determinism of whole clusters | 300 (profile, seed) pairs each run twice, 3,521,351 events per pass: 0 differing; the planted map-order dependence is noticed in 300 of 300 [17] |
+| **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | 30 kills, 48,220 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome; the group consumed all but 0 of the acknowledged records [18] |
 | Determinism of the core | 40 seeds x 500 steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in 20 of 20 seeds [10] |
 
 1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 46849341429 at commit `68b0e24`, in which 99 cells passed on both brokers and 0 failed.
@@ -82,6 +102,44 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 12. `reports/matrix.json`, `legs.kafka.extras.idempotence-negative-control` and `legs.heartwood.extras.idempotence-negative-control`.
 13. `reports/core.json`, `idempotent_producer` and `idempotent_producer_negative_control` (simulated disk).
 14. `reports/core.json`, `committed_offsets_crash` (simulated disk).
+15. `reports/sim.json`, `campaign` (per profile: parameters, seeds, operations, faults, violations).
+16. `reports/sim.json`, `planted_bugs`.
+17. `reports/sim.json`, `determinism` and `determinism_negative_control`.
+18. `reports/matrix.json`, `legs.heartwood.extras.chaos`. The Linux CI variant with network partitions is not written yet.
+
+Planted bugs: how often a checker invariant fired over the first 500 seeds of
+each profile (the same seeds the campaign uses), and which invariants. A run that only
+failed to converge is not counted as a detection. Invariants: 1 no acknowledged record
+lost, 2 offsets gap-free and ordered as acknowledged, 3 no duplicates from an idempotent
+producer, 4 committed offsets never regress, 5 one leader per term, 6 replicas'
+committed prefixes agree, 7 a crash forgets nothing acknowledged, 8 a node failed an
+internal check.
+
+| Planted bug | Caught in | Per profile | Invariants that fired |
+|---|---|---|---|
+| `ack-before-quorum`: acks=all is answered when the batch is durable on the leader alone | 1,305 of 1,500 runs (87.0%) | crashes-3 435/500; network-3 435/500; everything-5 435/500 | 1 (1,305), 2 (1,145), 3 (1,230) |
+| `ack-before-sync`: a follower acknowledges entries without syncing them | 1,000 of 1,500 runs (66.7%) | crashes-3 500/500; network-3 0/500; everything-5 500/500 | 1 (181), 2 (99), 3 (316), 4 (142), 6 (154), 7 (1,000), 8 (276) |
+| `no-term-check`: a node accepts AppendEntries from a leader of an older term | 55 of 1,500 runs (3.7%) | crashes-3 0/500; network-3 47/500; everything-5 8/500 | 1 (3), 3 (5), 4 (3), 6 (10), 8 (55) |
+| `no-dedup`: a retried idempotent batch is appended again | 1,485 of 1,500 runs (99.0%) | crashes-3 486/500; network-3 499/500; everything-5 500/500 | 3 (1,485) |
+| `commit-old-term`: a leader counts a quorum's match as committed before its own marker is part of it | 0 of 1,500 runs (0.0%) | crashes-3 0/500; network-3 0/500; everything-5 0/500 | none |
+| `vote-any-log`: a vote is granted without comparing last positions | 789 of 1,500 runs (52.6%) | crashes-3 298/500; network-3 149/500; everything-5 342/500 | 1 (361), 2 (195), 3 (492), 4 (79), 6 (444), 8 (714) |
+| `no-read-barrier`: OffsetFetch is answered without confirming the coordinator still leads | 0 of 1,500 runs (0.0%) | crashes-3 0/500; network-3 0/500; everything-5 0/500 | none |
+
+Three rows are at or near zero and are left in, because a table in which every planted
+bug scored 100% would say more about the choice of bugs than about the checker
+(`docs/DESIGN.md` 6.9, `docs/BUILD_NOTES.md` 17):
+
+- `commit-old-term` is never caught: a leader's marker always travels in the same message
+  as the older entries it protects, so the rule the flag removes is never the deciding
+  one in this design.
+- `no-term-check` is caught rarely: a leader that cannot reach a quorum steps down within
+  two election timeouts, so a stale leader seldom lives long enough to be believed.
+- `no-read-barrier` is never caught, and that one is a limit of the simulator, not a
+  property of the design: a deposed coordinator has to be asked for a committed offset
+  in the short time before it steps down, after its successor has acknowledged a newer
+  one to the same client, and the simulated clients did not produce that sequence in
+  these runs. Invariant 4 itself does fire (see the other rows); what the barrier relies
+  on in a follower is tested by hand in `internal/core/raft_test.go`.
 
 The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 
@@ -104,7 +162,7 @@ The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not 
 | group-rebalance | pass | pass | pass | pass | pass | pass |
 | commit-resume | pass | pass | pass | pass | pass | pass |
 | idempotent-produce | pass | pass | pass | pass | pass | pass |
-| failover-produce | - | - | - | - | - | - |
+| failover-produce | pass | pass | pass | pass | pass | pass |
 
 What the broker serves is in [`protocol/SUPPORTED.md`](protocol/SUPPORTED.md), generated
 from the handler table.
@@ -136,17 +194,28 @@ from the handler table.
 - **Storage** keeps record batches exactly as produced, in Kafka's own segment and index
   formats, with CRC-32C checked on write and on recovery, group commit, and recovery that
   cuts a torn tail and nothing else.
+- **Replication** is Raft, one group per partition plus one for metadata, with the
+  partition's own log as the Raft log: entries are the record batches, and a new leader's
+  no-op is a zero-width epoch marker, so offsets stay exactly what Kafka's would be.
+- **The simulator** (`internal/sim`) runs N cores on N simulated disks from one seed, and
+  is held to the same no-clock, no-goroutine, no-map-order rules as the core.
 - **Groups and offsets** are records in `__consumer_offsets`, in Kafka's own formats, and
   the idempotent producer's memory is derived from the partition log itself, so both
   survive a restart for the same reason the records do.
 
 [`docs/DESIGN.md`](docs/DESIGN.md) is the full design, including the parts not built yet
-(Raft replication, the simulator). [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
+(metrics, the console, the browser build). [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
 records what went wrong during the build and how each problem was found.
 
 ## Limits, stated plainly
 
-- One node. No replication and no transactions yet.
+- No transactions yet.
+- A cluster's node list is fixed when it is first started, and every partition is
+  replicated on every node: a topic asked for with a smaller replication factor gets the
+  cluster size (and says so), a larger one is refused. No reassignment.
+- A replica that falls behind the oldest record its leader still has (retention ran while
+  it was down) cannot catch up; that needs the equivalent of a snapshot install.
+- The offsets log is compacted on a single node only; in a cluster it grows.
 - Consumer groups speak the classic protocol only. A member with a static
   `group.instance.id` is treated as an ordinary member, offsets of long-empty groups never
   expire, and groups cannot be deleted.

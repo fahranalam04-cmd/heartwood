@@ -27,8 +27,8 @@
   "meta": {
     "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10)",
     "cpus": 16,
-    "date": "2026-12-02T04:43:05Z",
-    "git_commit": "71884abdb4e72bbfed48d02978580ff2a403fa87",
+    "date": "2026-12-04T19:34:23Z",
+    "git_commit": "6ec8035a9b49607de312237ccb68893985cf83f5",
     "git_dirty": "false",
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
@@ -37,15 +37,15 @@
   },
   "round_trip": {
     "failures": 0,
-    "message_types": 202,
-    "random_values": 39300,
-    "type_version_pairs": 655,
+    "message_types": 208,
+    "random_values": 39660,
+    "type_version_pairs": 661,
     "what": "every generated message type at every valid version: encode, decode, compare, encode again, compare bytes"
   },
   "round_trip_negative_control": {
     "pairs_where_checker_fired": 170,
     "planted_bug": "a null string in a flexible version is written as an empty string",
-    "type_version_pairs": 655
+    "type_version_pairs": 661
   },
   "served_apis": [
     {

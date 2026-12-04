@@ -45,8 +45,8 @@
         "ci_sha": "",
         "command": "hw-matrix -target heartwood -dump-log -sweep -controls",
         "cpus": 16,
-        "date": "2026-12-02T04:37:18Z",
-        "git_commit": "71884abdb4e72bbfed48d02978580ff2a403fa87",
+        "date": "2026-12-04T18:54:57Z",
+        "git_commit": "7e8b947b10af666e7cb22887a0054b3f84cea6ca",
         "git_dirty": false,
         "go": "go1.27.4",
         "java": "java version \"19.0.2\" 2023-01-17",
@@ -60,402 +60,472 @@
       "cells": {
         "confluent-kafka-python/commit-resume": {
           "status": "pass",
-          "seconds": 1.886
+          "seconds": 2.188
+        },
+        "confluent-kafka-python/failover-produce": {
+          "status": "pass",
+          "seconds": 14.542
         },
         "confluent-kafka-python/fetch-earliest": {
           "status": "pass",
-          "seconds": 0.85
+          "seconds": 0.987
         },
         "confluent-kafka-python/fetch-latest": {
           "status": "pass",
-          "seconds": 3.491
+          "seconds": 3.591
         },
         "confluent-kafka-python/fetch-offset": {
           "status": "pass",
-          "seconds": 0.373
+          "seconds": 0.486
         },
         "confluent-kafka-python/group-rebalance": {
           "status": "pass",
-          "seconds": 6.632
+          "seconds": 6.832
         },
         "confluent-kafka-python/idempotent-produce": {
           "status": "pass",
-          "seconds": 2.507
+          "seconds": 2.746
         },
         "confluent-kafka-python/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.35
+          "seconds": 0.464
         },
         "confluent-kafka-python/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.789
+          "seconds": 1.891
         },
         "confluent-kafka-python/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.774
+          "seconds": 1.904
         },
         "confluent-kafka-python/produce-acks-all": {
           "status": "pass",
-          "seconds": 1.776
+          "seconds": 1.873
         },
         "confluent-kafka-python/produce-gzip": {
           "status": "pass",
-          "seconds": 1.796
+          "seconds": 1.902
         },
         "confluent-kafka-python/produce-lz4": {
           "status": "pass",
-          "seconds": 1.734
+          "seconds": 1.899
         },
         "confluent-kafka-python/produce-snappy": {
           "status": "pass",
-          "seconds": 1.812
+          "seconds": 1.935
         },
         "confluent-kafka-python/produce-zstd": {
           "status": "pass",
-          "seconds": 1.734
+          "seconds": 1.898
         },
         "confluent-kafka-python/topic-create": {
           "status": "pass",
-          "seconds": 0.384
+          "seconds": 0.645
         },
         "confluent-kafka-python/topic-delete": {
           "status": "pass",
-          "seconds": 0.38
+          "seconds": 0.491
         },
         "confluent-kafka-python/topic-describe": {
           "status": "pass",
-          "seconds": 0.371
+          "seconds": 0.49
         },
         "franz-go/commit-resume": {
           "status": "pass",
-          "seconds": 0.831
+          "seconds": 1.263
+        },
+        "franz-go/failover-produce": {
+          "status": "pass",
+          "seconds": 15.179
         },
         "franz-go/fetch-earliest": {
           "status": "pass",
-          "seconds": 0.118
+          "seconds": 0.057
         },
         "franz-go/fetch-latest": {
           "status": "pass",
-          "seconds": 3.059
+          "seconds": 3.068
         },
         "franz-go/fetch-offset": {
           "status": "pass",
-          "seconds": 0.042
+          "seconds": 0.046
         },
         "franz-go/group-rebalance": {
           "status": "pass",
-          "seconds": 7.087
+          "seconds": 7.211
         },
         "franz-go/idempotent-produce": {
           "status": "pass",
-          "seconds": 11.455
+          "seconds": 11.481
         },
         "franz-go/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.04
+          "seconds": 0.047
         },
         "franz-go/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.459
+          "seconds": 1.457
         },
         "franz-go/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.453
+          "seconds": 1.469
         },
         "franz-go/produce-acks-all": {
           "status": "pass",
-          "seconds": 1.475
+          "seconds": 1.462
         },
         "franz-go/produce-gzip": {
           "status": "pass",
-          "seconds": 1.45
+          "seconds": 1.472
         },
         "franz-go/produce-lz4": {
           "status": "pass",
-          "seconds": 1.459
+          "seconds": 1.473
         },
         "franz-go/produce-snappy": {
           "status": "pass",
-          "seconds": 1.451
+          "seconds": 1.462
         },
         "franz-go/produce-zstd": {
           "status": "pass",
-          "seconds": 1.466
+          "seconds": 1.476
         },
         "franz-go/topic-create": {
           "status": "pass",
-          "seconds": 0.031
+          "seconds": 0.049
         },
         "franz-go/topic-delete": {
           "status": "pass",
-          "seconds": 0.037
+          "seconds": 0.043
         },
         "franz-go/topic-describe": {
           "status": "pass",
-          "seconds": 0.031
+          "seconds": 0.04
         },
         "java-tools/commit-resume": {
           "status": "pass",
-          "seconds": 7.647
+          "seconds": 9.467
+        },
+        "java-tools/failover-produce": {
+          "status": "pass",
+          "seconds": 13.319
         },
         "java-tools/fetch-earliest": {
           "status": "pass",
-          "seconds": 2.144
+          "seconds": 2.428
         },
         "java-tools/fetch-latest": {
           "status": "pass",
-          "seconds": 12.043
+          "seconds": 12.294
         },
         "java-tools/fetch-offset": {
           "status": "pass",
-          "seconds": 2.055
+          "seconds": 2.377
         },
         "java-tools/group-rebalance": {
           "status": "pass",
-          "seconds": 15.964
+          "seconds": 16.361
         },
         "java-tools/idempotent-produce": {
           "status": "pass",
-          "seconds": 6.219
+          "seconds": 6.859
         },
         "java-tools/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 2.922
+          "seconds": 3.428
         },
         "java-tools/produce-acks-0": {
           "status": "pass",
-          "seconds": 2.914
+          "seconds": 3.273
         },
         "java-tools/produce-acks-1": {
           "status": "pass",
-          "seconds": 2.941
+          "seconds": 3.181
         },
         "java-tools/produce-acks-all": {
           "status": "pass",
-          "seconds": 2.897
+          "seconds": 3.154
         },
         "java-tools/produce-gzip": {
           "status": "pass",
-          "seconds": 2.953
+          "seconds": 3.18
         },
         "java-tools/produce-lz4": {
           "status": "pass",
-          "seconds": 2.929
+          "seconds": 3.211
         },
         "java-tools/produce-snappy": {
           "status": "pass",
-          "seconds": 2.978
+          "seconds": 3.279
         },
         "java-tools/produce-zstd": {
           "status": "pass",
-          "seconds": 2.878
+          "seconds": 3.172
         },
         "java-tools/topic-create": {
           "status": "pass",
-          "seconds": 3.109
+          "seconds": 3.653
         },
         "java-tools/topic-delete": {
           "status": "pass",
-          "seconds": 1.402
+          "seconds": 1.635
         },
         "java-tools/topic-describe": {
           "status": "pass",
-          "seconds": 1.446
+          "seconds": 1.73
         },
         "kafka-python/commit-resume": {
           "status": "pass",
-          "seconds": 2.589
+          "seconds": 3.595
+        },
+        "kafka-python/failover-produce": {
+          "status": "pass",
+          "seconds": 28.741
         },
         "kafka-python/fetch-earliest": {
           "status": "pass",
-          "seconds": 0.766
+          "seconds": 1.243
         },
         "kafka-python/fetch-latest": {
           "status": "pass",
-          "seconds": 3.837
+          "seconds": 4.311
         },
         "kafka-python/fetch-offset": {
           "status": "pass",
-          "seconds": 0.849
+          "seconds": 1.259
         },
         "kafka-python/group-rebalance": {
           "status": "pass",
-          "seconds": 7.693
+          "seconds": 8.481
         },
         "kafka-python/idempotent-produce": {
           "status": "pass",
-          "seconds": 2.573
+          "seconds": 2.815
         },
         "kafka-python/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.798
+          "seconds": 1.208
         },
         "kafka-python/produce-acks-0": {
           "status": "pass",
-          "seconds": 2.281
+          "seconds": 2.64
         },
         "kafka-python/produce-acks-1": {
           "status": "pass",
-          "seconds": 2.209
+          "seconds": 2.569
         },
         "kafka-python/produce-acks-all": {
           "status": "pass",
-          "seconds": 2.186
+          "seconds": 2.62
         },
         "kafka-python/produce-gzip": {
           "status": "pass",
-          "seconds": 2.235
+          "seconds": 2.445
         },
         "kafka-python/produce-lz4": {
           "status": "pass",
-          "seconds": 2.247
+          "seconds": 2.552
         },
         "kafka-python/produce-snappy": {
           "status": "pass",
-          "seconds": 2.306
+          "seconds": 2.566
         },
         "kafka-python/produce-zstd": {
           "status": "pass",
-          "seconds": 2.203
+          "seconds": 2.635
         },
         "kafka-python/topic-create": {
           "status": "pass",
-          "seconds": 0.732
+          "seconds": 1.081
         },
         "kafka-python/topic-delete": {
           "status": "pass",
-          "seconds": 0.765
+          "seconds": 1.087
         },
         "kafka-python/topic-describe": {
           "status": "pass",
-          "seconds": 0.623
+          "seconds": 0.967
         },
         "kafkajs/commit-resume": {
           "status": "pass",
-          "seconds": 12.514
+          "seconds": 13.104
+        },
+        "kafkajs/failover-produce": {
+          "status": "pass",
+          "seconds": 16.931
         },
         "kafkajs/fetch-earliest": {
           "status": "pass",
-          "seconds": 5.652
+          "seconds": 5.876
         },
         "kafkajs/fetch-latest": {
           "status": "pass",
-          "seconds": 8.566
+          "seconds": 8.841
         },
         "kafkajs/fetch-offset": {
           "status": "pass",
-          "seconds": 5.574
+          "seconds": 6.044
         },
         "kafkajs/group-rebalance": {
           "status": "pass",
-          "seconds": 20.65
+          "seconds": 26.056
         },
         "kafkajs/idempotent-produce": {
           "status": "pass",
-          "seconds": 2.843
+          "seconds": 3.136
         },
         "kafkajs/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.403
+          "seconds": 0.788
         },
         "kafkajs/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.859
+          "seconds": 2.103
         },
         "kafkajs/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.885
+          "seconds": 2.146
         },
         "kafkajs/produce-acks-all": {
           "status": "pass",
-          "seconds": 1.85
+          "seconds": 2.119
         },
         "kafkajs/produce-gzip": {
           "status": "pass",
-          "seconds": 1.884
+          "seconds": 2.161
         },
         "kafkajs/topic-create": {
           "status": "pass",
-          "seconds": 0.563
+          "seconds": 0.818
         },
         "kafkajs/topic-delete": {
           "status": "pass",
-          "seconds": 0.442
+          "seconds": 0.704
         },
         "kafkajs/topic-describe": {
           "status": "pass",
-          "seconds": 0.393
+          "seconds": 0.622
         },
         "sarama/commit-resume": {
           "status": "pass",
-          "seconds": 2.018
+          "seconds": 2.332
+        },
+        "sarama/failover-produce": {
+          "status": "pass",
+          "seconds": 13.711
         },
         "sarama/fetch-earliest": {
           "status": "pass",
-          "seconds": 0.147
+          "seconds": 0.163
         },
         "sarama/fetch-latest": {
           "status": "pass",
-          "seconds": 3.05
+          "seconds": 3.071
         },
         "sarama/fetch-offset": {
           "status": "pass",
-          "seconds": 0.149
+          "seconds": 0.159
         },
         "sarama/group-rebalance": {
           "status": "pass",
-          "seconds": 9.502
+          "seconds": 9.432
         },
         "sarama/idempotent-produce": {
           "status": "pass",
-          "seconds": 1.663
+          "seconds": 1.568
         },
         "sarama/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.044
+          "seconds": 0.061
         },
         "sarama/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.438
+          "seconds": 1.461
         },
         "sarama/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.446
+          "seconds": 1.475
         },
         "sarama/produce-acks-all": {
           "status": "pass",
-          "seconds": 1.447
+          "seconds": 1.465
         },
         "sarama/produce-gzip": {
           "status": "pass",
-          "seconds": 1.444
+          "seconds": 1.469
         },
         "sarama/produce-lz4": {
           "status": "pass",
-          "seconds": 1.441
+          "seconds": 1.466
         },
         "sarama/produce-snappy": {
           "status": "pass",
-          "seconds": 1.447
+          "seconds": 1.481
         },
         "sarama/produce-zstd": {
           "status": "pass",
-          "seconds": 1.445
+          "seconds": 1.462
         },
         "sarama/topic-create": {
           "status": "pass",
-          "seconds": 0.038
+          "seconds": 0.072
         },
         "sarama/topic-delete": {
           "status": "pass",
-          "seconds": 0.03
+          "seconds": 0.058
         },
         "sarama/topic-describe": {
           "status": "pass",
-          "seconds": 0.041
+          "seconds": 0.055
         }
       },
       "extras": {
+        "chaos": {
+          "acknowledged_records_lost": 0,
+          "acknowledged_records_not_consumed_by_the_group": 0,
+          "duplicates": 0,
+          "kills": 30,
+          "meta": {
+            "ci_run": "",
+            "ci_sha": "",
+            "command": "hw-matrix -target heartwood -chaos 30",
+            "cpus": 16,
+            "date": "2026-12-04T19:05:27Z",
+            "git_commit": "7e8b947b10af666e7cb22887a0054b3f84cea6ca",
+            "git_dirty": false,
+            "go": "go1.27.4",
+            "java": "java version \"19.0.2\" 2023-01-17",
+            "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+            "node": "v24.12.0",
+            "oracle": "Apache Kafka 4.4.0 (see conformance/PINS.md)",
+            "os": "windows/amd64",
+            "python": "Python 3.14.2",
+            "target": "heartwood"
+          },
+          "records_acknowledged": 48220,
+          "records_in_log": 48220,
+          "records_sent": 48220,
+          "sends_with_unknown_outcome": 0,
+          "status": "pass",
+          "what": "three Heartwood processes; franz-go producing with acks=all (idempotent) and consuming in a group; brokers hard-killed and restarted one at a time"
+        },
+        "cluster-run": {
+          "ci_run": "",
+          "ci_sha": "",
+          "command": "hw-matrix -target heartwood -cluster",
+          "cpus": 16,
+          "date": "2026-12-04T19:01:37Z",
+          "git_commit": "7e8b947b10af666e7cb22887a0054b3f84cea6ca",
+          "git_dirty": false,
+          "go": "go1.27.4",
+          "java": "java version \"19.0.2\" 2023-01-17",
+          "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+          "node": "v24.12.0",
+          "oracle": "Apache Kafka 4.4.0 (see conformance/PINS.md)",
+          "os": "windows/amd64",
+          "python": "Python 3.14.2",
+          "target": "heartwood"
+        },
         "idempotence-negative-control": {
           "detail": "checker reported: record 7 is in the log twice: the retry after a lost response was not deduplicated (2 responses were dropped)",
           "status": "pass",
@@ -606,8 +676,8 @@
         "ci_sha": "",
         "command": "hw-matrix -target kafka -sweep -controls",
         "cpus": 16,
-        "date": "2026-12-02T04:29:44Z",
-        "git_commit": "71884abdb4e72bbfed48d02978580ff2a403fa87",
+        "date": "2026-12-04T18:47:23Z",
+        "git_commit": "7e8b947b10af666e7cb22887a0054b3f84cea6ca",
         "git_dirty": false,
         "go": "go1.27.4",
         "java": "java version \"19.0.2\" 2023-01-17",
@@ -621,335 +691,359 @@
       "cells": {
         "confluent-kafka-python/commit-resume": {
           "status": "pass",
-          "seconds": 15.929
+          "seconds": 15.395
+        },
+        "confluent-kafka-python/failover-produce": {
+          "status": "pass",
+          "seconds": 27.225
         },
         "confluent-kafka-python/fetch-earliest": {
           "status": "pass",
-          "seconds": 0.904
+          "seconds": 1.069
         },
         "confluent-kafka-python/fetch-latest": {
           "status": "pass",
-          "seconds": 3.498
+          "seconds": 3.728
         },
         "confluent-kafka-python/fetch-offset": {
           "status": "pass",
-          "seconds": 0.418
+          "seconds": 0.541
         },
         "confluent-kafka-python/group-rebalance": {
           "status": "pass",
-          "seconds": 11.597
+          "seconds": 11.828
         },
         "confluent-kafka-python/idempotent-produce": {
           "status": "pass",
-          "seconds": 3.463
+          "seconds": 3.374
         },
         "confluent-kafka-python/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.415
+          "seconds": 0.458
         },
         "confluent-kafka-python/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.808
+          "seconds": 1.866
         },
         "confluent-kafka-python/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.774
+          "seconds": 1.85
         },
         "confluent-kafka-python/produce-acks-all": {
           "status": "pass",
-          "seconds": 1.854
+          "seconds": 1.861
         },
         "confluent-kafka-python/produce-gzip": {
           "status": "pass",
-          "seconds": 1.837
+          "seconds": 1.871
         },
         "confluent-kafka-python/produce-lz4": {
           "status": "pass",
-          "seconds": 1.825
+          "seconds": 1.997
         },
         "confluent-kafka-python/produce-snappy": {
           "status": "pass",
-          "seconds": 1.897
+          "seconds": 1.906
         },
         "confluent-kafka-python/produce-zstd": {
           "status": "pass",
-          "seconds": 1.86
+          "seconds": 1.954
         },
         "confluent-kafka-python/topic-create": {
           "status": "pass",
-          "seconds": 0.401
+          "seconds": 0.445
         },
         "confluent-kafka-python/topic-describe": {
           "status": "pass",
-          "seconds": 0.431
+          "seconds": 0.559
         },
         "franz-go/commit-resume": {
           "status": "pass",
-          "seconds": 13.708
+          "seconds": 13.162
+        },
+        "franz-go/failover-produce": {
+          "status": "pass",
+          "seconds": 28.38
         },
         "franz-go/fetch-earliest": {
           "status": "pass",
-          "seconds": 0.093
+          "seconds": 0.058
         },
         "franz-go/fetch-latest": {
           "status": "pass",
-          "seconds": 3.107
+          "seconds": 3.088
         },
         "franz-go/fetch-offset": {
           "status": "pass",
-          "seconds": 0.092
+          "seconds": 0.078
         },
         "franz-go/group-rebalance": {
           "status": "pass",
-          "seconds": 12.229
+          "seconds": 12.213
         },
         "franz-go/idempotent-produce": {
           "status": "pass",
-          "seconds": 11.549
+          "seconds": 11.544
         },
         "franz-go/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.09
+          "seconds": 0.074
         },
         "franz-go/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.511
+          "seconds": 1.486
         },
         "franz-go/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.509
+          "seconds": 1.485
         },
         "franz-go/produce-acks-all": {
           "status": "pass",
-          "seconds": 1.511
+          "seconds": 1.478
         },
         "franz-go/produce-gzip": {
           "status": "pass",
-          "seconds": 1.516
+          "seconds": 1.495
         },
         "franz-go/produce-lz4": {
           "status": "pass",
-          "seconds": 1.536
+          "seconds": 1.508
         },
         "franz-go/produce-snappy": {
           "status": "pass",
-          "seconds": 1.559
+          "seconds": 1.542
         },
         "franz-go/produce-zstd": {
           "status": "pass",
-          "seconds": 1.524
+          "seconds": 1.512
         },
         "franz-go/topic-create": {
           "status": "pass",
-          "seconds": 0.074
+          "seconds": 0.079
         },
         "franz-go/topic-describe": {
           "status": "pass",
-          "seconds": 0.066
+          "seconds": 0.058
         },
         "java-tools/commit-resume": {
           "status": "pass",
-          "seconds": 22.493
+          "seconds": 19.568
+        },
+        "java-tools/failover-produce": {
+          "status": "pass",
+          "seconds": 18.765
         },
         "java-tools/fetch-earliest": {
           "status": "pass",
-          "seconds": 2.824
+          "seconds": 1.997
         },
         "java-tools/fetch-latest": {
           "status": "pass",
-          "seconds": 12.606
+          "seconds": 11.872
         },
         "java-tools/fetch-offset": {
           "status": "pass",
-          "seconds": 2.48
+          "seconds": 1.884
         },
         "java-tools/group-rebalance": {
           "status": "pass",
-          "seconds": 16.394
+          "seconds": 20.964
         },
         "java-tools/idempotent-produce": {
           "status": "pass",
-          "seconds": 7.036
+          "seconds": 6.016
         },
         "java-tools/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 3.026
+          "seconds": 2.659
         },
         "java-tools/produce-acks-0": {
           "status": "pass",
-          "seconds": 3.754
+          "seconds": 2.877
         },
         "java-tools/produce-acks-1": {
           "status": "pass",
-          "seconds": 3.594
+          "seconds": 2.772
         },
         "java-tools/produce-acks-all": {
           "status": "pass",
-          "seconds": 3.683
+          "seconds": 2.815
         },
         "java-tools/produce-gzip": {
           "status": "pass",
-          "seconds": 3.71
+          "seconds": 2.776
         },
         "java-tools/produce-lz4": {
           "status": "pass",
-          "seconds": 3.783
+          "seconds": 2.814
         },
         "java-tools/produce-snappy": {
           "status": "pass",
-          "seconds": 3.796
+          "seconds": 2.902
         },
         "java-tools/produce-zstd": {
           "status": "pass",
-          "seconds": 3.781
+          "seconds": 2.829
         },
         "java-tools/topic-create": {
           "status": "pass",
-          "seconds": 4.05
+          "seconds": 2.704
         },
         "java-tools/topic-describe": {
           "status": "pass",
-          "seconds": 2.183
+          "seconds": 1.416
         },
         "kafka-python/commit-resume": {
           "status": "pass",
-          "seconds": 16.157
+          "seconds": 16.037
+        },
+        "kafka-python/failover-produce": {
+          "status": "pass",
+          "seconds": 23.397
         },
         "kafka-python/fetch-earliest": {
           "status": "pass",
-          "seconds": 1.004
+          "seconds": 1.042
         },
         "kafka-python/fetch-latest": {
           "status": "pass",
-          "seconds": 4.039
+          "seconds": 4.109
         },
         "kafka-python/fetch-offset": {
           "status": "pass",
-          "seconds": 1.109
+          "seconds": 1.125
         },
         "kafka-python/group-rebalance": {
           "status": "pass",
-          "seconds": 12.926
+          "seconds": 12.934
         },
         "kafka-python/idempotent-produce": {
           "status": "pass",
-          "seconds": 2.587
+          "seconds": 2.693
         },
         "kafka-python/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 1.004
+          "seconds": 1.001
         },
         "kafka-python/produce-acks-0": {
           "status": "pass",
-          "seconds": 2.626
+          "seconds": 2.55
         },
         "kafka-python/produce-acks-1": {
           "status": "pass",
-          "seconds": 2.556
+          "seconds": 2.491
         },
         "kafka-python/produce-acks-all": {
           "status": "pass",
-          "seconds": 2.593
+          "seconds": 2.459
         },
         "kafka-python/produce-gzip": {
           "status": "pass",
-          "seconds": 2.425
+          "seconds": 2.466
         },
         "kafka-python/produce-lz4": {
           "status": "pass",
-          "seconds": 2.484
+          "seconds": 2.492
         },
         "kafka-python/produce-snappy": {
           "status": "pass",
-          "seconds": 2.433
+          "seconds": 2.537
         },
         "kafka-python/produce-zstd": {
           "status": "pass",
-          "seconds": 2.663
+          "seconds": 2.464
         },
         "kafka-python/topic-create": {
           "status": "pass",
-          "seconds": 0.987
+          "seconds": 0.942
         },
         "kafka-python/topic-describe": {
           "status": "pass",
-          "seconds": 1.005
+          "seconds": 0.911
         },
         "kafkajs/commit-resume": {
           "status": "pass",
-          "seconds": 25.754
+          "seconds": 25.704
+        },
+        "kafkajs/failover-produce": {
+          "status": "pass",
+          "seconds": 32.082
         },
         "kafkajs/fetch-earliest": {
           "status": "pass",
-          "seconds": 5.713
+          "seconds": 5.752
         },
         "kafkajs/fetch-latest": {
           "status": "pass",
-          "seconds": 8.726
+          "seconds": 8.733
         },
         "kafkajs/fetch-offset": {
           "status": "pass",
-          "seconds": 5.674
+          "seconds": 5.845
         },
         "kafkajs/group-rebalance": {
           "status": "pass",
-          "seconds": 25.814
+          "seconds": 30.943
         },
         "kafkajs/idempotent-produce": {
           "status": "pass",
-          "seconds": 3.467
+          "seconds": 3.166
         },
         "kafkajs/offset-for-timestamp": {
           "status": "pass",
-          "seconds": 0.523
+          "seconds": 0.7
         },
         "kafkajs/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.95
+          "seconds": 2.139
         },
         "kafkajs/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.976
+          "seconds": 2.035
         },
         "kafkajs/produce-acks-all": {
           "status": "pass",
-          "seconds": 2.013
+          "seconds": 2.021
         },
         "kafkajs/produce-gzip": {
           "status": "pass",
-          "seconds": 1.979
+          "seconds": 2.016
         },
         "kafkajs/topic-create": {
           "status": "pass",
-          "seconds": 0.644
+          "seconds": 0.676
         },
         "kafkajs/topic-describe": {
           "status": "pass",
-          "seconds": 0.482
+          "seconds": 0.616
         },
         "sarama/commit-resume": {
           "status": "pass",
-          "seconds": 15.113
+          "seconds": 15.27
+        },
+        "sarama/failover-produce": {
+          "status": "pass",
+          "seconds": 22.486
         },
         "sarama/fetch-earliest": {
           "status": "pass",
-          "seconds": 0.195
+          "seconds": 0.199
         },
         "sarama/fetch-latest": {
           "status": "pass",
-          "seconds": 3.092
+          "seconds": 3.091
         },
         "sarama/fetch-offset": {
           "status": "pass",
-          "seconds": 0.206
+          "seconds": 0.205
         },
         "sarama/group-rebalance": {
           "status": "pass",
-          "seconds": 9.567
+          "seconds": 14.567
         },
         "sarama/idempotent-produce": {
           "status": "pass",
-          "seconds": 1.744
+          "seconds": 1.853
         },
         "sarama/offset-for-timestamp": {
           "status": "pass",
@@ -957,11 +1051,11 @@
         },
         "sarama/produce-acks-0": {
           "status": "pass",
-          "seconds": 1.487
+          "seconds": 1.489
         },
         "sarama/produce-acks-1": {
           "status": "pass",
-          "seconds": 1.482
+          "seconds": 1.488
         },
         "sarama/produce-acks-all": {
           "status": "pass",
@@ -969,27 +1063,27 @@
         },
         "sarama/produce-gzip": {
           "status": "pass",
-          "seconds": 1.529
+          "seconds": 1.488
         },
         "sarama/produce-lz4": {
           "status": "pass",
-          "seconds": 1.545
+          "seconds": 1.532
         },
         "sarama/produce-snappy": {
           "status": "pass",
-          "seconds": 1.579
+          "seconds": 1.561
         },
         "sarama/produce-zstd": {
           "status": "pass",
-          "seconds": 1.523
+          "seconds": 1.598
         },
         "sarama/topic-create": {
           "status": "pass",
-          "seconds": 0.078
+          "seconds": 0.08
         },
         "sarama/topic-describe": {
           "status": "pass",
-          "seconds": 0.071
+          "seconds": 0.068
         }
       },
       "observed_request_versions": {
@@ -1283,6 +1377,23 @@
         }
       },
       "extras": {
+        "cluster-run": {
+          "ci_run": "",
+          "ci_sha": "",
+          "command": "hw-matrix -target kafka -cluster",
+          "cpus": 16,
+          "date": "2026-12-04T19:05:57Z",
+          "git_commit": "7e8b947b10af666e7cb22887a0054b3f84cea6ca",
+          "git_dirty": false,
+          "go": "go1.27.4",
+          "java": "java version \"19.0.2\" 2023-01-17",
+          "machine": "",
+          "node": "v24.12.0",
+          "oracle": "Apache Kafka 4.4.0 (see conformance/PINS.md)",
+          "os": "windows/amd64",
+          "python": "Python 3.14.2",
+          "target": "kafka"
+        },
         "idempotence-negative-control": {
           "detail": "checker reported: record 7 is in the log twice: the retry after a lost response was not deduplicated (2 responses were dropped)",
           "status": "pass",
@@ -1426,8 +1537,8 @@
     "invalid_fails_on_kafka": 0,
     "kafka_only_so_far": 0,
     "not_applicable": 3,
-    "not_run": 6,
-    "passed": 93,
+    "not_run": 0,
+    "passed": 99,
     "passed_heartwood_kafka_leg_not_run": 0,
     "passed_heartwood_kafka_leg_pending_ci": 0,
     "passed_kafka_leg_proven_in_linux_ci": 6,
@@ -1435,7 +1546,7 @@
   },
   "cells": {
     "confluent-kafka-python/commit-resume": "passed",
-    "confluent-kafka-python/failover-produce": "not_run",
+    "confluent-kafka-python/failover-produce": "passed",
     "confluent-kafka-python/fetch-earliest": "passed",
     "confluent-kafka-python/fetch-latest": "passed",
     "confluent-kafka-python/fetch-offset": "passed",
@@ -1453,7 +1564,7 @@
     "confluent-kafka-python/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "confluent-kafka-python/topic-describe": "passed",
     "franz-go/commit-resume": "passed",
-    "franz-go/failover-produce": "not_run",
+    "franz-go/failover-produce": "passed",
     "franz-go/fetch-earliest": "passed",
     "franz-go/fetch-latest": "passed",
     "franz-go/fetch-offset": "passed",
@@ -1471,7 +1582,7 @@
     "franz-go/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "franz-go/topic-describe": "passed",
     "java-tools/commit-resume": "passed",
-    "java-tools/failover-produce": "not_run",
+    "java-tools/failover-produce": "passed",
     "java-tools/fetch-earliest": "passed",
     "java-tools/fetch-latest": "passed",
     "java-tools/fetch-offset": "passed",
@@ -1489,7 +1600,7 @@
     "java-tools/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "java-tools/topic-describe": "passed",
     "kafka-python/commit-resume": "passed",
-    "kafka-python/failover-produce": "not_run",
+    "kafka-python/failover-produce": "passed",
     "kafka-python/fetch-earliest": "passed",
     "kafka-python/fetch-latest": "passed",
     "kafka-python/fetch-offset": "passed",
@@ -1507,7 +1618,7 @@
     "kafka-python/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "kafka-python/topic-describe": "passed",
     "kafkajs/commit-resume": "passed",
-    "kafkajs/failover-produce": "not_run",
+    "kafkajs/failover-produce": "passed",
     "kafkajs/fetch-earliest": "passed",
     "kafkajs/fetch-latest": "passed",
     "kafkajs/fetch-offset": "passed",
@@ -1525,7 +1636,7 @@
     "kafkajs/topic-delete": "passed_kafka_leg_proven_in_linux_ci",
     "kafkajs/topic-describe": "passed",
     "sarama/commit-resume": "passed",
-    "sarama/failover-produce": "not_run",
+    "sarama/failover-produce": "passed",
     "sarama/fetch-earliest": "passed",
     "sarama/fetch-latest": "passed",
     "sarama/fetch-offset": "passed",
