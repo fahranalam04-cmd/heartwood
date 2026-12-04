@@ -487,6 +487,15 @@ refresh metadata. CreateTopics and DeleteTopics go to the metadata leader (the
   committed offset older than one a newer coordinator has acknowledged. Before
   answering, the coordinator confirms it is still leader with one round of heartbeats to
   a quorum (Raft's ReadIndex); no clock assumption is involved.
+- **Two verdicts wait for the same confirmation**, because a client acts on them
+  destructively and they are only true of the *current* log: "that fetch offset is
+  beyond the end of the log" (`OFFSET_OUT_OF_RANGE`, on which a consumer resets its
+  position) and "your sequence numbers do not follow" (`OUT_OF_ORDER_SEQUENCE_NUMBER`,
+  fatal to an idempotent producer). A leader deposed without noticing has a shorter log
+  than its successor and would say both to healthy clients. Unconfirmed, the answer is
+  `NOT_LEADER_OR_FOLLOWER`. Both were found by the simulator once it had clocks that
+  stall (BUILD_NOTES 21). The common path, a fetch within the log or a batch in
+  sequence, pays nothing.
 
 ### 6.6 Compaction and Raft (risk 1 of milestone 2, resolved)
 
@@ -789,8 +798,10 @@ Stated here so that nobody has to discover them:
 - Metadata responses list every node as in-sync: Heartwood commits by quorum and keeps
   no ISR.
 - A deposed leader that has not noticed yet can serve Fetch and ListOffsets from its own,
-  possibly stale, high watermark. What it returns is committed data, never wrong data;
-  OffsetFetch, where staleness would be visible as a regression, is a linearizable read.
+  possibly stale, high watermark. What it returns is committed data, never wrong data.
+  Where staleness would mislead a client (OffsetFetch, an offset reported out of range,
+  a sequence reported out of order) the answer waits for a quorum to confirm the
+  leadership (6.5).
 - Nodes talk to each other in plain TCP with no authentication: the peer port must not
   be reachable by anything but the cluster.
 - The chaos test on the development machine kills processes. The variant with network

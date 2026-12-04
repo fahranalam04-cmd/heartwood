@@ -19,6 +19,7 @@ func (n *Node) handleProduce(req *Request) {
 	acks := body.Acks
 	anyError := false
 	var waits []*produceWait
+	var later []func() // verdicts that first need proof this node still leads
 	for ti := range body.TopicData {
 		td := &body.TopicData[ti]
 		tr := &resp.Responses[ti]
@@ -76,6 +77,26 @@ func (n *Node) handleProduce(req *Request) {
 			}
 			if h.ProducerID >= 0 {
 				dup, code := p.checkSequence(h)
+				if code != errNone && p.r.multi && acks != 0 {
+					// "Your sequence numbers do not follow what my log holds" is only
+					// true if this log is the current one. A leader that has been
+					// deposed without noticing lacks the producer's latest batches
+					// and would send a healthy producer a fatal error, so the verdict
+					// waits for a quorum to confirm the leadership (DESIGN.md 6.5).
+					w := &produceWait{op: op, out: pr}
+					waits = append(waits, w)
+					op.waiting++
+					later = append(later, func() {
+						p.readBarrier(func(ok bool) {
+							if ok {
+								w.complete(code)
+							} else {
+								w.complete(errNotLeaderOrFollower)
+							}
+						})
+					})
+					continue
+				}
 				if code != errNone {
 					fail(code, "")
 					continue
@@ -109,6 +130,9 @@ func (n *Node) handleProduce(req *Request) {
 				op.waiting++
 			}
 		}
+	}
+	for _, f := range later {
+		f()
 	}
 	if acks == 0 {
 		// No response is sent for acks=0. If something was rejected the only way
@@ -158,7 +182,59 @@ func (n *Node) validateProduced(t *topic, records []byte) (record.Header, int16,
 // ---------------------------------------------------------------- Fetch
 
 func (n *Node) handleFetch(req *Request) {
-	n.retryFetch(&pendingOp{n: n, req: req, fetch: req.Body.(*kmsg.FetchRequest)}, false)
+	body := req.Body.(*kmsg.FetchRequest)
+	op := &pendingOp{n: n, req: req, fetch: body}
+	// "That offset is beyond the end of the log" is a verdict a client acts on by
+	// resetting its position, and it is only true if this log is the current one: a
+	// leader deposed without noticing has a shorter log than its successor. So when
+	// a fetch asks beyond the end, the leadership is confirmed with a quorum first
+	// (DESIGN.md 6.5); unconfirmed, the answer is NOT_LEADER_OR_FOLLOWER.
+	var beyond []*partition
+	for ti := range body.Topics {
+		ft := &body.Topics[ti]
+		t := n.meta.byName[ft.Topic]
+		if req.Version >= 13 {
+			t = n.meta.byID[ft.TopicId]
+		}
+		for _, fp := range ft.Partitions {
+			if t == nil || fp.Partition < 0 || int(fp.Partition) >= len(t.parts) {
+				continue
+			}
+			p := t.parts[fp.Partition]
+			if p.failed || !p.r.multi || !p.isLeader() || fp.FetchOffset <= p.log.End() {
+				continue
+			}
+			seen := false
+			for _, b := range beyond {
+				seen = seen || b == p
+			}
+			if !seen {
+				beyond = append(beyond, p)
+			}
+		}
+	}
+	if len(beyond) == 0 {
+		op.endConfirmed = true
+		n.retryFetch(op, false)
+		return
+	}
+	pending, started, all := len(beyond), false, true
+	for _, p := range beyond {
+		p.readBarrier(func(ok bool) {
+			all = all && ok
+			if pending--; pending == 0 && started && !op.done {
+				op.endConfirmed = all
+				n.retryFetch(op, true)
+			}
+		})
+	}
+	started = true
+	if pending == 0 {
+		op.endConfirmed = all
+		n.retryFetch(op, true)
+		return
+	}
+	n.park(op, 5000, func() { n.retryFetch(op, true) })
 }
 
 // retryFetch evaluates a fetch. It answers if there is an error to report, enough
@@ -167,7 +243,7 @@ func (n *Node) handleFetch(req *Request) {
 // again when one of their high watermarks advances.
 func (n *Node) retryFetch(op *pendingOp, force bool) {
 	body := op.fetch
-	resp, size, hasError, watched := n.buildFetch(op.req, body)
+	resp, size, hasError, watched := n.buildFetch(op.req, body, op.endConfirmed)
 	if force || hasError || size >= int(body.MinBytes) || body.MaxWaitMs <= 0 || len(watched) == 0 {
 		n.finish(op, resp)
 		return
@@ -181,7 +257,7 @@ func (n *Node) retryFetch(op *pendingOp, force bool) {
 	}
 }
 
-func (n *Node) buildFetch(req *Request, body *kmsg.FetchRequest) (resp *kmsg.FetchResponse, size int, hasError bool, watched []*partition) {
+func (n *Node) buildFetch(req *Request, body *kmsg.FetchRequest, endConfirmed bool) (resp *kmsg.FetchResponse, size int, hasError bool, watched []*partition) {
 	resp = &kmsg.FetchResponse{}
 	resp.SetDefaults()
 	resp.Responses = make([]kmsg.FetchResponseFetchableTopicResponse, len(body.Topics))
@@ -240,6 +316,10 @@ func (n *Node) buildFetch(req *Request, body *kmsg.FetchRequest) (resp *kmsg.Fet
 			pr.HighWatermark, pr.LastStableOffset, pr.LogStartOffset = p.hw, p.hw, p.log.Start()
 			if code := p.checkEpoch(fp.CurrentLeaderEpoch); code != errNone {
 				fail(code)
+				continue
+			}
+			if fp.FetchOffset > p.log.End() && p.r.multi && !endConfirmed {
+				fail(errNotLeaderOrFollower) // see handleFetch: not proven to be the current log
 				continue
 			}
 			if fp.FetchOffset < p.log.Start() || fp.FetchOffset > p.log.End() {

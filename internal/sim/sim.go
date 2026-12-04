@@ -98,6 +98,7 @@ const (
 	evClient
 	evFault
 	evCheckpoint
+	evWake
 )
 
 type event struct {
@@ -141,8 +142,9 @@ type simNode struct {
 	core      *core.Node
 	up        bool
 	inc       int
-	tickAt    int64 // the tick currently scheduled; 0 if none
-	busyUntil int64 // a slow disk: nothing is handled before this time
+	tickAt    int64    // the tick currently scheduled; 0 if none
+	busyUntil int64    // a slow disk: nothing is handled before this time
+	inbox     []*event // what arrived meanwhile, in arrival order
 	// The node's own clock: world time minus skew, standing still at frozenAt until
 	// frozenUntil while a stall lasts.
 	skew, frozenAt, frozenUntil int64
@@ -185,7 +187,18 @@ type World struct {
 	Debug   bool
 }
 
+// debugf records a line in the run's log when Debug is set (reproducing a seed).
+func (w *World) debugf(format string, args ...any) {
+	if w.Debug {
+		w.logs = append(w.logs, fmt.Sprintf("%8.3f    ", float64(w.now)/float64(ms)/1000)+fmt.Sprintf(format, args...))
+	}
+}
+
+// Logs returns what the nodes and clients logged (Debug only).
+func (w *World) Logs() []string { return w.logs }
+
 func (w *World) violate(format string, args ...any) {
+	w.debugf("VIOLATION "+format, args...)
 	if len(w.res.Violations) < 20 {
 		w.res.Violations = append(w.res.Violations, fmt.Sprintf(format, args...))
 	}
@@ -484,17 +497,27 @@ func (w *World) step() bool {
 		if !n.up {
 			return true // a crashed node hears nothing
 		}
-		if n.busyUntil > w.now {
-			// A slow disk: the node gets to this later.
-			e.at = n.busyUntil
-			w.push(e)
+		if n.busyUntil > w.now || len(n.inbox) > 0 {
+			// A slow disk: the node gets to this later, and in the order things
+			// arrived. (An earlier version re-queued each event at the end of the
+			// pause; overlapping pauses could then hand a node two requests in the
+			// opposite order to their arrival, which no real process does, and the
+			// checker reported the consequences as violations.)
+			n.inbox = append(n.inbox, e)
 			return true
 		}
-		if ev := w.nodeEvent(e); ev != nil {
-			if e.kind == evRequest {
-				w.res.Stats.Requests++
+		w.handle(e)
+	case evWake:
+		n := w.nodes[e.node]
+		if !n.up || n.busyUntil > w.now {
+			return true // crashed meanwhile, or the pause was extended and a later wake-up is queued
+		}
+		inbox := n.inbox
+		n.inbox = nil
+		for _, q := range inbox {
+			if n.up {
+				w.handle(q)
 			}
-			w.deliver(e.node, ev)
 		}
 	case evResponse:
 		w.clients[e.client].response(e.corr, e.body)
@@ -509,6 +532,16 @@ func (w *World) step() bool {
 		}
 	}
 	return true
+}
+
+// handle gives one queued event to its node.
+func (w *World) handle(e *event) {
+	if ev := w.nodeEvent(e); ev != nil {
+		if e.kind == evRequest {
+			w.res.Stats.Requests++
+		}
+		w.deliver(e.node, ev)
+	}
 }
 
 // RunToEnd runs the fault phase, heals the cluster, waits for it to converge, reads
@@ -529,7 +562,10 @@ func (w *World) RunToEnd() {
 			w.res.Stats.Restarts++
 			w.start(i)
 		}
-		n.busyUntil = 0
+		if n.busyUntil > w.now || len(n.inbox) > 0 {
+			n.busyUntil = w.now
+			w.push(&event{at: w.now, kind: evWake, node: i})
+		}
 		if n.frozenUntil != 0 {
 			n.frozenUntil = w.now // clocks run again (each stays behind by what it lost)
 		}
@@ -703,7 +739,8 @@ func (w *World) fault(e *event) {
 		n := w.nodes[w.rnd.IntN(len(w.nodes))]
 		if n.up {
 			w.res.Stats.SlowDisks++
-			n.busyUntil = w.now + (1+int64(w.rnd.IntN(int(w.prof.SlowMaxMs))))*ms
+			n.busyUntil = max(n.busyUntil, w.now+(1+int64(w.rnd.IntN(int(w.prof.SlowMaxMs))))*ms)
+			w.push(&event{at: n.busyUntil, kind: evWake, node: int(n.id) - 1})
 		}
 	}
 }
@@ -723,6 +760,6 @@ func (w *World) crash(i int) {
 		}
 	}
 	n.core.Abandon()
-	n.core, n.up = nil, false
+	n.core, n.up, n.inbox = nil, false, nil
 	n.fs.Crash(w.rnd, w.prof.Torn)
 }

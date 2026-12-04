@@ -505,6 +505,7 @@ func (c *committer) step() {
 			if got < 0 {
 				got = 0 // nothing committed
 			}
+			w.debugf("%s: node %d answers a read with %d (floor %d)", c.group, c.node+1, got, floor)
 			switch {
 			case got < floor:
 				w.violate("4: group %s: the committed offset read back is %d, but %d was acknowledged before the read was sent", c.group, got, floor)
@@ -526,11 +527,18 @@ func (c *committer) step() {
 		req.GroupId, req.GenerationIdOrMemberEpoch, req.MemberId = c.group, -1, ""
 		req.Topics = []kmsg.OffsetCommitRequestTopic{{Name: dataTopic, Partitions: []kmsg.OffsetCommitRequestPartition{{
 			PartitionIndex: c.partition, CommittedOffset: value, CommittedLeaderEpoch: -1}}}}
+		w.debugf("%s: commit %d sent to node %d", c.group, value, c.coord+1)
 		c.send(c.coord, keyOffsetCommit, 8, req, func(body kmsg.Message) {
 			r, ok := body.(*kmsg.OffsetCommitResponse)
+			if !ok {
+				w.debugf("%s: commit %d got no answer", c.group, value)
+			} else if len(r.Topics) == 1 && len(r.Topics[0].Partitions) == 1 && r.Topics[0].Partitions[0].ErrorCode != errNone {
+				w.debugf("%s: commit %d refused with error %d", c.group, value, r.Topics[0].Partitions[0].ErrorCode)
+			}
 			if ok && len(r.Topics) == 1 && len(r.Topics[0].Partitions) == 1 && r.Topics[0].Partitions[0].ErrorCode == errNone {
 				w.res.Stats.CommitsAcked++
 				c.maxAcked = max(c.maxAcked, value)
+				w.debugf("%s: commit %d acknowledged by node %d", c.group, value, c.node+1)
 				c.sleep(1+int64(w.rnd.IntN(20)), c.step)
 				return
 			}

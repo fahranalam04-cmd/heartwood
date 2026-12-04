@@ -259,6 +259,9 @@ type pendingOp struct {
 
 	fetch    *kmsg.FetchRequest
 	watching []*partition // partitions whose fetchWaits lists hold this operation
+	// endConfirmed: this node's leadership has been confirmed since the fetch
+	// arrived, or the fetch asked for nothing beyond the end of a log (handleFetch).
+	endConfirmed bool
 }
 
 // cancel marks the operation finished and removes every reference to it, so a

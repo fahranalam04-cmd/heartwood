@@ -289,3 +289,29 @@ handling requests. In a profile built around it (`clocks-3`: frequent partitions
 stalls) the planted bug is caught in about a quarter of the seeds, always by invariant
 4 and always by the hunter: "node 2 answered a read with committed offset 41, but 46 was
 acknowledged before the read was sent". The unmodified broker passes the same profile.
+
+**21. Stalled clocks: seven failing seeds, four of them the simulator's fault and three the broker's.**
+The first campaign with the new fault (entry 20) was not clean: 7 of 20,000 seeds in the
+two profiles with clock stalls reported violations, with no bug planted.
+
+Four were the simulator. A committed offset was read back as 35 after 36 had been
+acknowledged, on one node, in one term. The log really did hold 36 before 35: the
+simulator's slow-disk model re-queued each event that arrived during a pause at the end
+of the pause, and two overlapping pauses could hand a node two requests in the opposite
+order to their arrival, 200 ms apart. No real process does that to its inbox. A paused
+node now has an ordered inbox. (One of the four I traced event by event; the other
+three stopped reproducing with that fix alone.)
+
+Three were the broker, and survive that fix. With its clock standing still a leader
+never notices it has lost its quorum, so it goes on believing. A reader that had
+consumed up to offset 125 from the new leader asked the old one and was told
+`OFFSET_OUT_OF_RANGE`: true of the old leader's shorter log, false of the partition,
+and a real consumer would have reset its position. Twice an idempotent producer was
+told `OUT_OF_ORDER_SEQUENCE_NUMBER` by a leader that simply lacked its latest batches;
+a real producer treats that as fatal. Both verdicts now wait for a quorum to confirm the
+leadership, like OffsetFetch does, and answer `NOT_LEADER_OR_FOLLOWER` otherwise. The
+seven seeds are kept as a regression test.
+
+Design 13 used to say a stale leader's answers are "stale but never wrong". That was
+written from the armchair. It took a fault that breaks the clock, and a checker that
+judges what the client was told, to find the two answers for which it was false.
