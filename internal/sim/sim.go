@@ -173,6 +173,7 @@ type World struct {
 	nextConn core.ConnID
 	nextCorr int32
 	blocked  [][]bool // blocked[a][b]: messages from node a to node b are cut
+	draining bool     // a paused node's inbox is being handed to it
 	healing  bool     // the final phase: no new faults, no new client work
 	quiet    bool     // the network no longer loses or duplicates
 	topicOK  bool
@@ -427,7 +428,9 @@ func (w *World) deliver(i int, first core.Event) {
 	n := w.nodes[i]
 	now := w.nodeTime(n)
 	n.core.Handle(now, first)
-	for len(w.queue) > 0 && w.queue[0].at == w.now && w.queue[0].node == i && w.rnd.IntN(2) == 0 {
+	// (Not while a paused node's inbox is being drained: what is in the queue arrived
+	// after everything in the inbox and must not be handled before it.)
+	for !w.draining && len(w.queue) > 0 && w.queue[0].at == w.now && w.queue[0].node == i && w.rnd.IntN(2) == 0 {
 		next := w.queue[0]
 		ev := w.nodeEvent(next)
 		if ev == nil {
@@ -514,11 +517,13 @@ func (w *World) step() bool {
 		}
 		inbox := n.inbox
 		n.inbox = nil
+		w.draining = true
 		for _, q := range inbox {
 			if n.up {
 				w.handle(q)
 			}
 		}
+		w.draining = false
 	case evResponse:
 		w.clients[e.client].response(e.corr, e.body)
 	case evClient:

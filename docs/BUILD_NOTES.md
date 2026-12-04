@@ -290,17 +290,22 @@ stalls) the planted bug is caught in about a quarter of the seeds, always by inv
 4 and always by the hunter: "node 2 answered a read with committed offset 41, but 46 was
 acknowledged before the read was sent". The unmodified broker passes the same profile.
 
-**21. Stalled clocks: seven failing seeds, four of them the simulator's fault and three the broker's.**
+**21. Stalled clocks: nine failing seeds, six of them the simulator's fault and three the broker's.**
 The first campaign with the new fault (entry 20) was not clean: 7 of 20,000 seeds in the
-two profiles with clock stalls reported violations, with no bug planted.
+two profiles with clock stalls reported violations, with no bug planted. The rerun
+after the fixes below found 2 more of the first kind, from a second way the simulator
+could reorder a paused node's inbox (it would take a newer event from its queue in the
+middle of handing over the older ones). Each rerun was a full one; the numbers in the
+README are from the first campaign that was clean from start to finish.
 
-Four were the simulator. A committed offset was read back as 35 after 36 had been
+Four (then six) were the simulator. A committed offset was read back as 35 after 36 had been
 acknowledged, on one node, in one term. The log really did hold 36 before 35: the
 simulator's slow-disk model re-queued each event that arrived during a pause at the end
 of the pause, and two overlapping pauses could hand a node two requests in the opposite
 order to their arrival, 200 ms apart. No real process does that to its inbox. A paused
-node now has an ordered inbox. (One of the four I traced event by event; the other
-three stopped reproducing with that fix alone.)
+node now has an ordered inbox. (Two of the six I traced event by event, down to the two
+appends arriving at the coordinator in the wrong order; the other four stopped
+reproducing with the ordering fixes alone.)
 
 Three were the broker, and survive that fix. With its clock standing still a leader
 never notices it has lost its quorum, so it goes on believing. A reader that had
@@ -310,7 +315,7 @@ and a real consumer would have reset its position. Twice an idempotent producer 
 told `OUT_OF_ORDER_SEQUENCE_NUMBER` by a leader that simply lacked its latest batches;
 a real producer treats that as fatal. Both verdicts now wait for a quorum to confirm the
 leadership, like OffsetFetch does, and answer `NOT_LEADER_OR_FOLLOWER` otherwise. The
-seven seeds are kept as a regression test.
+nine seeds are kept as a regression test.
 
 Design 13 used to say a stale leader's answers are "stale but never wrong". That was
 written from the armchair. It took a fault that breaks the clock, and a checker that

@@ -60,7 +60,8 @@ func TestSeedsThatOnceFailed(t *testing.T) {
 	for _, c := range []struct {
 		prof Profile
 		seed uint64
-	}{{Clocks, 9119}, {Clocks, 9300}, {Clocks, 9851}, {Everything, 602}, {Everything, 4512}, {Everything, 4760}, {Everything, 6917}, {Everything, 6256}} {
+	}{{Clocks, 9119}, {Clocks, 9300}, {Clocks, 9851}, {Everything, 602}, {Everything, 4512}, {Everything, 4760}, {Everything, 6917}, {Everything, 6256},
+		{Everything, 5012}, {Everything, 6654}} {
 		if r := Run(c.prof, c.seed, nil); len(r.Violations) > 0 {
 			t.Errorf("%s seed %d: %s", c.prof.Name, c.seed, strings.Join(r.Violations, "; "))
 		}
