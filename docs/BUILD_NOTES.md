@@ -221,3 +221,27 @@ within two election timeouts, so a stale leader rarely lives long enough to be b
 Both rows stay in the README table with their real rates. A table of planted bugs in
 which everything scores 100% would say more about the choice of bugs than about the
 checker.
+
+**18. Two bugs 9,000 clean simulator seeds did not find, found by reading.**
+A review of the follower code before the long campaign turned up state that outlived
+the leader it belonged to. A follower owes its leader an answer at the end of the batch
+of events, and remembered two things for it: the position to acknowledge and the round
+number to echo (the leader's read barrier waits for answers to messages it sent *after*
+a read arrived, and tells them by round number). Neither was cleared when the term
+changed.
+
+So, first: a follower that had served a leader whose counter stood at 500 answered
+"round 500" to a new leader whose counter stood at 4, and the new leader would have
+taken that for an answer to messages it had not sent yet: every OffsetFetch barrier
+passed at once, and a deposed coordinator could have served a stale offset, which is
+precisely what the barrier exists to prevent. Second: if messages from the old and the
+new leader arrived in the same batch of events and the second made the follower
+truncate, the answer still carried the old, longer position, to a leader that might
+count it.
+
+Both are now tests that drive one follower by hand (`internal/core/raft_test.go`), and
+both failed before the fix. The simulator had not caught either: the first needs a stale
+coordinator to be asked at exactly the wrong moment (the planted `no-read-barrier` bug
+itself fires in only a few seeds in a hundred), the second needs two leaders' messages
+in one batch. A clean campaign is evidence about what the campaign reaches, not about
+what it does not.

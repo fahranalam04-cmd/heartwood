@@ -321,6 +321,12 @@ func (p *partition) setTerm(term int32) {
 	r := &p.r
 	r.term, r.vote = term, -1
 	p.epoch = term
+	// An answer owed to the previous term's leader is void: its position may be
+	// about to be truncated away by the new leader, and its round number belongs to
+	// another leader's counter. Carrying either over would let the new leader count
+	// a position this node does not hold, or pass a read barrier on an answer that
+	// was never given to it.
+	r.ackPending, r.ackPos, r.ackRound = false, position{}, 0
 	p.saveHardState()
 	p.becomeFollower(-1)
 }
@@ -571,6 +577,9 @@ func (p *partition) handleAppendResponse(from int32, m *kmsg.PeerAppendResponse)
 	pr := p.peer(from)
 	if r.role != roleLeader || m.Term != r.term || pr == nil {
 		return
+	}
+	if m.Round > r.round {
+		return // not an answer to anything this leader sent
 	}
 	pr.ackAt, pr.inflight = n.now.Mono, false
 	if m.Round > pr.ackRound {

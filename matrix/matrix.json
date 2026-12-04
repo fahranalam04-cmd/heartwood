@@ -41,7 +41,7 @@
     {"id": "idempotent-produce", "milestone": 2, "kafka_leg": "local",
      "check": "The client produces with idempotence on while a proxy in front of the broker drops produce responses to force retries; the log must contain each record exactly once, in order."},
     {"id": "failover-produce", "milestone": 3, "kafka_leg": "ci-linux",
-     "check": "The client produces with acks=all to a 3-node cluster while the partition leader is killed; the client must carry on without intervention and every acknowledged record must be readable afterwards. Kafka leg in Linux CI: three Kafka JVMs do not fit in this laptop's memory."}
+     "check": "The client produces 300 records one at a time with acks=all (idempotent where the client has it) to a 3-node cluster while the harness kills the leader of the partition. The client must carry on without intervention: every record it reports acknowledged must be in the log afterwards, none more than once unless the client's own application code sent it again after its library gave up, and records late in the run must be acknowledged. The five library clients must get all 300 through; Kafka's VerifiableProducer never retries, so for the Java tools the sends that fail while the leader is gone are simply not acknowledged. The Kafka leg needs three Kafka JVMs: always in Linux CI; on the development laptop only when run alone under the benchmark lock (scripts/cluster.sh)."}
   ],
   "not_applicable": [
     {"client": "kafkajs", "operation": "produce-snappy",
