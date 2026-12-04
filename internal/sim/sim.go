@@ -549,7 +549,7 @@ func (w *World) converged() bool { return w.whyNotConverged() == "" }
 
 func (w *World) whyNotConverged() string {
 	if !w.topicOK {
-		return "the data topic was never created"
+		return "the admin client was never told that the data topic exists"
 	}
 	var ref []core.GroupInfo
 	for _, n := range w.nodes {

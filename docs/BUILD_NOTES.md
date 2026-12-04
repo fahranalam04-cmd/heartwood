@@ -245,3 +245,19 @@ coordinator to be asked at exactly the wrong moment (the planted `no-read-barrie
 itself fires in only a few seeds in a hundred), the second needs two leaders' messages
 in one batch. A clean campaign is evidence about what the campaign reaches, not about
 what it does not.
+
+**19. One seed in 30,000 "did not converge", and it was the simulator's own client.**
+The first full campaign (10,000 seeds of each of three profiles, at 7e8b947) found no
+invariant violation and one run that did not converge after healing: seed 6256 of the
+five-node profile, reported as "the data topic was never created". Reproducing that seed
+with the nodes' state printed showed the opposite: the topic existed on every node, its
+partitions had leaders. What had not happened was the simulated admin client *hearing*
+so. In eight seconds with fifteen crashes and eleven partitions the metadata group went
+through thirteen terms; every answer to the admin's CreateTopics was lost or arrived
+from a node that had just stopped being the controller; and the admin was written to
+give up when the fault phase ended, with the producers still waiting for its word.
+
+The broker was right and the test client was wrong, so the client was fixed (it keeps
+asking until it is answered, as a real admin tool retries) and the message corrected.
+The campaign was then run again in full; the numbers in the README are from that second
+run, and this note is the record of the first.

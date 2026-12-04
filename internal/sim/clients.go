@@ -184,8 +184,14 @@ type admin struct{ base }
 
 func (a *admin) begin(delayMs int64) { a.sleep(delayMs, a.step) }
 
+// idle: the admin is not done until it has been told the topic exists.
+func (a *admin) idle() bool { return a.corr == 0 && a.w.topicOK }
+
 func (a *admin) step() {
-	if a.w.topicOK || a.w.healing {
+	// It keeps asking after the faults have stopped: under heavy faults every answer
+	// to CreateTopics can be lost although the topic was created, and the other
+	// clients wait for the admin's word, not for the topic.
+	if a.w.topicOK {
 		return
 	}
 	req := &kmsg.MetadataRequest{}
