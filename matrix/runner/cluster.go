@@ -267,8 +267,25 @@ func (c *cluster) restart(ctx context.Context, n *clusterNode) error {
 const (
 	failoverCount  = 300
 	failoverPaceMs = 20
-	failoverKillAt = 2 * time.Second
+	// The leader is killed once the log shows the client is in mid-stream: at
+	// least this many records written, and well short of all of them.
+	failoverKillAfter = 30
 )
+
+// progress returns the partition's current end offset, or -1 if it cannot be read
+// right now.
+func (c *cluster) progress(ctx context.Context, adm *kadm.Client, topic string) int64 {
+	tctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	offs, err := adm.ListEndOffsets(tctx, topic)
+	if err != nil {
+		return -1
+	}
+	if o, ok := offs.Lookup(topic, 0); ok && o.Err == nil {
+		return o.Offset
+	}
+	return -1
+}
 
 // cellFailoverProduce: a client produces records one at a time with acks=all while
 // the harness kills the leader of the partition it is writing to. The client must
@@ -297,13 +314,31 @@ func cellFailoverProduce(ctx context.Context, c *cluster, cl client, clientID, r
 		res, err := cl.run(ctx, "failover-produce", cellArgs{Bootstrap: c.bootstrap(), Topic: topic, Count: failoverCount, PaceMs: failoverPaceMs, Acks: -1, Idempotent: true})
 		done <- outcome{res, err}
 	}()
+	// Watch the log and kill the leader while the client is in mid-stream. A fixed
+	// delay would not do: a client that takes long to start would meet a cluster
+	// whose leader was already gone, and the test would pass without a failover.
+	watch, err := c.client()
+	if err != nil {
+		return err
+	}
+	adm := kadm.NewClient(watch)
 	var out outcome
-	killed := false
-	select {
-	case out = <-done:
-	case <-time.After(failoverKillAt):
-		victim.kill()
-		killed = true
+	killed, atKill, finished := false, int64(0), false
+	deadline := time.Now().Add(60 * time.Second)
+	for !killed && !finished && time.Now().Before(deadline) {
+		select {
+		case out = <-done:
+			finished = true
+		case <-time.After(100 * time.Millisecond):
+			if n := c.progress(ctx, adm, topic); n >= failoverKillAfter {
+				atKill = n
+				victim.kill()
+				killed = true
+			}
+		}
+	}
+	watch.Close()
+	if !finished {
 		out = <-done
 	}
 	// Whatever happened, the cluster is made whole again for the next cell.
@@ -316,7 +351,7 @@ func cellFailoverProduce(ctx context.Context, c *cluster, cl client, clientID, r
 		return out.err
 	}
 	if !killed {
-		return fmt.Errorf("the client finished before the leader could be killed; the test did not test anything")
+		return fmt.Errorf("the leader was never killed: the client finished, or wrote nothing for a minute; the test did not test anything")
 	}
 	acked := out.res.AckedIDs
 	if len(acked) == 0 {
@@ -324,11 +359,11 @@ func cellFailoverProduce(ctx context.Context, c *cluster, cl client, clientID, r
 	}
 	// Kafka's VerifiableProducer never retries, so it cannot be asked to get every
 	// record through; the library clients can.
-	return checkFailover(ctx, c, topic, acked, out.res.Resent, clientID != "java-tools")
+	return checkFailover(ctx, c, topic, acked, out.res.Resent, clientID != "java-tools", int(atKill))
 }
 
 // checkFailover reads the topic back and judges it against what the client reported.
-func checkFailover(ctx context.Context, c *cluster, topic string, acked, resent []int, requireAll bool) error {
+func checkFailover(ctx context.Context, c *cluster, topic string, acked, resent []int, requireAll bool, atKill int) error {
 	rc, err := c.client(kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{topic: {0: kgo.NewOffset().AtStart()}}))
 	if err != nil {
 		return err
@@ -359,12 +394,15 @@ func checkFailover(ctx context.Context, c *cluster, topic string, acked, resent 
 	if int64(len(keys)) != end {
 		return fmt.Errorf("independent read: got %d of %d records", len(keys), end)
 	}
-	return judgeFailover(keys, acked, resent, requireAll)
+	return judgeFailover(keys, acked, resent, requireAll, atKill)
 }
 
 // judgeFailover is the cell's checker, kept apart so that it can be shown to fail
 // (checkers_test.go).
-func judgeFailover(keys []string, acked, resent []int, requireAll bool) error {
+func judgeFailover(keys []string, acked, resent []int, requireAll bool, atKill int) error {
+	if atKill < failoverKillAfter || atKill >= failoverCount*8/10 {
+		return fmt.Errorf("the leader was killed with %d of %d records in the log: not while the client was in mid-stream, so no failover was tested", atKill, failoverCount)
+	}
 	count := map[string]int{}
 	for _, k := range keys {
 		if strings.HasPrefix(k, "<offset") {

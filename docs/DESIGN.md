@@ -415,7 +415,7 @@ Standard Raft with two additions. **Pre-vote**: a node asks "would you vote for 
 before it increments its term, and peers say no while they are hearing from a leader, so
 a node cut off from the cluster does not write a new term to disk on every timeout or
 depose a healthy leader when it returns. **Check-quorum**: a leader that has not heard
-from a quorum for an election timeout steps down, so clients are not left waiting on a
+from a quorum for two election timeouts steps down, so clients are not left waiting on a
 leader that can no longer commit.
 
 A single-voter group skips all of it: it elects itself when it is opened. That is the
@@ -465,7 +465,10 @@ refresh metadata. CreateTopics and DeleteTopics go to the metadata leader (the
 - **Metadata** is the state machine of the metadata group. `applyRecord` is a function of
   the record alone (no clock, no randomness), so every replica computes the same image.
   The cluster id is a record too: the first metadata leader proposes one if the image
-  has none.
+  has none. (Two on-disk formats changed for this without a version bump, because no
+  release exists: the cluster id left the `node` file, and the producer-id block record
+  gained the incarnation it belongs to. A data directory written by a milestone 2
+  build is not readable by this one, and nothing tries to convert it.)
 - **Proposals from other nodes.** Two things are proposed by whichever node a client
   happens to ask: a block of producer ids, and the creation of `__consumer_offsets`.
   A node that is not the metadata leader forwards the *intent* to the leader, which
