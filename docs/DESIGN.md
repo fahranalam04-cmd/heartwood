@@ -555,17 +555,17 @@ See section 9.
       membership, a follower that has fallen behind the leader's log start (it needs the
       equivalent of a snapshot install; until then it stays behind and says so in its log)
 
-Three things the simulator showed about its own planted bugs. Two are facts about the
+What the simulator showed about its own planted bugs. Two results are facts about the
 design: `TestPlantCommitOldTerm` is never detected, because a leader's marker always
 travels in the same message as the older entries it protects, so the condition the flag
 removes is never the deciding one; and `TestPlantNoTermCheck` is detected rarely,
 because check-quorum makes a stale leader step down within two election timeouts, which
-leaves a narrow window for its messages to do harm. The third is a limit of the
-simulator: `TestPlantNoReadBarrier` was not detected in 1,500 runs, because the
-simulated clients did not happen to ask a deposed coordinator for an offset in the
-moment before it stepped down. The read barrier's dependence on followers answering
-only for the current leader is tested by hand (`internal/core/raft_test.go`); a
-simulated client that hunts for stale coordinators is the obvious next addition.
+leaves a narrow window for its messages to do harm. The third was a gap in the
+simulator, since closed: `TestPlantNoReadBarrier` was detected nowhere until the
+simulator gained clocks that stall and clients that read committed offsets from every
+node (BUILD_NOTES 20). With trustworthy clocks check-quorum deposes a stale coordinator
+before its successor has acknowledged anything, so the barrier has nothing to stop; it
+earns its place exactly when a clock cannot be trusted.
 
 ## 7. Consumer groups and offsets
 
@@ -661,13 +661,21 @@ events. Each node's next timer deadline is an event too.
   same;
 - process: crash (the node object is discarded; the disk keeps only what was synced, with
   the unsynced tail of each file lost or torn at a random byte) and restart;
-- disk: a slow disk, modelled as the node handling nothing for a stretch of virtual time.
+- disk: a slow disk, modelled as the node handling nothing for a stretch of virtual time;
+- clock: a stalled clock. For a while one node's clock stands still (as a suspended
+  virtual machine's does) while the node goes on handling whatever reaches it, and its
+  timers stay late by that much afterwards. Raft's safety never reads a clock; two of
+  the broker's conveniences do (check-quorum, and refusing to vote while a leader is
+  heard), and this fault is what stops them from hiding a stale leader from the checker.
 
 **Clients** are part of the simulation and speak in the same request values the real
 server decodes: an admin that creates topics; producers, idempotent or not, with
 `acks=all` or `acks=1`, that refresh metadata and retry on retriable errors and on
 silence; fetchers that read partitions from the leader; committers that commit and read
-back group offsets through the coordinator. A response that never arrives is a timeout
+back group offsets through the coordinator, giving up on a silent coordinator quickly;
+and hunters, which read a committer's offset from every node in turn, coordinator or
+not, because a node that was the coordinator a moment ago is the one that could answer
+with something stale. A response that never arrives is a timeout
 to the client, and the operation's outcome is then *unknown*.
 
 **The checker** works from the history the clients saw plus direct inspection of the
@@ -713,10 +721,11 @@ hang or a crash of the simulator does not count:
 | `TestPlantCommitOldTerm` | a leader counts a quorum's match as committed before its own marker is part of it |
 | `TestPlantVoteAnyLog` | a vote is granted without comparing last positions |
 
-**Profiles** (at least three; the campaign reports seeds, operations, faults and
-violations per profile): a three-node cluster under crashes and torn writes; a
-three-node cluster under partitions, loss, duplication and reordering; a five-node
-cluster under everything at once. Their exact parameters live in `internal/sim` and are
+**Profiles** (the campaign reports seeds, operations, faults and violations per
+profile): a three-node cluster under crashes and torn writes; a three-node cluster under
+partitions, loss, duplication and reordering; a five-node cluster under everything at
+once, slow disks and stalled clocks included; and a three-node cluster with frequent
+partitions and long clock stalls. Their exact parameters live in `internal/sim` and are
 printed into the report.
 
 **Determinism.** The same (profile, seed) is run twice and must produce the same hash

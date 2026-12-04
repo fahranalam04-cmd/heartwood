@@ -81,7 +81,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 | Single-node crash durability, `fsync=always` | @CR_TRIALS@ crash trials, @CR_ACKED@ acknowledged batches, 0 lost; with `fsync=never` the same checker reports losses in @CR_NEG@ of @CR_NEG_T@ trials [9] |
 | Idempotent producer, single node | @IDEM_TRIALS@ trials, @IDEM_BATCHES@ batches and @IDEM_RETRIES@ retried sends through crashes: every sequence in the log exactly once, in order; with deduplication switched off the same check fails in @IDEM_NEG@ of @IDEM_NEG_T@ trials [13] |
 | Committed offsets, single node, with compaction running | @OFF_TRIALS@ crash trials: no acknowledged commit lost or regressed; with `fsync=never` the same check fires in @OFF_NEG@ of @OFF_NEG_T@ [14] |
-| **Simulator campaign (gate G3)**: whole clusters under crashes with lost and torn writes, partitions, message loss, duplication, delay and reordering, slow disks; seven invariants checked | @SIM_SEEDS@ seeds over @SIM_PROFILES@ cluster profiles, @SIM_OPS@ client operations, @SIM_FAULTS@ faults injected (@SIM_CRASHES@ crashes, @SIM_PARTITIONS@ partitions, @SIM_PAUSES@ slow-disk pauses, @SIM_LOST@ messages lost, @SIM_DUP@ duplicated): @SIM_VIOL@ seeds with an invariant violation, @SIM_STUCK@ that did not converge after healing [15] |
+| **Simulator campaign (gate G3)**: whole clusters under crashes with lost and torn writes, partitions, message loss, duplication, delay and reordering, slow disks, stalled clocks; seven invariants checked | @SIM_SEEDS@ seeds over @SIM_PROFILES@ cluster profiles, @SIM_OPS@ client operations, @SIM_FAULTS@ faults injected (@SIM_CRASHES@ crashes, @SIM_PARTITIONS@ partitions, @SIM_PAUSES@ slow-disk pauses, @SIM_STALLS@ stalled clocks, @SIM_LOST@ messages lost, @SIM_DUP@ duplicated): @SIM_VIOL@ seeds with an invariant violation, @SIM_STUCK@ that did not converge after healing [15] |
 | ... its negative controls: seven bugs planted behind test-only flags, same seeds | see the table below [16] |
 | Determinism of whole clusters | @SIMDET_PAIRS@ (profile, seed) pairs each run twice, @SIMDET_EVENTS@ events per pass: @SIMDET_DIFF@ differing; the planted map-order dependence is noticed in @SIMDET_NEG@ of @SIMDET_PAIRS@ [17] |
 | **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | @CHAOS_KILLS@ kills, @CHAOS_ACKED@ records acknowledged, @CHAOS_LOST@ lost, @CHAOS_DUP@ duplicates, @CHAOS_UNKNOWN@ sends with unknown outcome; the group consumed all but @CHAOS_MISSED@ of the acknowledged records [18] |
@@ -116,21 +116,20 @@ internal check.
 
 @PLANT_TABLE@
 
-Three rows are at or near zero and are left in, because a table in which every planted
-bug scored 100% would say more about the choice of bugs than about the checker
-(`docs/DESIGN.md` 6.9, `docs/BUILD_NOTES.md` 17):
+Some rows are low and are left in, because a table in which every planted bug scored
+100% would say more about the choice of bugs than about the checker (`docs/DESIGN.md`
+6.9, `docs/BUILD_NOTES.md` 17 and 20):
 
 - `commit-old-term` is never caught: a leader's marker always travels in the same message
   as the older entries it protects, so the rule the flag removes is never the deciding
   one in this design.
 - `no-term-check` is caught rarely: a leader that cannot reach a quorum steps down within
   two election timeouts, so a stale leader seldom lives long enough to be believed.
-- `no-read-barrier` is never caught, and that one is a limit of the simulator, not a
-  property of the design: a deposed coordinator has to be asked for a committed offset
-  in the short time before it steps down, after its successor has acknowledged a newer
-  one to the same client, and the simulated clients did not produce that sequence in
-  these runs. Invariant 4 itself does fire (see the other rows); what the barrier relies
-  on in a follower is tested by hand in `internal/core/raft_test.go`.
+- `no-read-barrier` is caught only where clocks stall (the `clocks-3` profile, and now and
+  then the five-node one). With healthy clocks a deposed coordinator steps down before
+  its successor can acknowledge anything, so there is nothing stale to read; the barrier
+  is what keeps that true when a clock cannot be trusted, and a stalled clock plus a
+  client that reads from every node is what it took to show it.
 
 The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 

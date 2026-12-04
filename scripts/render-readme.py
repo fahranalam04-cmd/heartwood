@@ -87,6 +87,7 @@ values = {
     "SIM_CRASHES": f"{sum(p['crashes'] for p in get('sim:campaign.profiles')):,}",
     "SIM_PARTITIONS": f"{sum(p['partitions'] for p in get('sim:campaign.profiles')):,}",
     "SIM_PAUSES": f"{sum(p['slow_disk_pauses'] for p in get('sim:campaign.profiles')):,}",
+    "SIM_STALLS": f"{sum(p['clock_stalls'] for p in get('sim:campaign.profiles')):,}",
     "SIM_LOST": f"{sum(p['messages_lost'] for p in get('sim:campaign.profiles')):,}",
     "SIM_DUP": f"{sum(p['messages_duplicated'] for p in get('sim:campaign.profiles')):,}",
     "SIMDET_PAIRS": n("sim:determinism.profile_seed_pairs"),

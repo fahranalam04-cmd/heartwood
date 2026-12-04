@@ -52,6 +52,8 @@ type base struct {
 	token  int
 	onBody func(body kmsg.Message) // nil body: the request timed out
 	wake   func()
+	// patience is how long this client waits for an answer; 0 means requestTimeoutMs.
+	patience int64
 }
 
 func (c *base) idle() bool { return c.corr == 0 }
@@ -70,7 +72,11 @@ func (c *base) send(node int, key, version int16, body kmsg.Message, then func(k
 		w.res.Stats.Dropped++
 	}
 	c.token++
-	w.after(requestTimeoutMs, &event{kind: evClient, client: c.id, token: c.token})
+	patience := c.patience
+	if patience == 0 {
+		patience = requestTimeoutMs
+	}
+	w.after(patience, &event{kind: evClient, client: c.id, token: c.token})
 }
 
 // sleep calls then after a pause.
@@ -170,7 +176,12 @@ func (w *World) setupClients() {
 		add(&fetcher{base: base{w: w, id: len(w.clients)}, partition: p, leader: -1})
 	}
 	for i := 0; i < w.prof.Committers; i++ {
-		add(&committer{base: base{w: w, id: len(w.clients)}, group: fmt.Sprintf("sim-group-%d", i), partition: int32(i) % w.prof.Partitions, coord: -1})
+		// A committer gives up on a silent coordinator quickly and looks for the new
+		// one, and a hunter reads its key from every node all the while: together
+		// they are what can catch a deposed coordinator answering from memory.
+		c := &committer{base: base{w: w, id: len(w.clients), patience: 150}, group: fmt.Sprintf("sim-group-%d", i), partition: int32(i) % w.prof.Partitions, coord: -1}
+		add(c)
+		add(&hunter{base: base{w: w, id: len(w.clients), patience: 150}, of: c})
 	}
 	for i, c := range w.clients {
 		c.begin(int64(1 + i)) // staggered starts
@@ -532,3 +543,50 @@ func (c *committer) step() {
 // idle: a producer with a batch in hand is still working, even between attempts;
 // the run is not over until the batch has a definite answer.
 func (p *producer) idle() bool { return p.corr == 0 && p.batch == nil }
+
+// ---------------------------------------------------------------- hunter
+
+// hunter reads one committer's key over and over, from every node in turn,
+// whether or not that node is the coordinator. A node that is not must refuse; a
+// node that was the coordinator a moment ago and has not noticed its successor is
+// exactly the one that could answer with an offset older than one already
+// acknowledged, and the read barrier (docs/DESIGN.md 6.5) is what stops it.
+type hunter struct {
+	base
+	of   *committer
+	next int
+}
+
+func (h *hunter) begin(delayMs int64) { h.sleep(delayMs, h.step) }
+
+func (h *hunter) step() {
+	w := h.w
+	if w.healing {
+		return
+	}
+	if !w.topicOK || h.of.maxAcked == 0 {
+		h.sleep(40, h.step)
+		return
+	}
+	c := h.of
+	floor := c.maxAcked
+	req := &kmsg.OffsetFetchRequest{}
+	req.SetDefaults()
+	req.GroupId = c.group
+	req.Topics = []kmsg.OffsetFetchRequestTopic{{Name: dataTopic, PartitionIndexes: []int32{c.partition}}}
+	h.next = (h.next + 1) % len(w.nodes)
+	h.send(h.next, keyOffsetFetch, 7, req, func(body kmsg.Message) {
+		r, ok := body.(*kmsg.OffsetFetchResponse)
+		if ok && r.ErrorCode == errNone && len(r.Topics) == 1 && len(r.Topics[0].Partitions) == 1 && r.Topics[0].Partitions[0].ErrorCode == errNone {
+			w.res.Stats.OffsetFetches++
+			got := max(r.Topics[0].Partitions[0].CommittedOffset, 0)
+			switch {
+			case got < floor:
+				w.violate("4: group %s: node %d answered a read with committed offset %d, but %d was acknowledged before the read was sent", c.group, h.node+1, got, floor)
+			case got > c.maxSent:
+				w.violate("4: group %s: node %d answered a read with committed offset %d, but nothing above %d was ever sent", c.group, h.node+1, got, c.maxSent)
+			}
+		}
+		h.sleep(2+int64(w.rnd.IntN(8)), h.step)
+	})
+}

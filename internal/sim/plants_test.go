@@ -98,6 +98,7 @@ func TestCampaign(t *testing.T) {
 				st.Restarts += r.Stats.Restarts
 				st.Partitions += r.Stats.Partitions
 				st.SlowDisks += r.Stats.SlowDisks
+				st.ClockStalls += r.Stats.ClockStalls
 				st.Dropped += r.Stats.Dropped
 				st.Duplicated += r.Stats.Duplicated
 				st.ProduceAcked += r.Stats.ProduceAcked
@@ -127,7 +128,7 @@ func TestCampaign(t *testing.T) {
 			"seeds_with_invariant_violations": violating, "seeds_not_converged_after_healing": stuck,
 			"client_operations_completed": st.Ops(), "records_acknowledged": st.RecordsAcked, "produce_outcomes_unknown": st.ProduceUnknown,
 			"offset_commits_acknowledged": st.CommitsAcked, "records_in_final_logs": st.FinalRecords,
-			"faults_injected": st.Faults(), "crashes": st.Crashes, "partitions": st.Partitions, "slow_disk_pauses": st.SlowDisks,
+			"faults_injected": st.Faults(), "crashes": st.Crashes, "partitions": st.Partitions, "slow_disk_pauses": st.SlowDisks, "clock_stalls": st.ClockStalls,
 			"messages_lost": st.Dropped, "messages_duplicated": st.Duplicated,
 			"events": st.Events, "peer_messages": st.PeerMessages, "elections_won": st.Elections,
 			"follower_truncations": st.Truncations, "virtual_seconds": st.VirtualMs / 1000}

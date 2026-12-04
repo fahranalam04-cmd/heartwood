@@ -267,3 +267,25 @@ The broker was right and the test client was wrong, so the client was fixed (it 
 asking until it is answered, as a real admin tool retries) and the message corrected.
 The campaign was then run again in full; the numbers in the README are from that second
 run, and this note is the record of the first.
+
+**20. Making the read barrier's planted bug catchable took a new kind of fault.**
+With the barrier removed, nothing failed: not in 1,500 simulator runs, not in any test.
+The first attempt to close that gap was a better client: a "hunter" that reads a
+committer's offset from every node in turn, and a committer that abandons a silent
+coordinator after 150 ms instead of 800. Still nothing in 450 runs. Working through the
+timeline explained why. A coordinator cut off from its peers steps down after two
+election timeouts without an answer; its successor cannot even be elected before one
+election timeout has passed, and then has to commit its marker and load the groups
+before it acknowledges anything. The stale coordinator is gone before there is anything
+newer than what it remembers. And a coordinator that was merely paused finds its
+successor's messages at the head of its queue when it wakes, and steps down before it
+reads the client's request. With clocks that work, check-quorum hides the bug the
+barrier is there for.
+
+So the fault that matters is a clock that cannot be trusted, which is precisely the
+assumption a read barrier exists to avoid. The simulator now has one: a node's clock
+stands still for a while (as a suspended virtual machine's does) while the node keeps
+handling requests. In a profile built around it (`clocks-3`: frequent partitions, long
+stalls) the planted bug is caught in about a quarter of the seeds, always by invariant
+4 and always by the hunter: "node 2 answered a read with committed offset 41, but 46 was
+acknowledged before the read was sent". The unmodified broker passes the same profile.

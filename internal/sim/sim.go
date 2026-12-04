@@ -41,6 +41,11 @@ type Profile struct {
 	PartitionMaxMs  int64
 	SlowMeanMs      int64
 	SlowMaxMs       int64
+	// A stalled clock: for a while one node's clock stands still (as a suspended
+	// virtual machine's does) while it goes on handling what reaches it. Its timers
+	// are then late by that much for good. Nothing about safety may depend on it.
+	StallMeanMs     int64
+	StallMaxMs      int64
 	DropPct, DupPct int   // per cent of messages lost or delivered twice
 	MaxDelayMs      int64 // each message is delayed between 1 ms and this
 }
@@ -59,6 +64,7 @@ type Result struct {
 type Stats struct {
 	Events, PeerMessages, Requests             int
 	Crashes, Restarts, Partitions, SlowDisks   int
+	ClockStalls                                int
 	Dropped, Duplicated                        int
 	ProduceAcked, RecordsAcked, ProduceUnknown int
 	CommitsAcked, OffsetFetches, Fetches       int
@@ -72,7 +78,7 @@ func (s Stats) Ops() int { return s.ProduceAcked + s.CommitsAcked + s.OffsetFetc
 
 // Faults is the number of faults injected.
 func (s Stats) Faults() int {
-	return s.Crashes + s.Partitions + s.SlowDisks + s.Dropped + s.Duplicated
+	return s.Crashes + s.Partitions + s.SlowDisks + s.ClockStalls + s.Dropped + s.Duplicated
 }
 
 const (
@@ -137,6 +143,9 @@ type simNode struct {
 	inc       int
 	tickAt    int64 // the tick currently scheduled; 0 if none
 	busyUntil int64 // a slow disk: nothing is handled before this time
+	// The node's own clock: world time minus skew, standing still at frozenAt until
+	// frozenUntil while a stall lasts.
+	skew, frozenAt, frozenUntil int64
 	// What the node has told its peers, for invariant 7.
 	acked   map[string]pos
 	sawTerm map[string]int32
@@ -197,6 +206,20 @@ func (w *World) time() core.Time {
 	return core.Time{Mono: w.now, Wall: 1_700_000_000_000 + w.now/ms}
 }
 
+// nodeTime is the time on a node's own clock.
+func (w *World) nodeTime(n *simNode) core.Time {
+	if n.frozenUntil != 0 && w.now >= n.frozenUntil {
+		n.skew += n.frozenUntil - n.frozenAt // the stall is over; the clock is behind for good
+		n.frozenUntil = 0
+	}
+	t := w.now
+	if n.frozenUntil != 0 {
+		t = n.frozenAt
+	}
+	t -= n.skew
+	return core.Time{Mono: t, Wall: 1_700_000_000_000 + t/ms}
+}
+
 // netDelay draws a message delay; with the fault phase over, delays are short.
 func (w *World) netDelay() int64 {
 	if w.quiet || w.prof.MaxDelayMs <= 1 {
@@ -230,7 +253,7 @@ func NewWorld(prof Profile, seed uint64, plant func(*core.Config)) *World {
 	}
 	w.hist.init(prof.Partitions)
 	w.setupClients()
-	for _, kind := range []int8{faultCrash, faultPartition, faultSlow} {
+	for _, kind := range []int8{faultCrash, faultPartition, faultSlow, faultStall} {
 		w.scheduleFault(kind)
 	}
 	w.after(250, &event{kind: evCheckpoint})
@@ -276,7 +299,7 @@ func (w *World) start(i int) {
 	n := w.nodes[i]
 	n.inc++
 	n.core = core.New(w.config(i), n.fs)
-	if err := n.core.Start(w.time()); err != nil {
+	if err := n.core.Start(w.nodeTime(n)); err != nil {
 		w.violate("8: node %d cannot start on its own disk: %v", n.id, err)
 		n.core, n.up = nil, false
 		return
@@ -313,8 +336,10 @@ func (w *World) flush(i int) {
 		}
 	}
 	if at, ok := n.core.NextDeadline(); ok && (n.tickAt == 0 || at < n.tickAt) {
+		// The deadline is on the node's clock; the event queue runs on the world's.
 		n.tickAt = at
-		w.push(&event{at: max(at, w.now), kind: evTick, node: i, inc: n.inc})
+		remaining := max(at-w.nodeTime(n).Mono, 0)
+		w.push(&event{at: max(w.now, n.frozenUntil) + remaining, kind: evTick, node: i, inc: n.inc})
 	}
 	for _, f := range n.core.Failures {
 		w.violate("8: node %d: %s", n.id, f)
@@ -387,7 +412,7 @@ func groupName(n *core.Node, id [16]byte, partition int32) string {
 // events due for the same node at the same instant, and then ends the batch.
 func (w *World) deliver(i int, first core.Event) {
 	n := w.nodes[i]
-	now := w.time()
+	now := w.nodeTime(n)
 	n.core.Handle(now, first)
 	for len(w.queue) > 0 && w.queue[0].at == w.now && w.queue[0].node == i && w.rnd.IntN(2) == 0 {
 		next := w.queue[0]
@@ -505,6 +530,9 @@ func (w *World) RunToEnd() {
 			w.start(i)
 		}
 		n.busyUntil = 0
+		if n.frozenUntil != 0 {
+			n.frozenUntil = w.now // clocks run again (each stays behind by what it lost)
+		}
 	}
 	deadline := w.now + settleMaxMs*ms
 	for next := w.now; w.now < deadline; {
@@ -603,10 +631,12 @@ const (
 	faultPartition
 	faultHeal
 	faultSlow
+	faultStall
 )
 
 func (w *World) scheduleFault(kind int8) {
-	mean := map[int8]int64{faultCrash: w.prof.CrashMeanMs, faultPartition: w.prof.PartitionMeanMs, faultSlow: w.prof.SlowMeanMs}[kind]
+	mean := map[int8]int64{faultCrash: w.prof.CrashMeanMs, faultPartition: w.prof.PartitionMeanMs, faultSlow: w.prof.SlowMeanMs,
+		faultStall: w.prof.StallMeanMs}[kind]
 	if mean <= 0 {
 		return
 	}
@@ -659,6 +689,14 @@ func (w *World) fault(e *event) {
 			for b := range w.blocked[a] {
 				w.blocked[a][b] = false
 			}
+		}
+	case faultStall:
+		w.scheduleFault(faultStall)
+		n := w.nodes[w.rnd.IntN(len(w.nodes))]
+		if n.up && n.frozenUntil == 0 {
+			w.res.Stats.ClockStalls++
+			n.frozenAt = w.now
+			n.frozenUntil = w.now + (1+int64(w.rnd.IntN(int(w.prof.StallMaxMs))))*ms
 		}
 	case faultSlow:
 		w.scheduleFault(faultSlow)
