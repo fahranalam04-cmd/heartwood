@@ -134,6 +134,11 @@ func main() {
 	clusterMode := flag.Bool("cluster", false, "start three nodes of -target instead of one and run the failover cells")
 	chaosKills := flag.Int("chaos", 0, "heartwood only: start three nodes and run the chaos test with this many hard kills")
 	chaosPartitions := flag.Int("chaos-partitions", 0, "heartwood only, Linux with passwordless sudo: the chaos test also cuts a node off from the others this many times, with iptables")
+	benchMode := flag.Bool("bench", false, "run the head-to-head of gate G4 (Kafka's perf tools against Kafka and against Heartwood) instead of the matrix")
+	benchRuns := flag.Int("bench-runs", 5, "bench: runs per contender")
+	benchRecords := flag.Int("bench-records", 500000, "bench: records per producer and consumer test")
+	benchOnly := flag.String("bench-only", "", "bench: comma-separated contenders (kafka, heartwood, heartwood_fsync); default all")
+	benchQuiet := flag.Float64("bench-quiet-load", 15, "bench: wait (a few minutes at most) for total CPU load to be at or below this before each session")
 	flag.Parse()
 
 	repo := findRepo()
@@ -188,7 +193,7 @@ func main() {
 		}
 		return
 	}
-	if *target != "kafka" && *target != "heartwood" {
+	if !*benchMode && *target != "kafka" && *target != "heartwood" {
 		fatal("-target must be kafka or heartwood")
 	}
 
@@ -212,7 +217,7 @@ func main() {
 		fatal("%v", err)
 	}
 
-	if *bin == "" && (*target == "heartwood" || *sweep) {
+	if *bin == "" && (*target == "heartwood" || *sweep || *benchMode) {
 		// Built even for the Kafka leg of the sweep: the binary is asked which
 		// versions it serves, so both legs sweep the same ranges.
 		*bin = filepath.Join(data, "bin", exeName("heartwood"))
@@ -221,6 +226,15 @@ func main() {
 		if out, berr := build.CombinedOutput(); berr != nil {
 			fatal("build heartwood: %v: %s", berr, out)
 		}
+	}
+	if *benchMode {
+		path := *reportPath
+		if path == filepath.Join(repo, "reports", "matrix.json") {
+			path = filepath.Join(repo, "reports", "bench.json")
+		}
+		code := bench(ctx, repo, data, *bin, path, *benchRuns, *benchRecords, *benchOnly, *benchQuiet)
+		stop()
+		os.Exit(code)
 	}
 	if *clusterMode || *chaosKills > 0 || *chaosPartitions > 0 {
 		code := clusterLeg(ctx, *target, data, runDir, *bin, repo, &def, rep, *reportPath, runID, *clientsFlag, *chaosKills, *chaosPartitions, *keep, want)
@@ -411,6 +425,10 @@ func main() {
 	fmt.Printf("%s leg: ran %d cells, %d failed\n", *target, ran, failed)
 	if failed > 0 {
 		os.Exit(1)
+	}
+	if ran == 0 && !*controls && !*sweep && !*dumpLog {
+		// A leg that ran nothing and checked nothing must not look like a pass.
+		fatal("the %s leg ran no cell: -clients and -ops selected nothing that applies", *target)
 	}
 }
 

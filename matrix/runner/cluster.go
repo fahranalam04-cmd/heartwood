@@ -549,7 +549,17 @@ func clusterLeg(ctx context.Context, target, data, runDir, bin, repo string, def
 	if reportPath != "none" {
 		saveReport(reportPath, rep)
 	}
-	fmt.Printf("%s cluster leg: ran %d cells, %d failed\n", target, ran, failed)
+	if chaosKills > 0 || chaosPartitions > 0 {
+		// The chaos test is one check, not matrix cells; say so instead of "0 cells".
+		fmt.Printf("%s chaos test: %d failed\n", target, failed)
+	} else {
+		fmt.Printf("%s cluster leg: ran %d cells, %d failed\n", target, ran, failed)
+		if ran == 0 {
+			// A cluster leg that ran nothing must not look like a pass.
+			fmt.Fprintln(os.Stderr, "hw-matrix: the cluster leg ran no cell (does -clients name a client of the matrix?)")
+			return 1
+		}
+	}
 	if failed > 0 {
 		return 1
 	}
