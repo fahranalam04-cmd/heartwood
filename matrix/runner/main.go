@@ -138,6 +138,7 @@ func main() {
 	benchRuns := flag.Int("bench-runs", 5, "bench: runs per contender")
 	benchRecords := flag.Int("bench-records", 500000, "bench: records per producer and consumer test")
 	benchOnly := flag.String("bench-only", "", "bench: comma-separated contenders (kafka, heartwood, heartwood_fsync); default all")
+	benchBefore := flag.String("bench-before", "", "bench: an older heartwood binary to interleave as contenders \"before\" and \"before_fsync\" (for measuring one change)")
 	benchQuiet := flag.Float64("bench-quiet-load", 15, "bench: wait (a few minutes at most) for total CPU load to be at or below this before each session")
 	flag.Parse()
 
@@ -232,7 +233,7 @@ func main() {
 		if path == filepath.Join(repo, "reports", "matrix.json") {
 			path = filepath.Join(repo, "reports", "bench.json")
 		}
-		code := bench(ctx, repo, data, *bin, path, *benchRuns, *benchRecords, *benchOnly, *benchQuiet)
+		code := bench(ctx, repo, data, *bin, *benchBefore, path, *benchRuns, *benchRecords, *benchOnly, *benchQuiet)
 		stop()
 		os.Exit(code)
 	}
@@ -317,11 +318,21 @@ func main() {
 			rec.label(cdef.ID, odef.ID)
 			c := &cell{ctx: ctx, b: b, ref: r, cl: clients[cdef.ID], clientID: cdef.ID, op: odef.ID, runID: runID, sz: sz}
 			start := time.Now()
+			brokerLog := filepath.Join(runDir, "kafka-logs", "server.log")
+			mark := fileSize(brokerLog)
 			err := runCell(c)
 			rec.label("", "")
 			res := cellResult{Status: "pass", Seconds: float64(time.Since(start).Milliseconds()) / 1000}
 			if err != nil {
 				res.Status, res.Detail = "fail", err.Error()
+				if *target == "kafka" {
+					// A cell that fails against the oracle is a flaw in the test. What
+					// Kafka itself logged while the cell ran is the first evidence of
+					// which flaw, and a CI runner is gone by the time anyone asks.
+					if said := brokerSaid(brokerLog, mark); said != "" {
+						res.Detail += " | Kafka's log during this cell: " + said
+					}
+				}
 				failed++
 			}
 			ran++

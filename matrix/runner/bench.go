@@ -69,7 +69,7 @@ type benchStat struct {
 	Max    float64   `json:"max"`
 }
 
-func benchContenders(data, bin string) []*benchContender {
+func benchContenders(data, bin, beforeBin string) []*benchContender {
 	home := kafkaHome(data)
 	kafka := &benchContender{Key: "kafka", Name: "Apache Kafka 4.4.0",
 		Note: "single combined KRaft node, -Xms256m -Xmx512m, default flush settings (no fsync per batch), 1 GiB segments",
@@ -119,7 +119,7 @@ log.segment.bytes=1073741824
 			"-cp", filepath.Join(home, "libs", "*"), "kafka.Kafka", propsPath)
 		return benchLaunch(cmd, filepath.Join(dir, "broker.log"))
 	}
-	hw := func(key, name, fsync, note string) *benchContender {
+	hw := func(bin, key, name, fsync, note string) *benchContender {
 		c := &benchContender{Key: key, Name: name, Note: note, addr: fmt.Sprintf("127.0.0.1:%d", benchHeartwoodPort)}
 		c.start = func(ctx context.Context, dir string) (*proc, *os.File, error) {
 			cmd := exec.Command(bin, "start", "--listen", c.addr, "--data", filepath.Join(dir, "heartwood-data"),
@@ -128,10 +128,18 @@ log.segment.bytes=1073741824
 		}
 		return c
 	}
-	return []*benchContender{kafka,
-		hw("heartwood", "Heartwood, --fsync never", "never", "like for like with Kafka's default: nothing is synced per batch, 1 GiB segments"),
-		hw("heartwood_fsync", "Heartwood, --fsync always", "always", "every acknowledgement waits for an fsync (group commit); not comparable with Kafka's default, reported separately"),
+	out := []*benchContender{kafka,
+		hw(bin, "heartwood", "Heartwood, --fsync never", "never", "like for like with Kafka's default: nothing is synced per batch, 1 GiB segments"),
+		hw(bin, "heartwood_fsync", "Heartwood, --fsync always", "always", "every acknowledgement waits for an fsync (group commit); not comparable with Kafka's default, reported separately"),
 	}
+	if beforeBin != "" {
+		// For measuring one optimisation: the same two configurations of an older
+		// build, interleaved with the current one.
+		out = append(out,
+			hw(beforeBin, "before", "Heartwood before the change, --fsync never", "never", "the build named by -bench-before"),
+			hw(beforeBin, "before_fsync", "Heartwood before the change, --fsync always", "always", "the build named by -bench-before"))
+	}
+	return out
 }
 
 func benchLaunch(cmd *exec.Cmd, logPath string) (*proc, *os.File, error) {
@@ -374,8 +382,8 @@ func benchOne(ctx context.Context, data string, c *benchContender, dir string, r
 
 // bench runs the whole head-to-head and writes reports/bench.json. It returns the
 // process exit code.
-func bench(ctx context.Context, repo, data, bin, reportPath string, runs, records int, only string, quietLoad float64) int {
-	contenders := benchContenders(data, bin)
+func bench(ctx context.Context, repo, data, bin, beforeBin, reportPath string, runs, records int, only string, quietLoad float64) int {
+	contenders := benchContenders(data, bin, beforeBin)
 	if only != "" {
 		var keep []*benchContender
 		for _, c := range contenders {
@@ -394,12 +402,22 @@ func bench(ctx context.Context, repo, data, bin, reportPath string, runs, record
 			// Interleaved, and the order rotates from run to run.
 			c := contenders[(i+run-1)%len(contenders)]
 			s := benchSession{Run: run, Contender: c.Key, Metrics: map[string]float64{}}
-			// The machine is shared: sample the load before every timed session, and
-			// if it is busy wait a little for it to settle before measuring anyway.
-			for attempt := 0; ; attempt++ {
+			// The machine is shared: sample the load before every timed session. The
+			// rule is fixed here, not decided per session: measure at once when the
+			// load is at or below the quiet level; after ten minutes of waiting accept
+			// up to twice that level; and if the machine stays busier than that for
+			// forty minutes, stop the benchmark rather than record numbers that say
+			// more about the other work than about the brokers. (A session measured
+			// at 95% load recorded a sixth of the throughput of its neighbours.)
+			for waited := time.Duration(0); ; waited += 90 * time.Second {
 				s.LoadBefore = cpuLoad(30)
-				if s.LoadBefore <= quietLoad || attempt >= 4 || ctx.Err() != nil {
+				if s.LoadBefore <= quietLoad || (waited >= 10*time.Minute && s.LoadBefore <= 2*quietLoad) || ctx.Err() != nil {
 					break
+				}
+				if waited >= 40*time.Minute {
+					fmt.Printf("bench: CPU load has been above %.0f%% for 40 minutes (now %.0f%%); stopping. Run it again when the machine is quieter.\n", 2*quietLoad, s.LoadBefore)
+					benchSave(repo, data, bin, reportPath, contenders, sessions, runs, records, quietLoad)
+					return 3
 				}
 				fmt.Printf("bench: CPU load %.0f%% is above %.0f%%; waiting a minute before run %d of %s\n", s.LoadBefore, quietLoad, run, c.Key)
 				time.Sleep(60 * time.Second)

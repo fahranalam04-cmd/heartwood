@@ -288,3 +288,41 @@ func waitPort(ctx context.Context, p *proc, addr string, limit time.Duration) er
 	}
 	return fmt.Errorf("%s did not open within %v", addr, limit)
 }
+
+func fileSize(path string) int64 {
+	if st, err := os.Stat(path); err == nil {
+		return st.Size()
+	}
+	return 0
+}
+
+// brokerSaid returns the warnings and errors (and the acks=0 connection closes,
+// which Kafka logs at INFO) that a broker log gained after byte offset from,
+// shortened to what fits in a cell's detail.
+func brokerSaid(path string, from int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if _, err := f.Seek(from, 0); err != nil {
+		return ""
+	}
+	raw := make([]byte, 1<<20)
+	n, _ := f.Read(raw)
+	var keep []string
+	lines := strings.Split(string(raw[:n]), "\n")
+	for i, line := range lines {
+		if strings.Contains(line, " WARN ") || strings.Contains(line, " ERROR ") || strings.Contains(line, "with ack=0") {
+			line = strings.TrimSpace(line)
+			if strings.Contains(line, "with ack=0") && i+1 < len(lines) {
+				line += " " + strings.TrimSpace(lines[i+1]) // "Topic and partition to exceptions: ..."
+			}
+			keep = append(keep, line)
+		}
+	}
+	if len(keep) > 3 {
+		keep = keep[len(keep)-3:]
+	}
+	return tail(strings.Join(keep, " || "), 700)
+}

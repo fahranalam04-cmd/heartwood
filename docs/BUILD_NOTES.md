@@ -333,3 +333,41 @@ same load without the profiler runs for as long as asked, and the profile with
 process it profiles. The switch stays (it is off unless asked for, and it found what it
 was for), with this note as its warning; profiles for this milestone were taken with
 `--fsync never`.
+
+**23. A matrix cell failed against real Kafka once in CI: the test was racing the broker.**
+CI run 47466541841 failed on the Kafka leg, not on Heartwood: `kafka sarama
+produce-acks-0 fail 30.2s 500 of 500 produced records are missing from the log`. The
+same commit had passed that cell an hour earlier. A cell that fails against the oracle
+is a flaw in the test, so the matrix said `invalid_fails_on_kafka: 1`, as it should.
+
+The cell created a topic and at once started a client that produces with `acks=0`. A
+successful CreateTopics does not mean the broker will accept a produce yet. Kafka 4.4.0's
+`BrokerMetadataPublisher.onMetadataUpdate` first publishes the new metadata image
+(`metadataCache.setImage`, line 130) and only then creates the partitions
+(`replicaManager.applyDelta`, line 148). In between, a Metadata request already lists
+the topic with a leader, and a produce is refused with a retriable error. Every client
+retries that, except one that asked for no answer: for `acks=0` `KafkaApis` (lines 512
+to 525) logs "Closing connection due to error during produce request ... with ack=0"
+and closes the connection, and everything the client sent is gone, silently. The two Go
+clients start in milliseconds, which is how one of them landed in the window on a
+two-core runner.
+
+What I could not do is reproduce it here: 240 topics created and produced to at once
+with `acks=0` (150 of them with the Sarama driver itself, 30 with Kafka's data on the
+slow system disk) lost nothing on this laptop. So the cause is established from Kafka's
+source and the shape of the failure (all 500 records, one fast client, one run in many),
+not from a reproduction, and I am saying so.
+
+The fix does not sleep. After creating a topic the harness now waits until every
+partition answers an offset lookup without error, which is answered by the same part of
+the broker that accepts a produce (`waitWritable`). It applies to every cell that
+creates a topic through the harness, which covers all six `acks=0` cells; the other
+cells' clients were never at risk, because they get an answer and retry. And so that a
+recurrence would name its own cause, a cell that fails on the Kafka leg now carries
+what Kafka's log said while it ran. The experiment is kept as a skipped test
+(`matrix/runner/acks0_experiment_test.go`).
+
+After the change the six `acks=0` cells were run against real Kafka eight times in a
+row: 48 of 48 passed. That shows the wait does no harm; since the failure never
+occurred on this machine before the change either, it does not show the race is gone.
+Only CI runs over time can, and the log evidence is there for the day one does not.

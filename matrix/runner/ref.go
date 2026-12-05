@@ -58,11 +58,59 @@ func (r ref) createTopic(ctx context.Context, topic string, partitions int32) er
 		return err
 	}
 	defer cl.Close()
-	resp, err := kadm.NewClient(cl).CreateTopic(ctx, partitions, 1, nil, topic)
+	adm := kadm.NewClient(cl)
+	resp, err := adm.CreateTopic(ctx, partitions, 1, nil, topic)
 	if err != nil {
 		return err
 	}
-	return resp.Err
+	if resp.Err != nil {
+		return resp.Err
+	}
+	return waitWritable(ctx, adm, topic, int(partitions))
+}
+
+// waitWritable returns once every partition of a topic answers an offset lookup
+// without error, which is the first moment a produce to it is sure to be accepted.
+//
+// A successful CreateTopics does not promise that. In Kafka the creation is
+// committed by the controller and reaches the broker's request handlers a moment
+// later; a produce that arrives in between is refused with a retriable error, which
+// every client retries, unless it was sent with acks=0: then there is no answer to
+// retry on, the broker closes the connection, and everything the client sent is
+// gone. The acks=0 cells lost all 500 records that way in one CI run
+// (docs/BUILD_NOTES.md, entry 23). An offset lookup is answered by the same part of
+// the broker that accepts a produce, so it is the condition to wait on; sleeping
+// would only make the race rarer.
+func waitWritable(ctx context.Context, adm *kadm.Client, topic string, partitions int) error {
+	deadline := time.Now().Add(30 * time.Second)
+	var last error
+	for {
+		tctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		offs, err := adm.ListEndOffsets(tctx, topic)
+		cancel()
+		ready := 0
+		last = err
+		if err == nil {
+			offs.Each(func(o kadm.ListedOffset) {
+				if o.Topic == topic && o.Err == nil {
+					ready++
+				} else if o.Err != nil {
+					last = o.Err
+				}
+			})
+		}
+		if ready == partitions {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("topic %s was created but %d of its %d partitions did not become writable in 30 s (last error: %v)", topic, partitions-ready, partitions, last)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 // partitions returns the partition count of a topic, or -1 if it does not exist.
