@@ -282,8 +282,8 @@ if "optimisation-coalesced-writes" in reports:
         gains.append(100 * (a["median"] / b["median"] - 1))
     r_loads = [s["cpu_load_percent_30s_before"] for s in r["sessions"]]
     values["OPT_B_NOTE"] = (
-        "The second change came from the profile (the write call per record batch was about a quarter of the\n"
-        "broker's CPU time). Its rows compare the build that already has the first change with the same\n"
+        "The second change came from a CPU profile of the broker, taken once and not kept as a report, in which\n"
+        "the write call per record batch was among the largest items. Its rows compare the build that already has the first change with the same\n"
         f"build plus this one. The medians rose by {min(gains):.1f} and {max(gains):.1f} per cent and the ranges overlap in both\n"
         f"configurations, on a machine at {min(r_loads):.0f}% to {max(r_loads):.0f}% load. A gain that small may be real, but this\n"
         "benchmark cannot tell it from noise. It is not merged, and the build measured everywhere else in\n"
@@ -291,8 +291,8 @@ if "optimisation-coalesced-writes" in reports:
 else:
     values["OPT_B_NOTE"] = (
         "A second change, one write call per batch of events instead of one per record batch, was written\n"
-        "because the profile pointed at it (the write call per record batch was about a quarter of the\n"
-        "broker's CPU time). It has not been measured on a quiet machine, so it is not merged, it is not in\n"
+        "because a CPU profile pointed at it (taken once and not kept as a report; the write call per record\n"
+        "batch was among its largest items). It has not been measured on a quiet machine, so it is not merged, it is not in\n"
         "the build measured here, and no effect is claimed for it.")
 values["OPT_A_RUNS"] = str(reports["optimisation-pipelining"]["settings"]["runs"])
 values["OPT_A_RECORDS"] = f"{reports['optimisation-pipelining']['settings']['records_per_test']:,}"

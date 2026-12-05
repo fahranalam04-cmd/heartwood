@@ -820,13 +820,21 @@ Kafka's; idle memory under a fifth.
 
 ### 13.2 Where the time goes
 
-A CPU profile of the broker under `kafka-producer-perf-test` with `--fsync never`
-showed a broker that is not the bottleneck: it used about 40% of one core, most of it
-inside system calls (the file write per record batch, and socket reads and writes),
-while the Java client was saturated. Request decoding, checksum validation and the
-core's bookkeeping together were a few per cent. So on this workload the single-threaded
-core is not what limits throughput, the client is; and the three targets were met by the
-first measurement, before any optimisation.
+A CPU profile of the broker under `kafka-producer-perf-test` with `--fsync never` was
+taken once during this work. It was not kept as a report, so only its shape is used
+here: most of the broker's time was inside system calls (the file write per record
+batch, and socket reads and writes); request decoding, checksum validation and the
+core's bookkeeping together were a small part.
+
+What the reports do hold is the broker's CPU time per million records produced: about a
+third of Kafka's in the head-to-head. Multiplied by the records per second of the same
+row it comes to roughly one core's worth of CPU while the producer runs, spread over
+the core's thread, the goroutines that read and write sockets, and the runtime. So it
+was not established whether the single-threaded core or the Java load tool limits this
+workload. An earlier version of this section said the broker used 40% of one core and
+that the client was therefore the limit; the CPU-time figures in the reports do not
+support that, and it is withdrawn. The three targets were met by the first measurement,
+before any optimisation.
 
 What the first measurement did show was a weakness in Heartwood's own default. With
 `--fsync always` it produced at a fifth of its `--fsync never` rate, and the reason was
@@ -839,7 +847,7 @@ and group commit (2.4) never had more than one request to group.
 | Change | Kept? | Effect (median of 5 interleaved runs, before -> after) |
 |---|---|---|
 | **Produce pipelining.** Consecutive Produce requests of a connection are handed to the core together (up to 8 read ahead), so one sync covers several; every other request still waits for its predecessors to be answered, which is Kafka's per-connection ordering promise (section 10). | yes | see the README's optimisation table, generated from `reports/optimisation-pipelining.json` |
-| **One write per batch of events.** `Log.Append` collects record batches in memory and writes them to the segment with a single call at the end of the batch of events. Motivated by the profile (the write call per record batch was a quarter of the broker's CPU). | no: kept on a side branch (`experiment/coalesced-writes`, commit 4060987), not merged | see the README's optimisation table, generated from `reports/optimisation-coalesced-writes.json` (the "after" binary was built from that branch commit, the "before" binary from main): the medians rose by a few per cent with overlapping ranges, and broker CPU per record stayed inside its own spread, on a machine that was not quiet. The likeliest reading is the one in 13.2: the client limits this workload, not the broker, so a cheaper broker does not show up as throughput. A gain that cannot be told from noise is not worth what merging it would cost: every piece of evidence in this repository (matrix, chaos test, simulator campaign, head-to-head) was gathered on a build without it, and a change to how the log is written would need all of it again. |
+| **One write per batch of events.** `Log.Append` collects record batches in memory and writes them to the segment with a single call at the end of the batch of events. Motivated by the profile (the write call per record batch was among its largest items). | no: kept on a side branch (`experiment/coalesced-writes`, commit 4060987), not merged | see the README's optimisation table, generated from `reports/optimisation-coalesced-writes.json` (the "after" binary was built from that branch commit, the "before" binary from main): the medians rose by a few per cent with overlapping ranges, and broker CPU per record stayed inside its own spread, on a machine that was not quiet. Whether that is noise or a small real gain (fewer write calls on a core thread that may be near its limit, 13.2) this benchmark cannot say. A gain that cannot be told from noise is not worth what merging it would cost: every piece of evidence in this repository (matrix, chaos test, simulator campaign, head-to-head) was gathered on a build without it, and a change to how the log is written would need all of it again. |
 
 Not attempted, with reasons: zero-copy fetch (`sendfile`), because the consumer test
 shows no gap to close (in the quiet runs both brokers were read at the same rate, which

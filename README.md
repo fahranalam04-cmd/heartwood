@@ -208,8 +208,8 @@ How to read it, and what it does not show:
   Heartwood read at the same rate, and the tool, not either broker, is likely the limit.
 - **Kafka ran handicapped.** Its heap was capped at 512 MiB (256 MiB initial), the
   setting this project uses for it everywhere on a 16 GB laptop, against a 1 GiB default
-  and the several gigabytes its documentation recommends; a JVM that tight spends more
-  of its time collecting garbage. Windows is also not the platform Kafka is built for. Each session measures `acks=1` first, on a freshly started JVM, which is why
+  and the several gigabytes its documentation recommends; a JVM that tight may spend
+  more of its time collecting garbage (not measured here). Windows is also not the platform Kafka is built for. Each session measures `acks=1` first, on a freshly started JVM, which is why
   Kafka's `acks=all` figure comes out slightly higher than its `acks=1`. Read the ratios
   as "the same order of magnitude, and on this workload Heartwood is ahead", not as a law.
 - **One partition, one producer, one consumer.** The broker's core is single-threaded;
@@ -218,11 +218,9 @@ How to read it, and what it does not show:
 - **Download:** Kafka's distribution archive is 135.3 MB (and needs a JVM);
   the Heartwood binary the benchmark ran is 8.6 MB.
 
-What the numbers led to. The three targets were met by the first measurement, and a
-profile showed the broker using less than half of one core while the Java load tool was
-saturated, so there was nothing to gain on the like-for-like column. The weak spot was
-Heartwood's own default: with `--fsync always` every request of a connection waited for
-its own fsync. Each change below was measured against the build before it, the two
+What the numbers led to. The three targets were met by the first measurement, so the
+work went where Heartwood was weakest, its own default: with `--fsync always` every
+request of a connection waited for its own fsync. Each change below was measured against the build before it, the two
 builds interleaved run by run (5 runs of 500,000 records, median with
 lowest and highest in brackets):
 
@@ -233,8 +231,8 @@ lowest and highest in brackets):
 | One write call per batch of events instead of one per record batch | not merged | `--fsync always` | 73,519 (68,994 to 75,335) -> 76,722 (67,558 to 79,441), x1.04 | 521 (496 to 625) -> 501 (494 to 615) | 8.8 (7.6 to 9.3) -> 7.5 (6.4 to 9.3) |
 | One write call per batch of events instead of one per record batch | not merged | `--fsync never` | 144,217 (140,331 to 149,701) -> 150,512 (142,045 to 156,299), x1.04 | 359 (344 to 369) -> 346 (334 to 398) | 6.8 (6.3 to 7.5) -> 6.9 (5.7 to 7.4) |
 
-The second change came from the profile (the write call per record batch was about a quarter of the
-broker's CPU time). Its rows compare the build that already has the first change with the same
+The second change came from a CPU profile of the broker, taken once and not kept as a report, in which
+the write call per record batch was among the largest items. Its rows compare the build that already has the first change with the same
 build plus this one. The medians rose by 4.4 and 4.4 per cent and the ranges overlap in both
 configurations, on a machine at 15% to 27% load. A gain that small may be real, but this
 benchmark cannot tell it from noise. It is not merged, and the build measured everywhere else in

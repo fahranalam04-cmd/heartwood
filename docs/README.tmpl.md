@@ -175,8 +175,8 @@ How to read it, and what it does not show:
   Heartwood read at the same rate, and the tool, not either broker, is likely the limit.
 - **Kafka ran handicapped.** Its heap was capped at 512 MiB (256 MiB initial), the
   setting this project uses for it everywhere on a 16 GB laptop, against a 1 GiB default
-  and the several gigabytes its documentation recommends; a JVM that tight spends more
-  of its time collecting garbage. Windows is also not the platform Kafka is built for. Each session measures `acks=1` first, on a freshly started JVM, which is why
+  and the several gigabytes its documentation recommends; a JVM that tight may spend
+  more of its time collecting garbage (not measured here). Windows is also not the platform Kafka is built for. Each session measures `acks=1` first, on a freshly started JVM, which is why
   Kafka's `acks=all` figure comes out slightly higher than its `acks=1`. Read the ratios
   as "the same order of magnitude, and on this workload Heartwood is ahead", not as a law.
 - **One partition, one producer, one consumer.** The broker's core is single-threaded;
@@ -185,11 +185,9 @@ How to read it, and what it does not show:
 - **Download:** Kafka's distribution archive is @DL_KAFKA_MB@ MB (and needs a JVM);
   the Heartwood binary the benchmark ran is @DL_HW_MB@ MB.
 
-What the numbers led to. The three targets were met by the first measurement, and a
-profile showed the broker using less than half of one core while the Java load tool was
-saturated, so there was nothing to gain on the like-for-like column. The weak spot was
-Heartwood's own default: with `--fsync always` every request of a connection waited for
-its own fsync. Each change below was measured against the build before it, the two
+What the numbers led to. The three targets were met by the first measurement, so the
+work went where Heartwood was weakest, its own default: with `--fsync always` every
+request of a connection waited for its own fsync. Each change below was measured against the build before it, the two
 builds interleaved run by run (@OPT_A_RUNS@ runs of @OPT_A_RECORDS@ records, median with
 lowest and highest in brackets):
 
