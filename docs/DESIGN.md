@@ -328,7 +328,7 @@ the same name cannot confuse old data with new.
 
 ## 6. Replication
 
-Status: implemented (M3), with the limits listed in 6.9 and section 13.
+Status: implemented (M3), with the limits listed in 6.9 and section 14.
 
 ### 6.1 Layout
 
@@ -748,8 +748,16 @@ through `syscall/js`; nothing in the core or the simulator changes.
 
 Status: implemented (M1).
 
-- One loop goroutine owns the core. Each connection has a reader goroutine (frame, decode,
-  post event, wait for its turn) and a writer goroutine (encode, write).
+- One loop goroutine owns the core. Each connection has a reader goroutine (frame,
+  decode, post event) and a writer goroutine (encode, write).
+- **Per-connection ordering.** Kafka promises that the requests of one connection are
+  processed in order and answered in order, and clients may rely on a request seeing the
+  effects of the one before it. The loop therefore hands a request to the core only when
+  every earlier request of its connection has been answered, with one exception: a run
+  of Produce requests. A produce need not see the previous one committed, only be
+  appended after it, so consecutive produces go to the core together (at most 8 are
+  read ahead), and one sync covers them all (section 13). Answers are put back into request
+  order by the loop before they reach the writer.
 - In a cluster, each node dials every other node and sends on that link only; what it
   receives arrives on the links the others dialled. A link has a bounded queue and is
   best effort: a full queue or a dead connection drops messages and Raft retries. Peer
@@ -784,7 +792,66 @@ Status: implemented (M1).
 - Decompress on the broker, to validate inner records and compact any topic.
 - Dynamic membership and partition reassignment.
 
-## 13. Known limits of the current build (milestone 3)
+## 13. Performance (milestone 4)
+
+Status: measured (M4). The numbers are in `reports/bench.json` and the README; this
+section is about what they mean for the design.
+
+### 13.1 How the head-to-head is run
+
+`hw-matrix -bench` (`scripts/bench.sh`): Apache Kafka 4.4.0 and Heartwood, one node each,
+on the same machine, driven by Kafka's own `kafka-producer-perf-test`,
+`kafka-consumer-perf-test` and `kafka-e2e-latency` with identical arguments. One broker
+runs at a time, each run on a fresh data directory; the contenders are interleaved run
+by run and the order rotates, so drift in the machine's load hits them equally; total
+CPU load is sampled for 30 seconds before every session and recorded, and the harness
+waits for a quiet machine by a rule fixed in the code (measure at or below 15%; after
+ten minutes accept up to 30%; give up after forty). Nothing is deleted during a run.
+Durability is like for like: Kafka's default (no fsync per batch) against `--fsync
+never`. Heartwood's own default, `--fsync always`, is measured and reported separately.
+
+Three targets were fixed before any of this was built and are not moved: at least half
+of Kafka's single-node producer throughput at `acks=1`; start-up under a tenth of
+Kafka's; idle memory under a fifth.
+
+### 13.2 Where the time goes
+
+A CPU profile of the broker under `kafka-producer-perf-test` with `--fsync never`
+showed a broker that is not the bottleneck: it used about 40% of one core, most of it
+inside system calls (the file write per record batch, and socket reads and writes),
+while the Java client was saturated. Request decoding, checksum validation and the
+core's bookkeeping together were a few per cent. So on this workload the single-threaded
+core is not what limits throughput, the client is; and the three targets were met by the
+first measurement, before any optimisation.
+
+What the first measurement did show was a weakness in Heartwood's own default. With
+`--fsync always` it produced at a fifth of its `--fsync never` rate, and the reason was
+not the disk but the server: a connection's next request was not read until the
+previous one had been answered, so each request of a producer waited for its own fsync
+and group commit (2.4) never had more than one request to group.
+
+### 13.3 What was changed, and what was tried and dropped
+
+| Change | Kept? | Effect (median of 5 interleaved runs, before -> after) |
+|---|---|---|
+| **Produce pipelining.** Consecutive Produce requests of a connection are handed to the core together (up to 8 read ahead), so one sync covers several; every other request still waits for its predecessors to be answered, which is Kafka's per-connection ordering promise (section 10). | yes | see the README's optimisation table, generated from `reports/optimisation-pipelining.json` |
+| **One write per batch of events.** `Log.Append` collects record batches in memory and writes them to the segment with a single call at the end of the batch of events. Motivated by the profile (the write call per record batch was a quarter of the broker's CPU). | see the README's table (`reports/optimisation-coalesced-writes.json`) | |
+
+Not attempted, with reasons: zero-copy fetch (`sendfile`), because the consumer test is
+already well ahead of Kafka here and it needs reference counting against retention
+(section 12); replication pipelining and the three-node comparison, which is the stretch
+goal and needs memory this laptop did not have free.
+
+### 13.4 What the comparison does not show
+
+The comparison is one partition, one producer, one consumer, on a Windows laptop, with
+Kafka confined to a 512 MiB heap. Kafka is built to scale across cores, partitions and
+disks; Heartwood's core is one thread by design (2.3), and this workload never asks for
+more. A fair summary is that a single-threaded, single-file-per-partition broker in Go
+is in the same league as Kafka at small scale and far lighter to start and to keep
+running; it is not evidence about large clusters.
+
+## 14. Known limits of the current build (milestone 4)
 
 Stated here so that nobody has to discover them:
 

@@ -317,7 +317,7 @@ a real producer treats that as fatal. Both verdicts now wait for a quorum to con
 leadership, like OffsetFetch does, and answer `NOT_LEADER_OR_FOLLOWER` otherwise. The
 nine seeds are kept as a regression test.
 
-Design 13 used to say a stale leader's answers are "stale but never wrong". That was
+The design document's list of limits used to say a stale leader's answers are "stale but never wrong". That was
 written from the armchair. It took a fault that breaks the clock, and a checker that
 judges what the client was told, to find the two answers for which it was false.
 

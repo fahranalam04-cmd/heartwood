@@ -1,0 +1,1781 @@
+{
+  "about": "Gate G4: single node against single node on one machine, Kafka's own kafka-producer-perf-test, kafka-consumer-perf-test and kafka-e2e-latency with identical arguments. One broker runs at a time, each run on a fresh data directory; contenders are interleaved run by run.",
+  "complete": true,
+  "download": {
+    "heartwood_binary": "heartwood-a.exe (windows/amd64, built by the runner with go build)",
+    "heartwood_binary_bytes": 8615936
+  },
+  "meta": {
+    "ci_run": "",
+    "ci_sha": "",
+    "command": "hw-matrix -bench -bench-produce-only -bench-runs 5 -bench-records 500000 -heartwood-bin D:/tools/heartwood-data/bin/heartwood-a.exe -bench-before D:/tools/heartwood-data/bin/heartwood-m3.exe -bench-only heartwood,heartwood_fsync,before,before_fsync -report C:/Users/Fahran/projects/heartwood/reports/optimisation-pipelining.json",
+    "cpus": 16,
+    "date": "2026-12-05T04:05:26Z",
+    "git_commit": "82fb90ac83e913afe44d2a94bdf8857139388669",
+    "git_dirty": false,
+    "go": "go1.27.4",
+    "java": "java version \"19.0.2\" 2023-01-17",
+    "machine": "",
+    "node": "v24.12.0",
+    "oracle": "Apache Kafka 4.4.0 (see conformance/PINS.md)",
+    "os": "windows/amd64",
+    "python": "Python 3.14.2",
+    "target": "bench"
+  },
+  "results": {
+    "before": {
+      "configuration": "the build named by -bench-before",
+      "name": "Heartwood before the change, --fsync never",
+      "stats": {
+        "idle_rss_mib": {
+          "values": [
+            7.1015625,
+            6.99609375,
+            7.140625,
+            7.07421875,
+            7.12109375
+          ],
+          "median": 7.1015625,
+          "min": 6.99609375,
+          "max": 7.140625
+        },
+        "loaded_rss_mib": {
+          "values": [
+            13.2109375,
+            13.3671875,
+            13.27734375,
+            13.3984375,
+            13.48828125
+          ],
+          "median": 13.3671875,
+          "min": 13.2109375,
+          "max": 13.48828125
+        },
+        "peak_rss_mib": {
+          "values": [
+            13.76171875,
+            14.28515625,
+            14.26171875,
+            13.9765625,
+            14.51171875
+          ],
+          "median": 14.26171875,
+          "min": 13.76171875,
+          "max": 14.51171875
+        },
+        "produce_acks1_broker_cpu_s_per_million_records": {
+          "values": [
+            6.46875,
+            5.78125,
+            6.0625,
+            5.53125,
+            5.625
+          ],
+          "median": 5.78125,
+          "min": 5.53125,
+          "max": 6.46875
+        },
+        "produce_acks1_latency_avg_ms": {
+          "values": [
+            168.43,
+            170.38,
+            146.61,
+            140.4,
+            152.25
+          ],
+          "median": 152.25,
+          "min": 140.4,
+          "max": 170.38
+        },
+        "produce_acks1_latency_max_ms": {
+          "values": [
+            320,
+            315,
+            329,
+            336,
+            345
+          ],
+          "median": 329,
+          "min": 315,
+          "max": 345
+        },
+        "produce_acks1_latency_p50_ms": {
+          "values": [
+            134,
+            137,
+            111,
+            142,
+            121
+          ],
+          "median": 134,
+          "min": 111,
+          "max": 142
+        },
+        "produce_acks1_latency_p95_ms": {
+          "values": [
+            295,
+            289,
+            298,
+            289,
+            301
+          ],
+          "median": 295,
+          "min": 289,
+          "max": 301
+        },
+        "produce_acks1_latency_p999_ms": {
+          "values": [
+            318,
+            304,
+            328,
+            334,
+            344
+          ],
+          "median": 328,
+          "min": 304,
+          "max": 344
+        },
+        "produce_acks1_latency_p99_ms": {
+          "values": [
+            311,
+            297,
+            321,
+            329,
+            339
+          ],
+          "median": 321,
+          "min": 297,
+          "max": 339
+        },
+        "produce_acks1_mb_per_sec": {
+          "values": [
+            142.56,
+            142.81,
+            149.09,
+            152.25,
+            150.89
+          ],
+          "median": 149.09,
+          "min": 142.56,
+          "max": 152.25
+        },
+        "produce_acks1_records_per_sec": {
+          "values": [
+            145985.40146,
+            146241.591109,
+            152671.755725,
+            155908.949174,
+            154511.742892
+          ],
+          "median": 152671.755725,
+          "min": 145985.40146,
+          "max": 155908.949174
+        },
+        "produce_acksall_broker_cpu_s_per_million_records": {
+          "values": [
+            6.03125,
+            5.9375,
+            5.9375,
+            5.28125,
+            6.15625
+          ],
+          "median": 5.9375,
+          "min": 5.28125,
+          "max": 6.15625
+        },
+        "produce_acksall_latency_avg_ms": {
+          "values": [
+            162.13,
+            155.9,
+            169.73,
+            142.44,
+            154.81
+          ],
+          "median": 155.9,
+          "min": 142.44,
+          "max": 169.73
+        },
+        "produce_acksall_latency_max_ms": {
+          "values": [
+            373,
+            354,
+            356,
+            355,
+            365
+          ],
+          "median": 356,
+          "min": 354,
+          "max": 373
+        },
+        "produce_acksall_latency_p50_ms": {
+          "values": [
+            125,
+            128,
+            150,
+            129,
+            132
+          ],
+          "median": 129,
+          "min": 125,
+          "max": 150
+        },
+        "produce_acksall_latency_p95_ms": {
+          "values": [
+            317,
+            324,
+            317,
+            312,
+            322
+          ],
+          "median": 317,
+          "min": 312,
+          "max": 324
+        },
+        "produce_acksall_latency_p999_ms": {
+          "values": [
+            370,
+            353,
+            353,
+            353,
+            363
+          ],
+          "median": 353,
+          "min": 353,
+          "max": 370
+        },
+        "produce_acksall_latency_p99_ms": {
+          "values": [
+            361,
+            351,
+            345,
+            348,
+            358
+          ],
+          "median": 351,
+          "min": 345,
+          "max": 361
+        },
+        "produce_acksall_mb_per_sec": {
+          "values": [
+            141.9,
+            145.11,
+            138.4,
+            151.26,
+            146.54
+          ],
+          "median": 145.11,
+          "min": 138.4,
+          "max": 151.26
+        },
+        "produce_acksall_records_per_sec": {
+          "values": [
+            145306.59692,
+            148588.410104,
+            141723.356009,
+            154894.671623,
+            150060.02401
+          ],
+          "median": 148588.410104,
+          "min": 141723.356009,
+          "max": 154894.671623
+        },
+        "startup_ms": {
+          "values": [
+            56.684,
+            34.211,
+            25.673,
+            25.424,
+            33.739
+          ],
+          "median": 33.739,
+          "min": 25.424,
+          "max": 56.684
+        }
+      }
+    },
+    "before_fsync": {
+      "configuration": "the build named by -bench-before",
+      "name": "Heartwood before the change, --fsync always",
+      "stats": {
+        "idle_rss_mib": {
+          "values": [
+            7.046875,
+            7.09375,
+            7.1015625,
+            7.0859375,
+            6.93359375
+          ],
+          "median": 7.0859375,
+          "min": 6.93359375,
+          "max": 7.1015625
+        },
+        "loaded_rss_mib": {
+          "values": [
+            13.4140625,
+            13.2421875,
+            13.01171875,
+            13.26953125,
+            13.33203125
+          ],
+          "median": 13.26953125,
+          "min": 13.01171875,
+          "max": 13.4140625
+        },
+        "peak_rss_mib": {
+          "values": [
+            13.80078125,
+            13.71484375,
+            13.65625,
+            13.84765625,
+            13.92578125
+          ],
+          "median": 13.80078125,
+          "min": 13.65625,
+          "max": 13.92578125
+        },
+        "produce_acks1_broker_cpu_s_per_million_records": {
+          "values": [
+            11.25,
+            12.15625,
+            10.59375,
+            10.90625,
+            9.96875
+          ],
+          "median": 10.90625,
+          "min": 9.96875,
+          "max": 12.15625
+        },
+        "produce_acks1_latency_avg_ms": {
+          "values": [
+            863.89,
+            870.93,
+            858.63,
+            852.41,
+            846.12
+          ],
+          "median": 858.63,
+          "min": 846.12,
+          "max": 870.93
+        },
+        "produce_acks1_latency_max_ms": {
+          "values": [
+            1037,
+            1077,
+            1015,
+            1023,
+            1004
+          ],
+          "median": 1023,
+          "min": 1004,
+          "max": 1077
+        },
+        "produce_acks1_latency_p50_ms": {
+          "values": [
+            885,
+            882,
+            877,
+            870,
+            854
+          ],
+          "median": 877,
+          "min": 854,
+          "max": 885
+        },
+        "produce_acks1_latency_p95_ms": {
+          "values": [
+            947,
+            1003,
+            931,
+            942,
+            946
+          ],
+          "median": 946,
+          "min": 931,
+          "max": 1003
+        },
+        "produce_acks1_latency_p999_ms": {
+          "values": [
+            1034,
+            1076,
+            1009,
+            1018,
+            1000
+          ],
+          "median": 1018,
+          "min": 1000,
+          "max": 1076
+        },
+        "produce_acks1_latency_p99_ms": {
+          "values": [
+            1009,
+            1057,
+            985,
+            992,
+            986
+          ],
+          "median": 992,
+          "min": 985,
+          "max": 1057
+        },
+        "produce_acks1_mb_per_sec": {
+          "values": [
+            32.63,
+            32.48,
+            32.91,
+            33.15,
+            33.36
+          ],
+          "median": 32.91,
+          "min": 32.48,
+          "max": 33.36
+        },
+        "produce_acks1_records_per_sec": {
+          "values": [
+            33413.525795,
+            33255.736615,
+            33699.534946,
+            33944.331297,
+            34157.671813
+          ],
+          "median": 33699.534946,
+          "min": 33255.736615,
+          "max": 34157.671813
+        },
+        "produce_acksall_broker_cpu_s_per_million_records": {
+          "values": [
+            11.5625,
+            12.78125,
+            11.5,
+            11.40625,
+            11.1875
+          ],
+          "median": 11.5,
+          "min": 11.1875,
+          "max": 12.78125
+        },
+        "produce_acksall_latency_avg_ms": {
+          "values": [
+            881.92,
+            884.98,
+            870.12,
+            873.44,
+            838.15
+          ],
+          "median": 873.44,
+          "min": 838.15,
+          "max": 884.98
+        },
+        "produce_acksall_latency_max_ms": {
+          "values": [
+            1017,
+            1038,
+            1045,
+            1051,
+            1032
+          ],
+          "median": 1038,
+          "min": 1017,
+          "max": 1051
+        },
+        "produce_acksall_latency_p50_ms": {
+          "values": [
+            907,
+            911,
+            888,
+            895,
+            853
+          ],
+          "median": 895,
+          "min": 853,
+          "max": 911
+        },
+        "produce_acksall_latency_p95_ms": {
+          "values": [
+            963,
+            949,
+            977,
+            939,
+            933
+          ],
+          "median": 949,
+          "min": 933,
+          "max": 977
+        },
+        "produce_acksall_latency_p999_ms": {
+          "values": [
+            1012,
+            1033,
+            1044,
+            1045,
+            1026
+          ],
+          "median": 1033,
+          "min": 1012,
+          "max": 1045
+        },
+        "produce_acksall_latency_p99_ms": {
+          "values": [
+            978,
+            994,
+            1041,
+            1011,
+            1010
+          ],
+          "median": 1010,
+          "min": 978,
+          "max": 1041
+        },
+        "produce_acksall_mb_per_sec": {
+          "values": [
+            31.97,
+            31.9,
+            32.33,
+            32.31,
+            33.63
+          ],
+          "median": 32.31,
+          "min": 31.9,
+          "max": 33.63
+        },
+        "produce_acksall_records_per_sec": {
+          "values": [
+            32737.51064,
+            32664.793885,
+            33110.39004,
+            33081.910811,
+            34437.633446
+          ],
+          "median": 33081.910811,
+          "min": 32664.793885,
+          "max": 34437.633446
+        },
+        "startup_ms": {
+          "values": [
+            29.92,
+            22.48,
+            39.589,
+            23.298,
+            24.935
+          ],
+          "median": 24.935,
+          "min": 22.48,
+          "max": 39.589
+        }
+      }
+    },
+    "heartwood": {
+      "configuration": "like for like with Kafka's default: nothing is synced per batch, 1 GiB segments",
+      "name": "Heartwood, --fsync never",
+      "stats": {
+        "idle_rss_mib": {
+          "values": [
+            45.46875,
+            7.0078125,
+            7.046875,
+            6.8203125,
+            7.2421875
+          ],
+          "median": 7.046875,
+          "min": 6.8203125,
+          "max": 45.46875
+        },
+        "loaded_rss_mib": {
+          "values": [
+            50.8515625,
+            13.2734375,
+            13.3203125,
+            13.05078125,
+            13.3359375
+          ],
+          "median": 13.3203125,
+          "min": 13.05078125,
+          "max": 50.8515625
+        },
+        "peak_rss_mib": {
+          "values": [
+            51.77734375,
+            13.84375,
+            14,
+            14.2265625,
+            13.94921875
+          ],
+          "median": 14,
+          "min": 13.84375,
+          "max": 51.77734375
+        },
+        "produce_acks1_broker_cpu_s_per_million_records": {
+          "values": [
+            7.09375,
+            6.90625,
+            6.3125,
+            6.28125,
+            6.40625
+          ],
+          "median": 6.40625,
+          "min": 6.28125,
+          "max": 7.09375
+        },
+        "produce_acks1_latency_avg_ms": {
+          "values": [
+            146.96,
+            120.34,
+            130.26,
+            118.23,
+            114.59
+          ],
+          "median": 120.34,
+          "min": 114.59,
+          "max": 146.96
+        },
+        "produce_acks1_latency_max_ms": {
+          "values": [
+            497,
+            317,
+            299,
+            341,
+            320
+          ],
+          "median": 320,
+          "min": 299,
+          "max": 497
+        },
+        "produce_acks1_latency_p50_ms": {
+          "values": [
+            113,
+            80,
+            91,
+            102,
+            85
+          ],
+          "median": 91,
+          "min": 80,
+          "max": 113
+        },
+        "produce_acks1_latency_p95_ms": {
+          "values": [
+            307,
+            284,
+            275,
+            302,
+            289
+          ],
+          "median": 289,
+          "min": 275,
+          "max": 307
+        },
+        "produce_acks1_latency_p999_ms": {
+          "values": [
+            351,
+            316,
+            297,
+            339,
+            319
+          ],
+          "median": 319,
+          "min": 297,
+          "max": 351
+        },
+        "produce_acks1_latency_p99_ms": {
+          "values": [
+            339,
+            310,
+            292,
+            336,
+            312
+          ],
+          "median": 312,
+          "min": 292,
+          "max": 339
+        },
+        "produce_acks1_mb_per_sec": {
+          "values": [
+            138.28,
+            154.81,
+            159.15,
+            158.43,
+            158.58
+          ],
+          "median": 158.43,
+          "min": 138.28,
+          "max": 159.15
+        },
+        "produce_acks1_records_per_sec": {
+          "values": [
+            141602.945341,
+            158528.852251,
+            162972.6206,
+            162232.316677,
+            162390.386489
+          ],
+          "median": 162232.316677,
+          "min": 141602.945341,
+          "max": 162972.6206
+        },
+        "produce_acksall_broker_cpu_s_per_million_records": {
+          "values": [
+            7.625,
+            6.1875,
+            6.15625,
+            6.09375,
+            6.1875
+          ],
+          "median": 6.1875,
+          "min": 6.09375,
+          "max": 7.625
+        },
+        "produce_acksall_latency_avg_ms": {
+          "values": [
+            137.19,
+            143.46,
+            137.88,
+            134.28,
+            147.16
+          ],
+          "median": 137.88,
+          "min": 134.28,
+          "max": 147.16
+        },
+        "produce_acksall_latency_max_ms": {
+          "values": [
+            415,
+            346,
+            342,
+            357,
+            355
+          ],
+          "median": 355,
+          "min": 342,
+          "max": 415
+        },
+        "produce_acksall_latency_p50_ms": {
+          "values": [
+            120,
+            115,
+            116,
+            107,
+            117
+          ],
+          "median": 116,
+          "min": 107,
+          "max": 120
+        },
+        "produce_acksall_latency_p95_ms": {
+          "values": [
+            360,
+            324,
+            307,
+            329,
+            319
+          ],
+          "median": 324,
+          "min": 307,
+          "max": 360
+        },
+        "produce_acksall_latency_p999_ms": {
+          "values": [
+            414,
+            343,
+            341,
+            355,
+            353
+          ],
+          "median": 353,
+          "min": 341,
+          "max": 414
+        },
+        "produce_acksall_latency_p99_ms": {
+          "values": [
+            411,
+            335,
+            335,
+            351,
+            345
+          ],
+          "median": 345,
+          "min": 335,
+          "max": 411
+        },
+        "produce_acksall_mb_per_sec": {
+          "values": [
+            135.75,
+            147.07,
+            149.6,
+            146.5,
+            147.7
+          ],
+          "median": 147.07,
+          "min": 135.75,
+          "max": 149.6
+        },
+        "produce_acksall_records_per_sec": {
+          "values": [
+            139004.726161,
+            150602.409639,
+            153186.27451,
+            150015.0015,
+            151240.169389
+          ],
+          "median": 150602.409639,
+          "min": 139004.726161,
+          "max": 153186.27451
+        },
+        "startup_ms": {
+          "values": [
+            507.144,
+            29.265,
+            24.216,
+            24.005,
+            25.895
+          ],
+          "median": 25.895,
+          "min": 24.005,
+          "max": 507.144
+        }
+      }
+    },
+    "heartwood_fsync": {
+      "configuration": "every acknowledgement waits for an fsync (group commit); not comparable with Kafka's default, reported separately",
+      "name": "Heartwood, --fsync always",
+      "stats": {
+        "idle_rss_mib": {
+          "values": [
+            7.08984375,
+            7.0546875,
+            6.87890625,
+            7.08203125,
+            7.14453125
+          ],
+          "median": 7.08203125,
+          "min": 6.87890625,
+          "max": 7.14453125
+        },
+        "loaded_rss_mib": {
+          "values": [
+            13.43359375,
+            13.34375,
+            13.28125,
+            13.28515625,
+            13.46875
+          ],
+          "median": 13.34375,
+          "min": 13.28125,
+          "max": 13.46875
+        },
+        "peak_rss_mib": {
+          "values": [
+            13.87109375,
+            14.2890625,
+            14.11328125,
+            14.25390625,
+            14.25
+          ],
+          "median": 14.25,
+          "min": 13.87109375,
+          "max": 14.2890625
+        },
+        "produce_acks1_broker_cpu_s_per_million_records": {
+          "values": [
+            7.46875,
+            7.843749999999999,
+            7.46875,
+            6.5,
+            8.25
+          ],
+          "median": 7.46875,
+          "min": 6.5,
+          "max": 8.25
+        },
+        "produce_acks1_latency_avg_ms": {
+          "values": [
+            372.8,
+            362.4,
+            349.62,
+            352.84,
+            374.01
+          ],
+          "median": 362.4,
+          "min": 349.62,
+          "max": 374.01
+        },
+        "produce_acks1_latency_max_ms": {
+          "values": [
+            453,
+            496,
+            457,
+            470,
+            464
+          ],
+          "median": 464,
+          "min": 453,
+          "max": 496
+        },
+        "produce_acks1_latency_p50_ms": {
+          "values": [
+            367,
+            352,
+            337,
+            342,
+            367
+          ],
+          "median": 352,
+          "min": 337,
+          "max": 367
+        },
+        "produce_acks1_latency_p95_ms": {
+          "values": [
+            443,
+            478,
+            440,
+            447,
+            450
+          ],
+          "median": 447,
+          "min": 440,
+          "max": 478
+        },
+        "produce_acks1_latency_p999_ms": {
+          "values": [
+            452,
+            492,
+            455,
+            469,
+            460
+          ],
+          "median": 460,
+          "min": 452,
+          "max": 492
+        },
+        "produce_acks1_latency_p99_ms": {
+          "values": [
+            450,
+            489,
+            448,
+            464,
+            458
+          ],
+          "median": 458,
+          "min": 448,
+          "max": 489
+        },
+        "produce_acks1_mb_per_sec": {
+          "values": [
+            72.91,
+            74.84,
+            77.49,
+            76.98,
+            72.94
+          ],
+          "median": 74.84,
+          "min": 72.91,
+          "max": 77.49
+        },
+        "produce_acks1_records_per_sec": {
+          "values": [
+            74660.295655,
+            76640.098099,
+            79352.483733,
+            78827.053445,
+            74693.755602
+          ],
+          "median": 76640.098099,
+          "min": 74660.295655,
+          "max": 79352.483733
+        },
+        "produce_acksall_broker_cpu_s_per_million_records": {
+          "values": [
+            7.8125,
+            7.28125,
+            7.46875,
+            7.59375,
+            8.59375
+          ],
+          "median": 7.59375,
+          "min": 7.28125,
+          "max": 8.59375
+        },
+        "produce_acksall_latency_avg_ms": {
+          "values": [
+            377.29,
+            359.49,
+            368.53,
+            363.16,
+            373.65
+          ],
+          "median": 368.53,
+          "min": 359.49,
+          "max": 377.29
+        },
+        "produce_acksall_latency_max_ms": {
+          "values": [
+            470,
+            479,
+            470,
+            464,
+            506
+          ],
+          "median": 470,
+          "min": 464,
+          "max": 506
+        },
+        "produce_acksall_latency_p50_ms": {
+          "values": [
+            378,
+            351,
+            364,
+            365,
+            367
+          ],
+          "median": 365,
+          "min": 351,
+          "max": 378
+        },
+        "produce_acksall_latency_p95_ms": {
+          "values": [
+            450,
+            446,
+            445,
+            443,
+            466
+          ],
+          "median": 446,
+          "min": 443,
+          "max": 466
+        },
+        "produce_acksall_latency_p999_ms": {
+          "values": [
+            468,
+            476,
+            466,
+            464,
+            505
+          ],
+          "median": 468,
+          "min": 464,
+          "max": 505
+        },
+        "produce_acksall_latency_p99_ms": {
+          "values": [
+            460,
+            465,
+            460,
+            459,
+            493
+          ],
+          "median": 460,
+          "min": 459,
+          "max": 493
+        },
+        "produce_acksall_mb_per_sec": {
+          "values": [
+            71.7,
+            75.2,
+            73.61,
+            74.15,
+            72.65
+          ],
+          "median": 73.61,
+          "min": 71.7,
+          "max": 75.2
+        },
+        "produce_acksall_records_per_sec": {
+          "values": [
+            73421.43906,
+            77006.006469,
+            75380.672396,
+            75930.144267,
+            74393.691415
+          ],
+          "median": 75380.672396,
+          "min": 73421.43906,
+          "max": 77006.006469
+        },
+        "startup_ms": {
+          "values": [
+            26.01,
+            27.515,
+            28.492,
+            25.456,
+            26.509
+          ],
+          "median": 26.509,
+          "min": 25.456,
+          "max": 28.492
+        }
+      }
+    }
+  },
+  "sessions": [
+    {
+      "run": 1,
+      "contender": "heartwood",
+      "cpu_load_percent_30s_before": 13.333333333333334,
+      "metrics": {
+        "idle_rss_mib": 45.46875,
+        "loaded_rss_mib": 50.8515625,
+        "peak_rss_mib": 51.77734375,
+        "produce_acks1_broker_cpu_s_per_million_records": 7.09375,
+        "produce_acks1_latency_avg_ms": 146.96,
+        "produce_acks1_latency_max_ms": 497,
+        "produce_acks1_latency_p50_ms": 113,
+        "produce_acks1_latency_p95_ms": 307,
+        "produce_acks1_latency_p999_ms": 351,
+        "produce_acks1_latency_p99_ms": 339,
+        "produce_acks1_mb_per_sec": 138.28,
+        "produce_acks1_records_per_sec": 141602.945341,
+        "produce_acksall_broker_cpu_s_per_million_records": 7.625,
+        "produce_acksall_latency_avg_ms": 137.19,
+        "produce_acksall_latency_max_ms": 415,
+        "produce_acksall_latency_p50_ms": 120,
+        "produce_acksall_latency_p95_ms": 360,
+        "produce_acksall_latency_p999_ms": 414,
+        "produce_acksall_latency_p99_ms": 411,
+        "produce_acksall_mb_per_sec": 135.75,
+        "produce_acksall_records_per_sec": 139004.726161,
+        "startup_ms": 507.144
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 141602.945341 records/sec (138.28 MB/sec), 146.96 ms avg latency, 497.00 ms max latency, 113 ms 50th, 307 ms 95th, 339 ms 99th, 351 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 139004.726161 records/sec (135.75 MB/sec), 137.19 ms avg latency, 415.00 ms max latency, 120 ms 50th, 360 ms 95th, 411 ms 99th, 414 ms 99.9th."
+      }
+    },
+    {
+      "run": 1,
+      "contender": "heartwood_fsync",
+      "cpu_load_percent_30s_before": 9.466666666666667,
+      "metrics": {
+        "idle_rss_mib": 7.08984375,
+        "loaded_rss_mib": 13.43359375,
+        "peak_rss_mib": 13.87109375,
+        "produce_acks1_broker_cpu_s_per_million_records": 7.46875,
+        "produce_acks1_latency_avg_ms": 372.8,
+        "produce_acks1_latency_max_ms": 453,
+        "produce_acks1_latency_p50_ms": 367,
+        "produce_acks1_latency_p95_ms": 443,
+        "produce_acks1_latency_p999_ms": 452,
+        "produce_acks1_latency_p99_ms": 450,
+        "produce_acks1_mb_per_sec": 72.91,
+        "produce_acks1_records_per_sec": 74660.295655,
+        "produce_acksall_broker_cpu_s_per_million_records": 7.8125,
+        "produce_acksall_latency_avg_ms": 377.29,
+        "produce_acksall_latency_max_ms": 470,
+        "produce_acksall_latency_p50_ms": 378,
+        "produce_acksall_latency_p95_ms": 450,
+        "produce_acksall_latency_p999_ms": 468,
+        "produce_acksall_latency_p99_ms": 460,
+        "produce_acksall_mb_per_sec": 71.7,
+        "produce_acksall_records_per_sec": 73421.43906,
+        "startup_ms": 26.01
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "356791 records sent, 71358.2 records/sec (69.69 MB/sec), 376.7 ms avg latency, 453.0 ms max latency.\r\n500000 records sent, 74660.295655 records/sec (72.91 MB/sec), 372.80 ms avg latency, 453.00 ms max latency, 367 ms 50th, 443 ms 95th, 450 ms 99th, 452 ms 99.9th.",
+        "produce_acksall_tool": "355341 records sent, 71068.2 records/sec (69.40 MB/sec), 375.8 ms avg latency, 470.0 ms max latency.\r\n500000 records sent, 73421.439060 records/sec (71.70 MB/sec), 377.29 ms avg latency, 470.00 ms max latency, 378 ms 50th, 450 ms 95th, 460 ms 99th, 468 ms 99.9th."
+      }
+    },
+    {
+      "run": 1,
+      "contender": "before",
+      "cpu_load_percent_30s_before": 11.133333333333333,
+      "metrics": {
+        "idle_rss_mib": 7.1015625,
+        "loaded_rss_mib": 13.2109375,
+        "peak_rss_mib": 13.76171875,
+        "produce_acks1_broker_cpu_s_per_million_records": 6.46875,
+        "produce_acks1_latency_avg_ms": 168.43,
+        "produce_acks1_latency_max_ms": 320,
+        "produce_acks1_latency_p50_ms": 134,
+        "produce_acks1_latency_p95_ms": 295,
+        "produce_acks1_latency_p999_ms": 318,
+        "produce_acks1_latency_p99_ms": 311,
+        "produce_acks1_mb_per_sec": 142.56,
+        "produce_acks1_records_per_sec": 145985.40146,
+        "produce_acksall_broker_cpu_s_per_million_records": 6.03125,
+        "produce_acksall_latency_avg_ms": 162.13,
+        "produce_acksall_latency_max_ms": 373,
+        "produce_acksall_latency_p50_ms": 125,
+        "produce_acksall_latency_p95_ms": 317,
+        "produce_acksall_latency_p999_ms": 370,
+        "produce_acksall_latency_p99_ms": 361,
+        "produce_acksall_mb_per_sec": 141.9,
+        "produce_acksall_records_per_sec": 145306.59692,
+        "startup_ms": 56.684
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 145985.401460 records/sec (142.56 MB/sec), 168.43 ms avg latency, 320.00 ms max latency, 134 ms 50th, 295 ms 95th, 311 ms 99th, 318 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 145306.596920 records/sec (141.90 MB/sec), 162.13 ms avg latency, 373.00 ms max latency, 125 ms 50th, 317 ms 95th, 361 ms 99th, 370 ms 99.9th."
+      }
+    },
+    {
+      "run": 1,
+      "contender": "before_fsync",
+      "cpu_load_percent_30s_before": 12.066666666666666,
+      "metrics": {
+        "idle_rss_mib": 7.046875,
+        "loaded_rss_mib": 13.4140625,
+        "peak_rss_mib": 13.80078125,
+        "produce_acks1_broker_cpu_s_per_million_records": 11.25,
+        "produce_acks1_latency_avg_ms": 863.89,
+        "produce_acks1_latency_max_ms": 1037,
+        "produce_acks1_latency_p50_ms": 885,
+        "produce_acks1_latency_p95_ms": 947,
+        "produce_acks1_latency_p999_ms": 1034,
+        "produce_acks1_latency_p99_ms": 1009,
+        "produce_acks1_mb_per_sec": 32.63,
+        "produce_acks1_records_per_sec": 33413.525795,
+        "produce_acksall_broker_cpu_s_per_million_records": 11.5625,
+        "produce_acksall_latency_avg_ms": 881.92,
+        "produce_acksall_latency_max_ms": 1017,
+        "produce_acksall_latency_p50_ms": 907,
+        "produce_acksall_latency_p95_ms": 963,
+        "produce_acksall_latency_p999_ms": 1012,
+        "produce_acksall_latency_p99_ms": 978,
+        "produce_acksall_mb_per_sec": 31.97,
+        "produce_acksall_records_per_sec": 32737.51064,
+        "startup_ms": 29.92
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "154591 records sent, 30918.2 records/sec (30.19 MB/sec), 820.1 ms avg latency, 1037.0 ms max latency.\r\n174195 records sent, 34839.0 records/sec (34.02 MB/sec), 876.7 ms avg latency, 921.0 ms max latency.\r\n500000 records sent, 33413.525795 records/sec (32.63 MB/sec), 863.89 ms avg latency, 1037.00 ms max latency, 885 ms 50th, 947 ms 95th, 1009 ms 99th, 1034 ms 99.9th.",
+        "produce_acksall_tool": "...latency, 1017.0 ms max latency.\r\n167730 records sent, 33546.0 records/sec (32.76 MB/sec), 914.2 ms avg latency, 972.0 ms max latency.\r\n169545 records sent, 33909.0 records/sec (33.11 MB/sec), 901.7 ms avg latency, 943.0 ms max latency.\r\n500000 records sent, 32737.510640 records/sec (31.97 MB/sec), 881.92 ms avg latency, 1017.00 ms max latency, 907 ms 50th, 963 ms 95th, 978 ms 99th, 1012 ms 99.9th."
+      }
+    },
+    {
+      "run": 2,
+      "contender": "heartwood_fsync",
+      "cpu_load_percent_30s_before": 12.133333333333333,
+      "metrics": {
+        "idle_rss_mib": 7.0546875,
+        "loaded_rss_mib": 13.34375,
+        "peak_rss_mib": 14.2890625,
+        "produce_acks1_broker_cpu_s_per_million_records": 7.843749999999999,
+        "produce_acks1_latency_avg_ms": 362.4,
+        "produce_acks1_latency_max_ms": 496,
+        "produce_acks1_latency_p50_ms": 352,
+        "produce_acks1_latency_p95_ms": 478,
+        "produce_acks1_latency_p999_ms": 492,
+        "produce_acks1_latency_p99_ms": 489,
+        "produce_acks1_mb_per_sec": 74.84,
+        "produce_acks1_records_per_sec": 76640.098099,
+        "produce_acksall_broker_cpu_s_per_million_records": 7.28125,
+        "produce_acksall_latency_avg_ms": 359.49,
+        "produce_acksall_latency_max_ms": 479,
+        "produce_acksall_latency_p50_ms": 351,
+        "produce_acksall_latency_p95_ms": 446,
+        "produce_acksall_latency_p999_ms": 476,
+        "produce_acksall_latency_p99_ms": 465,
+        "produce_acksall_mb_per_sec": 75.2,
+        "produce_acksall_records_per_sec": 77006.006469,
+        "startup_ms": 27.515
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "364591 records sent, 72918.2 records/sec (71.21 MB/sec), 370.6 ms avg latency, 496.0 ms max latency.\r\n500000 records sent, 76640.098099 records/sec (74.84 MB/sec), 362.40 ms avg latency, 496.00 ms max latency, 352 ms 50th, 478 ms 95th, 489 ms 99th, 492 ms 99.9th.",
+        "produce_acksall_tool": "366406 records sent, 73281.2 records/sec (71.56 MB/sec), 366.1 ms avg latency, 479.0 ms max latency.\r\n500000 records sent, 77006.006469 records/sec (75.20 MB/sec), 359.49 ms avg latency, 479.00 ms max latency, 351 ms 50th, 446 ms 95th, 465 ms 99th, 476 ms 99.9th."
+      }
+    },
+    {
+      "run": 2,
+      "contender": "before",
+      "cpu_load_percent_30s_before": 14.466666666666667,
+      "metrics": {
+        "idle_rss_mib": 6.99609375,
+        "loaded_rss_mib": 13.3671875,
+        "peak_rss_mib": 14.28515625,
+        "produce_acks1_broker_cpu_s_per_million_records": 5.78125,
+        "produce_acks1_latency_avg_ms": 170.38,
+        "produce_acks1_latency_max_ms": 315,
+        "produce_acks1_latency_p50_ms": 137,
+        "produce_acks1_latency_p95_ms": 289,
+        "produce_acks1_latency_p999_ms": 304,
+        "produce_acks1_latency_p99_ms": 297,
+        "produce_acks1_mb_per_sec": 142.81,
+        "produce_acks1_records_per_sec": 146241.591109,
+        "produce_acksall_broker_cpu_s_per_million_records": 5.9375,
+        "produce_acksall_latency_avg_ms": 155.9,
+        "produce_acksall_latency_max_ms": 354,
+        "produce_acksall_latency_p50_ms": 128,
+        "produce_acksall_latency_p95_ms": 324,
+        "produce_acksall_latency_p999_ms": 353,
+        "produce_acksall_latency_p99_ms": 351,
+        "produce_acksall_mb_per_sec": 145.11,
+        "produce_acksall_records_per_sec": 148588.410104,
+        "startup_ms": 34.211
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 146241.591109 records/sec (142.81 MB/sec), 170.38 ms avg latency, 315.00 ms max latency, 137 ms 50th, 289 ms 95th, 297 ms 99th, 304 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 148588.410104 records/sec (145.11 MB/sec), 155.90 ms avg latency, 354.00 ms max latency, 128 ms 50th, 324 ms 95th, 351 ms 99th, 353 ms 99.9th."
+      }
+    },
+    {
+      "run": 2,
+      "contender": "before_fsync",
+      "cpu_load_percent_30s_before": 11.2,
+      "metrics": {
+        "idle_rss_mib": 7.09375,
+        "loaded_rss_mib": 13.2421875,
+        "peak_rss_mib": 13.71484375,
+        "produce_acks1_broker_cpu_s_per_million_records": 12.15625,
+        "produce_acks1_latency_avg_ms": 870.93,
+        "produce_acks1_latency_max_ms": 1077,
+        "produce_acks1_latency_p50_ms": 882,
+        "produce_acks1_latency_p95_ms": 1003,
+        "produce_acks1_latency_p999_ms": 1076,
+        "produce_acks1_latency_p99_ms": 1057,
+        "produce_acks1_mb_per_sec": 32.48,
+        "produce_acks1_records_per_sec": 33255.736615,
+        "produce_acksall_broker_cpu_s_per_million_records": 12.78125,
+        "produce_acksall_latency_avg_ms": 884.98,
+        "produce_acksall_latency_max_ms": 1038,
+        "produce_acksall_latency_p50_ms": 911,
+        "produce_acksall_latency_p95_ms": 949,
+        "produce_acksall_latency_p999_ms": 1033,
+        "produce_acksall_latency_p99_ms": 994,
+        "produce_acksall_mb_per_sec": 31.9,
+        "produce_acksall_records_per_sec": 32664.793885,
+        "startup_ms": 22.48
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "...tency, 1077.0 ms max latency.\r\n175515 records sent, 35103.0 records/sec (34.28 MB/sec), 882.1 ms avg latency, 946.0 ms max latency.\r\n173445 records sent, 34689.0 records/sec (33.88 MB/sec), 885.6 ms avg latency, 977.0 ms max latency.\r\n500000 records sent, 33255.736615 records/sec (32.48 MB/sec), 870.93 ms avg latency, 1077.00 ms max latency, 882 ms 50th, 1003 ms 95th, 1057 ms 99th, 1076 ms 99.9th.",
+        "produce_acksall_tool": "...latency, 1038.0 ms max latency.\r\n168090 records sent, 33618.0 records/sec (32.83 MB/sec), 913.0 ms avg latency, 950.0 ms max latency.\r\n169545 records sent, 33909.0 records/sec (33.11 MB/sec), 905.8 ms avg latency, 951.0 ms max latency.\r\n500000 records sent, 32664.793885 records/sec (31.90 MB/sec), 884.98 ms avg latency, 1038.00 ms max latency, 911 ms 50th, 949 ms 95th, 994 ms 99th, 1033 ms 99.9th."
+      }
+    },
+    {
+      "run": 2,
+      "contender": "heartwood",
+      "cpu_load_percent_30s_before": 11.4,
+      "metrics": {
+        "idle_rss_mib": 7.0078125,
+        "loaded_rss_mib": 13.2734375,
+        "peak_rss_mib": 13.84375,
+        "produce_acks1_broker_cpu_s_per_million_records": 6.90625,
+        "produce_acks1_latency_avg_ms": 120.34,
+        "produce_acks1_latency_max_ms": 317,
+        "produce_acks1_latency_p50_ms": 80,
+        "produce_acks1_latency_p95_ms": 284,
+        "produce_acks1_latency_p999_ms": 316,
+        "produce_acks1_latency_p99_ms": 310,
+        "produce_acks1_mb_per_sec": 154.81,
+        "produce_acks1_records_per_sec": 158528.852251,
+        "produce_acksall_broker_cpu_s_per_million_records": 6.1875,
+        "produce_acksall_latency_avg_ms": 143.46,
+        "produce_acksall_latency_max_ms": 346,
+        "produce_acksall_latency_p50_ms": 115,
+        "produce_acksall_latency_p95_ms": 324,
+        "produce_acksall_latency_p999_ms": 343,
+        "produce_acksall_latency_p99_ms": 335,
+        "produce_acksall_mb_per_sec": 147.07,
+        "produce_acksall_records_per_sec": 150602.409639,
+        "startup_ms": 29.265
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 158528.852251 records/sec (154.81 MB/sec), 120.34 ms avg latency, 317.00 ms max latency, 80 ms 50th, 284 ms 95th, 310 ms 99th, 316 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 150602.409639 records/sec (147.07 MB/sec), 143.46 ms avg latency, 346.00 ms max latency, 115 ms 50th, 324 ms 95th, 335 ms 99th, 343 ms 99.9th."
+      }
+    },
+    {
+      "run": 3,
+      "contender": "before",
+      "cpu_load_percent_30s_before": 13.6,
+      "metrics": {
+        "idle_rss_mib": 7.140625,
+        "loaded_rss_mib": 13.27734375,
+        "peak_rss_mib": 14.26171875,
+        "produce_acks1_broker_cpu_s_per_million_records": 6.0625,
+        "produce_acks1_latency_avg_ms": 146.61,
+        "produce_acks1_latency_max_ms": 329,
+        "produce_acks1_latency_p50_ms": 111,
+        "produce_acks1_latency_p95_ms": 298,
+        "produce_acks1_latency_p999_ms": 328,
+        "produce_acks1_latency_p99_ms": 321,
+        "produce_acks1_mb_per_sec": 149.09,
+        "produce_acks1_records_per_sec": 152671.755725,
+        "produce_acksall_broker_cpu_s_per_million_records": 5.9375,
+        "produce_acksall_latency_avg_ms": 169.73,
+        "produce_acksall_latency_max_ms": 356,
+        "produce_acksall_latency_p50_ms": 150,
+        "produce_acksall_latency_p95_ms": 317,
+        "produce_acksall_latency_p999_ms": 353,
+        "produce_acksall_latency_p99_ms": 345,
+        "produce_acksall_mb_per_sec": 138.4,
+        "produce_acksall_records_per_sec": 141723.356009,
+        "startup_ms": 25.673
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 152671.755725 records/sec (149.09 MB/sec), 146.61 ms avg latency, 329.00 ms max latency, 111 ms 50th, 298 ms 95th, 321 ms 99th, 328 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 141723.356009 records/sec (138.40 MB/sec), 169.73 ms avg latency, 356.00 ms max latency, 150 ms 50th, 317 ms 95th, 345 ms 99th, 353 ms 99.9th."
+      }
+    },
+    {
+      "run": 3,
+      "contender": "before_fsync",
+      "cpu_load_percent_30s_before": 10.466666666666667,
+      "metrics": {
+        "idle_rss_mib": 7.1015625,
+        "loaded_rss_mib": 13.01171875,
+        "peak_rss_mib": 13.65625,
+        "produce_acks1_broker_cpu_s_per_million_records": 10.59375,
+        "produce_acks1_latency_avg_ms": 858.63,
+        "produce_acks1_latency_max_ms": 1015,
+        "produce_acks1_latency_p50_ms": 877,
+        "produce_acks1_latency_p95_ms": 931,
+        "produce_acks1_latency_p999_ms": 1009,
+        "produce_acks1_latency_p99_ms": 985,
+        "produce_acks1_mb_per_sec": 32.91,
+        "produce_acks1_records_per_sec": 33699.534946,
+        "produce_acksall_broker_cpu_s_per_million_records": 11.5,
+        "produce_acksall_latency_avg_ms": 870.12,
+        "produce_acksall_latency_max_ms": 1045,
+        "produce_acksall_latency_p50_ms": 888,
+        "produce_acksall_latency_p95_ms": 977,
+        "produce_acksall_latency_p999_ms": 1044,
+        "produce_acksall_latency_p99_ms": 1041,
+        "produce_acksall_mb_per_sec": 32.33,
+        "produce_acksall_records_per_sec": 33110.39004,
+        "startup_ms": 39.589
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "158446 records sent, 31689.2 records/sec (30.95 MB/sec), 803.4 ms avg latency, 1015.0 ms max latency.\r\n171480 records sent, 34296.0 records/sec (33.49 MB/sec), 887.8 ms avg latency, 924.0 ms max latency.\r\n500000 records sent, 33699.534946 records/sec (32.91 MB/sec), 858.63 ms avg latency, 1015.00 ms max latency, 877 ms 50th, 931 ms 95th, 985 ms 99th, 1009 ms 99.9th.",
+        "produce_acksall_tool": "...atency, 1045.0 ms max latency.\r\n175245 records sent, 35049.0 records/sec (34.23 MB/sec), 876.6 ms avg latency, 917.0 ms max latency.\r\n169425 records sent, 33885.0 records/sec (33.09 MB/sec), 905.9 ms avg latency, 976.0 ms max latency.\r\n500000 records sent, 33110.390040 records/sec (32.33 MB/sec), 870.12 ms avg latency, 1045.00 ms max latency, 888 ms 50th, 977 ms 95th, 1041 ms 99th, 1044 ms 99.9th."
+      }
+    },
+    {
+      "run": 3,
+      "contender": "heartwood",
+      "cpu_load_percent_30s_before": 10.533333333333333,
+      "metrics": {
+        "idle_rss_mib": 7.046875,
+        "loaded_rss_mib": 13.3203125,
+        "peak_rss_mib": 14,
+        "produce_acks1_broker_cpu_s_per_million_records": 6.3125,
+        "produce_acks1_latency_avg_ms": 130.26,
+        "produce_acks1_latency_max_ms": 299,
+        "produce_acks1_latency_p50_ms": 91,
+        "produce_acks1_latency_p95_ms": 275,
+        "produce_acks1_latency_p999_ms": 297,
+        "produce_acks1_latency_p99_ms": 292,
+        "produce_acks1_mb_per_sec": 159.15,
+        "produce_acks1_records_per_sec": 162972.6206,
+        "produce_acksall_broker_cpu_s_per_million_records": 6.15625,
+        "produce_acksall_latency_avg_ms": 137.88,
+        "produce_acksall_latency_max_ms": 342,
+        "produce_acksall_latency_p50_ms": 116,
+        "produce_acksall_latency_p95_ms": 307,
+        "produce_acksall_latency_p999_ms": 341,
+        "produce_acksall_latency_p99_ms": 335,
+        "produce_acksall_mb_per_sec": 149.6,
+        "produce_acksall_records_per_sec": 153186.27451,
+        "startup_ms": 24.216
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 162972.620600 records/sec (159.15 MB/sec), 130.26 ms avg latency, 299.00 ms max latency, 91 ms 50th, 275 ms 95th, 292 ms 99th, 297 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 153186.274510 records/sec (149.60 MB/sec), 137.88 ms avg latency, 342.00 ms max latency, 116 ms 50th, 307 ms 95th, 335 ms 99th, 341 ms 99.9th."
+      }
+    },
+    {
+      "run": 3,
+      "contender": "heartwood_fsync",
+      "cpu_load_percent_30s_before": 13.866666666666667,
+      "metrics": {
+        "idle_rss_mib": 6.87890625,
+        "loaded_rss_mib": 13.28125,
+        "peak_rss_mib": 14.11328125,
+        "produce_acks1_broker_cpu_s_per_million_records": 7.46875,
+        "produce_acks1_latency_avg_ms": 349.62,
+        "produce_acks1_latency_max_ms": 457,
+        "produce_acks1_latency_p50_ms": 337,
+        "produce_acks1_latency_p95_ms": 440,
+        "produce_acks1_latency_p999_ms": 455,
+        "produce_acks1_latency_p99_ms": 448,
+        "produce_acks1_mb_per_sec": 77.49,
+        "produce_acks1_records_per_sec": 79352.483733,
+        "produce_acksall_broker_cpu_s_per_million_records": 7.46875,
+        "produce_acksall_latency_avg_ms": 368.53,
+        "produce_acksall_latency_max_ms": 470,
+        "produce_acksall_latency_p50_ms": 364,
+        "produce_acksall_latency_p95_ms": 445,
+        "produce_acksall_latency_p999_ms": 466,
+        "produce_acksall_latency_p99_ms": 460,
+        "produce_acksall_mb_per_sec": 73.61,
+        "produce_acksall_records_per_sec": 75380.672396,
+        "startup_ms": 28.492
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "382261 records sent, 76452.2 records/sec (74.66 MB/sec), 353.9 ms avg latency, 457.0 ms max latency.\r\n500000 records sent, 79352.483733 records/sec (77.49 MB/sec), 349.62 ms avg latency, 457.00 ms max latency, 337 ms 50th, 440 ms 95th, 448 ms 99th, 455 ms 99.9th.",
+        "produce_acksall_tool": "357965 records sent, 71593.0 records/sec (69.92 MB/sec), 373.7 ms avg latency, 470.0 ms max latency.\r\n500000 records sent, 75380.672396 records/sec (73.61 MB/sec), 368.53 ms avg latency, 470.00 ms max latency, 364 ms 50th, 445 ms 95th, 460 ms 99th, 466 ms 99.9th."
+      }
+    },
+    {
+      "run": 4,
+      "contender": "before_fsync",
+      "cpu_load_percent_30s_before": 11.133333333333333,
+      "metrics": {
+        "idle_rss_mib": 7.0859375,
+        "loaded_rss_mib": 13.26953125,
+        "peak_rss_mib": 13.84765625,
+        "produce_acks1_broker_cpu_s_per_million_records": 10.90625,
+        "produce_acks1_latency_avg_ms": 852.41,
+        "produce_acks1_latency_max_ms": 1023,
+        "produce_acks1_latency_p50_ms": 870,
+        "produce_acks1_latency_p95_ms": 942,
+        "produce_acks1_latency_p999_ms": 1018,
+        "produce_acks1_latency_p99_ms": 992,
+        "produce_acks1_mb_per_sec": 33.15,
+        "produce_acks1_records_per_sec": 33944.331297,
+        "produce_acksall_broker_cpu_s_per_million_records": 11.40625,
+        "produce_acksall_latency_avg_ms": 873.44,
+        "produce_acksall_latency_max_ms": 1051,
+        "produce_acksall_latency_p50_ms": 895,
+        "produce_acksall_latency_p95_ms": 939,
+        "produce_acksall_latency_p999_ms": 1045,
+        "produce_acksall_latency_p99_ms": 1011,
+        "produce_acksall_mb_per_sec": 32.31,
+        "produce_acksall_records_per_sec": 33081.910811,
+        "startup_ms": 23.298
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "157726 records sent, 31545.2 records/sec (30.81 MB/sec), 802.7 ms avg latency, 1023.0 ms max latency.\r\n177495 records sent, 35499.0 records/sec (34.67 MB/sec), 865.8 ms avg latency, 915.0 ms max latency.\r\n500000 records sent, 33944.331297 records/sec (33.15 MB/sec), 852.41 ms avg latency, 1023.00 ms max latency, 870 ms 50th, 942 ms 95th, 992 ms 99th, 1018 ms 99.9th.",
+        "produce_acksall_tool": "...atency, 1051.0 ms max latency.\r\n170910 records sent, 34182.0 records/sec (33.38 MB/sec), 899.9 ms avg latency, 939.0 ms max latency.\r\n172875 records sent, 34575.0 records/sec (33.76 MB/sec), 892.3 ms avg latency, 934.0 ms max latency.\r\n500000 records sent, 33081.910811 records/sec (32.31 MB/sec), 873.44 ms avg latency, 1051.00 ms max latency, 895 ms 50th, 939 ms 95th, 1011 ms 99th, 1045 ms 99.9th."
+      }
+    },
+    {
+      "run": 4,
+      "contender": "heartwood",
+      "cpu_load_percent_30s_before": 9.066666666666666,
+      "metrics": {
+        "idle_rss_mib": 6.8203125,
+        "loaded_rss_mib": 13.05078125,
+        "peak_rss_mib": 14.2265625,
+        "produce_acks1_broker_cpu_s_per_million_records": 6.28125,
+        "produce_acks1_latency_avg_ms": 118.23,
+        "produce_acks1_latency_max_ms": 341,
+        "produce_acks1_latency_p50_ms": 102,
+        "produce_acks1_latency_p95_ms": 302,
+        "produce_acks1_latency_p999_ms": 339,
+        "produce_acks1_latency_p99_ms": 336,
+        "produce_acks1_mb_per_sec": 158.43,
+        "produce_acks1_records_per_sec": 162232.316677,
+        "produce_acksall_broker_cpu_s_per_million_records": 6.09375,
+        "produce_acksall_latency_avg_ms": 134.28,
+        "produce_acksall_latency_max_ms": 357,
+        "produce_acksall_latency_p50_ms": 107,
+        "produce_acksall_latency_p95_ms": 329,
+        "produce_acksall_latency_p999_ms": 355,
+        "produce_acksall_latency_p99_ms": 351,
+        "produce_acksall_mb_per_sec": 146.5,
+        "produce_acksall_records_per_sec": 150015.0015,
+        "startup_ms": 24.005
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 162232.316677 records/sec (158.43 MB/sec), 118.23 ms avg latency, 341.00 ms max latency, 102 ms 50th, 302 ms 95th, 336 ms 99th, 339 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 150015.001500 records/sec (146.50 MB/sec), 134.28 ms avg latency, 357.00 ms max latency, 107 ms 50th, 329 ms 95th, 351 ms 99th, 355 ms 99.9th."
+      }
+    },
+    {
+      "run": 4,
+      "contender": "heartwood_fsync",
+      "cpu_load_percent_30s_before": 9.4,
+      "metrics": {
+        "idle_rss_mib": 7.08203125,
+        "loaded_rss_mib": 13.28515625,
+        "peak_rss_mib": 14.25390625,
+        "produce_acks1_broker_cpu_s_per_million_records": 6.5,
+        "produce_acks1_latency_avg_ms": 352.84,
+        "produce_acks1_latency_max_ms": 470,
+        "produce_acks1_latency_p50_ms": 342,
+        "produce_acks1_latency_p95_ms": 447,
+        "produce_acks1_latency_p999_ms": 469,
+        "produce_acks1_latency_p99_ms": 464,
+        "produce_acks1_mb_per_sec": 76.98,
+        "produce_acks1_records_per_sec": 78827.053445,
+        "produce_acksall_broker_cpu_s_per_million_records": 7.59375,
+        "produce_acksall_latency_avg_ms": 363.16,
+        "produce_acksall_latency_max_ms": 464,
+        "produce_acksall_latency_p50_ms": 365,
+        "produce_acksall_latency_p95_ms": 443,
+        "produce_acksall_latency_p999_ms": 464,
+        "produce_acksall_latency_p99_ms": 459,
+        "produce_acksall_mb_per_sec": 74.15,
+        "produce_acksall_records_per_sec": 75930.144267,
+        "startup_ms": 25.456
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "380746 records sent, 76149.2 records/sec (74.36 MB/sec), 355.2 ms avg latency, 470.0 ms max latency.\r\n500000 records sent, 78827.053445 records/sec (76.98 MB/sec), 352.84 ms avg latency, 470.00 ms max latency, 342 ms 50th, 447 ms 95th, 464 ms 99th, 469 ms 99.9th.",
+        "produce_acksall_tool": "365286 records sent, 73057.2 records/sec (71.34 MB/sec), 363.5 ms avg latency, 464.0 ms max latency.\r\n500000 records sent, 75930.144267 records/sec (74.15 MB/sec), 363.16 ms avg latency, 464.00 ms max latency, 365 ms 50th, 443 ms 95th, 459 ms 99th, 464 ms 99.9th."
+      }
+    },
+    {
+      "run": 4,
+      "contender": "before",
+      "cpu_load_percent_30s_before": 7.2,
+      "metrics": {
+        "idle_rss_mib": 7.07421875,
+        "loaded_rss_mib": 13.3984375,
+        "peak_rss_mib": 13.9765625,
+        "produce_acks1_broker_cpu_s_per_million_records": 5.53125,
+        "produce_acks1_latency_avg_ms": 140.4,
+        "produce_acks1_latency_max_ms": 336,
+        "produce_acks1_latency_p50_ms": 142,
+        "produce_acks1_latency_p95_ms": 289,
+        "produce_acks1_latency_p999_ms": 334,
+        "produce_acks1_latency_p99_ms": 329,
+        "produce_acks1_mb_per_sec": 152.25,
+        "produce_acks1_records_per_sec": 155908.949174,
+        "produce_acksall_broker_cpu_s_per_million_records": 5.28125,
+        "produce_acksall_latency_avg_ms": 142.44,
+        "produce_acksall_latency_max_ms": 355,
+        "produce_acksall_latency_p50_ms": 129,
+        "produce_acksall_latency_p95_ms": 312,
+        "produce_acksall_latency_p999_ms": 353,
+        "produce_acksall_latency_p99_ms": 348,
+        "produce_acksall_mb_per_sec": 151.26,
+        "produce_acksall_records_per_sec": 154894.671623,
+        "startup_ms": 25.424
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 155908.949174 records/sec (152.25 MB/sec), 140.40 ms avg latency, 336.00 ms max latency, 142 ms 50th, 289 ms 95th, 329 ms 99th, 334 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 154894.671623 records/sec (151.26 MB/sec), 142.44 ms avg latency, 355.00 ms max latency, 129 ms 50th, 312 ms 95th, 348 ms 99th, 353 ms 99.9th."
+      }
+    },
+    {
+      "run": 5,
+      "contender": "heartwood",
+      "cpu_load_percent_30s_before": 9.8,
+      "metrics": {
+        "idle_rss_mib": 7.2421875,
+        "loaded_rss_mib": 13.3359375,
+        "peak_rss_mib": 13.94921875,
+        "produce_acks1_broker_cpu_s_per_million_records": 6.40625,
+        "produce_acks1_latency_avg_ms": 114.59,
+        "produce_acks1_latency_max_ms": 320,
+        "produce_acks1_latency_p50_ms": 85,
+        "produce_acks1_latency_p95_ms": 289,
+        "produce_acks1_latency_p999_ms": 319,
+        "produce_acks1_latency_p99_ms": 312,
+        "produce_acks1_mb_per_sec": 158.58,
+        "produce_acks1_records_per_sec": 162390.386489,
+        "produce_acksall_broker_cpu_s_per_million_records": 6.1875,
+        "produce_acksall_latency_avg_ms": 147.16,
+        "produce_acksall_latency_max_ms": 355,
+        "produce_acksall_latency_p50_ms": 117,
+        "produce_acksall_latency_p95_ms": 319,
+        "produce_acksall_latency_p999_ms": 353,
+        "produce_acksall_latency_p99_ms": 345,
+        "produce_acksall_mb_per_sec": 147.7,
+        "produce_acksall_records_per_sec": 151240.169389,
+        "startup_ms": 25.895
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 162390.386489 records/sec (158.58 MB/sec), 114.59 ms avg latency, 320.00 ms max latency, 85 ms 50th, 289 ms 95th, 312 ms 99th, 319 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 151240.169389 records/sec (147.70 MB/sec), 147.16 ms avg latency, 355.00 ms max latency, 117 ms 50th, 319 ms 95th, 345 ms 99th, 353 ms 99.9th."
+      }
+    },
+    {
+      "run": 5,
+      "contender": "heartwood_fsync",
+      "cpu_load_percent_30s_before": 10.8,
+      "metrics": {
+        "idle_rss_mib": 7.14453125,
+        "loaded_rss_mib": 13.46875,
+        "peak_rss_mib": 14.25,
+        "produce_acks1_broker_cpu_s_per_million_records": 8.25,
+        "produce_acks1_latency_avg_ms": 374.01,
+        "produce_acks1_latency_max_ms": 464,
+        "produce_acks1_latency_p50_ms": 367,
+        "produce_acks1_latency_p95_ms": 450,
+        "produce_acks1_latency_p999_ms": 460,
+        "produce_acks1_latency_p99_ms": 458,
+        "produce_acks1_mb_per_sec": 72.94,
+        "produce_acks1_records_per_sec": 74693.755602,
+        "produce_acksall_broker_cpu_s_per_million_records": 8.59375,
+        "produce_acksall_latency_avg_ms": 373.65,
+        "produce_acksall_latency_max_ms": 506,
+        "produce_acksall_latency_p50_ms": 367,
+        "produce_acksall_latency_p95_ms": 466,
+        "produce_acksall_latency_p999_ms": 505,
+        "produce_acksall_latency_p99_ms": 493,
+        "produce_acksall_mb_per_sec": 72.65,
+        "produce_acksall_records_per_sec": 74393.691415,
+        "startup_ms": 26.509
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "359056 records sent, 71811.2 records/sec (70.13 MB/sec), 374.4 ms avg latency, 464.0 ms max latency.\r\n500000 records sent, 74693.755602 records/sec (72.94 MB/sec), 374.01 ms avg latency, 464.00 ms max latency, 367 ms 50th, 450 ms 95th, 458 ms 99th, 460 ms 99.9th.",
+        "produce_acksall_tool": "346171 records sent, 69234.2 records/sec (67.61 MB/sec), 386.3 ms avg latency, 506.0 ms max latency.\r\n500000 records sent, 74393.691415 records/sec (72.65 MB/sec), 373.65 ms avg latency, 506.00 ms max latency, 367 ms 50th, 466 ms 95th, 493 ms 99th, 505 ms 99.9th."
+      }
+    },
+    {
+      "run": 5,
+      "contender": "before",
+      "cpu_load_percent_30s_before": 9.666666666666666,
+      "metrics": {
+        "idle_rss_mib": 7.12109375,
+        "loaded_rss_mib": 13.48828125,
+        "peak_rss_mib": 14.51171875,
+        "produce_acks1_broker_cpu_s_per_million_records": 5.625,
+        "produce_acks1_latency_avg_ms": 152.25,
+        "produce_acks1_latency_max_ms": 345,
+        "produce_acks1_latency_p50_ms": 121,
+        "produce_acks1_latency_p95_ms": 301,
+        "produce_acks1_latency_p999_ms": 344,
+        "produce_acks1_latency_p99_ms": 339,
+        "produce_acks1_mb_per_sec": 150.89,
+        "produce_acks1_records_per_sec": 154511.742892,
+        "produce_acksall_broker_cpu_s_per_million_records": 6.15625,
+        "produce_acksall_latency_avg_ms": 154.81,
+        "produce_acksall_latency_max_ms": 365,
+        "produce_acksall_latency_p50_ms": 132,
+        "produce_acksall_latency_p95_ms": 322,
+        "produce_acksall_latency_p999_ms": 363,
+        "produce_acksall_latency_p99_ms": 358,
+        "produce_acksall_mb_per_sec": 146.54,
+        "produce_acksall_records_per_sec": 150060.02401,
+        "startup_ms": 33.739
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "500000 records sent, 154511.742892 records/sec (150.89 MB/sec), 152.25 ms avg latency, 345.00 ms max latency, 121 ms 50th, 301 ms 95th, 339 ms 99th, 344 ms 99.9th.",
+        "produce_acksall_tool": "500000 records sent, 150060.024010 records/sec (146.54 MB/sec), 154.81 ms avg latency, 365.00 ms max latency, 132 ms 50th, 322 ms 95th, 358 ms 99th, 363 ms 99.9th."
+      }
+    },
+    {
+      "run": 5,
+      "contender": "before_fsync",
+      "cpu_load_percent_30s_before": 8.333333333333334,
+      "metrics": {
+        "idle_rss_mib": 6.93359375,
+        "loaded_rss_mib": 13.33203125,
+        "peak_rss_mib": 13.92578125,
+        "produce_acks1_broker_cpu_s_per_million_records": 9.96875,
+        "produce_acks1_latency_avg_ms": 846.12,
+        "produce_acks1_latency_max_ms": 1004,
+        "produce_acks1_latency_p50_ms": 854,
+        "produce_acks1_latency_p95_ms": 946,
+        "produce_acks1_latency_p999_ms": 1000,
+        "produce_acks1_latency_p99_ms": 986,
+        "produce_acks1_mb_per_sec": 33.36,
+        "produce_acks1_records_per_sec": 34157.671813,
+        "produce_acksall_broker_cpu_s_per_million_records": 11.1875,
+        "produce_acksall_latency_avg_ms": 838.15,
+        "produce_acksall_latency_max_ms": 1032,
+        "produce_acksall_latency_p50_ms": 853,
+        "produce_acksall_latency_p95_ms": 933,
+        "produce_acksall_latency_p999_ms": 1026,
+        "produce_acksall_latency_p99_ms": 1010,
+        "produce_acksall_mb_per_sec": 33.63,
+        "produce_acksall_records_per_sec": 34437.633446,
+        "startup_ms": 24.935
+      },
+      "tool_output_tail": {
+        "produce_acks1_tool": "152476 records sent, 30495.2 records/sec (29.78 MB/sec), 828.7 ms avg latency, 1004.0 ms max latency.\r\n179925 records sent, 35985.0 records/sec (35.14 MB/sec), 860.6 ms avg latency, 924.0 ms max latency.\r\n500000 records sent, 34157.671813 records/sec (33.36 MB/sec), 846.12 ms avg latency, 1004.00 ms max latency, 854 ms 50th, 946 ms 95th, 986 ms 99th, 1000 ms 99.9th.",
+        "produce_acksall_tool": "156796 records sent, 31359.2 records/sec (30.62 MB/sec), 802.4 ms avg latency, 1032.0 ms max latency.\r\n181605 records sent, 36321.0 records/sec (35.47 MB/sec), 848.6 ms avg latency, 888.0 ms max latency.\r\n500000 records sent, 34437.633446 records/sec (33.63 MB/sec), 838.15 ms avg latency, 1032.00 ms max latency, 853 ms 50th, 933 ms 95th, 1010 ms 99th, 1026 ms 99.9th."
+      }
+    }
+  ],
+  "settings": {
+    "consumer": "kafka-consumer-perf-test over the acks=1 topic",
+    "end_to_end": "kafka-e2e-latency, 5000 records of 1024 bytes, acks=1",
+    "memory": "resident set of the broker process: 3 s after start-up (idle), after the load (loaded), and its peak",
+    "producer": "kafka-producer-perf-test --throughput -1 --record-size 1024, acks=1 and acks=all, the tool's default batching",
+    "quiet_cpu_load_percent": 15,
+    "record_size_bytes": 1024,
+    "records_per_test": 500000,
+    "runs": 5,
+    "startup": "process launch to the first Metadata response that lists a broker",
+    "tools_heap": "-Xmx512m"
+  }
+}
