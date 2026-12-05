@@ -230,11 +230,15 @@ lowest and highest in brackets):
 |---|---|---|---|---|---|
 | Consecutive Produce requests of a connection go to the core together, so one sync covers several | kept | `--fsync always` | 33,700 (33,256 to 34,158) -> 76,640 (74,660 to 79,352), x2.27 | 992 (985 to 1,057) -> 458 (448 to 489) | 10.9 (10.0 to 12.2) -> 7.5 (6.5 to 8.2) |
 | Consecutive Produce requests of a connection go to the core together, so one sync covers several | kept | `--fsync never` | 152,672 (145,985 to 155,909) -> 162,232 (141,603 to 162,973), x1.06 | 321 (297 to 339) -> 312 (292 to 339) | 5.8 (5.5 to 6.5) -> 6.4 (6.3 to 7.1) |
+| One write call per batch of events instead of one per record batch | not merged | `--fsync always` | 73,519 (68,994 to 75,335) -> 76,722 (67,558 to 79,441), x1.04 | 521 (496 to 625) -> 501 (494 to 615) | 8.8 (7.6 to 9.3) -> 7.5 (6.4 to 9.3) |
+| One write call per batch of events instead of one per record batch | not merged | `--fsync never` | 144,217 (140,331 to 149,701) -> 150,512 (142,045 to 156,299), x1.04 | 359 (344 to 369) -> 346 (334 to 398) | 6.8 (6.3 to 7.5) -> 6.9 (5.7 to 7.4) |
 
-A second change, one write call per batch of events instead of one per record batch, was written
-because the profile pointed at it (the write call per record batch was about a quarter of the
-broker's CPU time). It has not been measured on a quiet machine, so it is not merged, it is not in
-the build measured here, and no effect is claimed for it.
+The second change came from the profile (the write call per record batch was about a quarter of the
+broker's CPU time). Its rows compare the build that already has the first change with the same
+build plus this one. The medians rose by 4.4 and 4.4 per cent and the ranges overlap in both
+configurations, on a machine at 15% to 27% load. A gain that small may be real, but this
+benchmark cannot tell it from noise. It is not merged, and the build measured everywhere else in
+this README does not contain it (`docs/DESIGN.md`, section 13.3).
 
 Not attempted: zero-copy fetch (the consumer test gives no reason to), and the
 three-node comparison.

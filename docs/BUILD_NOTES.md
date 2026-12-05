@@ -371,6 +371,9 @@ After the change the six `acks=0` cells were run against real Kafka eight times 
 row: 48 of 48 passed. That shows the wait does no harm; since the failure never
 occurred on this machine before the change either, it does not show the race is gone.
 Only CI runs over time can, and the log evidence is there for the day one does not.
+Since the change the cell has passed against Kafka in three Linux CI runs out of three
+(47563567289, 47565453524 and 47567416770, all at commit 62e33e3). That is three runs,
+not a proof.
 
 **24. The benchmark was polite to its own numbers and rude to everyone else.**
 The first head-to-head session that ran while the laptop was busy (95% CPU load from
