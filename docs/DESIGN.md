@@ -811,7 +811,8 @@ not quiet, so most sessions of the committed run started above 15%; the README p
 every session next to its load instead of leaving that to the medians. Nothing is
 deleted during a run.
 Durability is like for like: Kafka's default (no fsync per batch) against `--fsync
-never`. Heartwood's own default, `--fsync always`, is measured and reported separately.
+never`, which is page-cache durability on both sides (neither has forced a record to
+disk when it acknowledges it). Heartwood's own default, `--fsync always`, is measured and reported separately.
 
 Three targets were fixed before any of this was built and are not moved: at least half
 of Kafka's single-node producer throughput at `acks=1`; start-up under a tenth of
@@ -849,7 +850,7 @@ Kafka JVMs beside the load tools on a 16 GB laptop that other work was sharing.
 ### 13.4 What the comparison does not show
 
 The comparison is one partition, one producer, one consumer, on a Windows laptop, with
-Kafka confined to a 512 MiB heap. Each session measures `acks=1` first, on a freshly
+Kafka confined to a 512 MiB heap, which handicaps it against its recommended settings. Each session measures `acks=1` first, on a freshly
 started broker, so Kafka's `acks=1` figure includes some of the JVM warming up (its
 `acks=all` figure, taken second, is a few per cent higher). Kafka is built to scale across cores, partitions and
 disks; Heartwood's core is one thread by design (2.3), and this workload never asks for

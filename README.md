@@ -189,10 +189,12 @@ session, then records per second):
 
 How to read it, and what it does not show:
 
-- **Durability is like for like only between the first two columns.** Kafka by default
-  does not fsync per batch, so it is compared with Heartwood's `--fsync never`. The third
-  column is Heartwood's default, where every acknowledgement waits for an fsync; it is
-  not comparable with the first.
+- **Durability is like for like only between the first two columns, and there it is
+  page-cache durability on both sides.** Kafka by default does not fsync per batch, so it
+  is compared with Heartwood's `--fsync never`: in the producer comparison neither broker
+  has forced a record to disk when it acknowledges it, and a power cut could lose
+  acknowledged records on either. The third column is Heartwood's default, where every
+  acknowledgement waits for an fsync; it is not comparable with the first.
 - **This is a shared Windows laptop, not a benchmark rig, and it was not quiet.** Other
   work was running on it. The harness wanted a total CPU load of at most 15%
   before a session and, by a rule fixed in its code beforehand, settled for up to 30%
@@ -204,9 +206,10 @@ How to read it, and what it does not show:
   was repeated; the medians include them.
 - **The consumer figures are a tie**, not a win: in the three quieter runs Kafka and
   Heartwood read at the same rate, and the tool, not either broker, is likely the limit.
-- **Kafka's side is not tuned.** Windows is not the platform Kafka is built for, and it
-  ran with the 256 to 512 MiB heap this project uses for it everywhere, not its 1 GiB
-  default. Each session measures `acks=1` first, on a freshly started JVM, which is why
+- **Kafka ran handicapped.** Its heap was capped at 512 MiB (256 MiB initial), the
+  setting this project uses for it everywhere on a 16 GB laptop, against a 1 GiB default
+  and the several gigabytes its documentation recommends; a JVM that tight spends more
+  of its time collecting garbage. Windows is also not the platform Kafka is built for. Each session measures `acks=1` first, on a freshly started JVM, which is why
   Kafka's `acks=all` figure comes out slightly higher than its `acks=1`. Read the ratios
   as "the same order of magnitude, and on this workload Heartwood is ahead", not as a law.
 - **One partition, one producer, one consumer.** The broker's core is single-threaded;
