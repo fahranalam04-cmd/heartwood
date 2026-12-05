@@ -20,6 +20,7 @@ import (
 
 	"github.com/fahranalam04-cmd/heartwood/internal/core"
 	"github.com/fahranalam04-cmd/heartwood/internal/storage"
+	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
 // Config configures a Server.
@@ -55,19 +56,45 @@ type Server struct {
 
 	conns map[core.ConnID]*conn // owned by the loop
 
+	again bool // the loop has work to commit without waiting for an event
+
 	peerLn net.Listener
 	links  map[int32]*peerLink // outgoing links, by node id; read-only after Start
 }
 
-// conn is one client connection.
+// conn is one client connection. Clients pipeline requests. Kafka promises that the
+// requests of one connection are processed in order and answered in order, and
+// clients may rely on a request seeing the effects of the one before it, so in
+// general a request is handed to the core only when every earlier request of its
+// connection has been answered. The exception is a run of Produce requests: a
+// produce does not need to see the previous one committed, only to be appended
+// after it, so consecutive produces go to the core together (up to maxInFlight),
+// which is what lets one sync cover several requests of one producer. Answers go
+// back in request order whatever order the core finishes them in.
 type conn struct {
-	id   core.ConnID
-	nc   net.Conn
-	out  chan core.Output // outputs for this connection, from the loop to the writer
-	turn chan struct{}    // the writer tells the reader it may submit the next request
-	dead chan struct{}    // closed when the connection is finished
-	once sync.Once
+	id     core.ConnID
+	nc     net.Conn
+	out    chan core.Output // answers in request order, from the loop to the writer
+	tokens chan struct{}    // one per request in flight; the reader takes, the writer gives back
+	dead   chan struct{}    // closed when the connection is finished
+	once   sync.Once
+	// Owned by the loop: requests read but not yet handed to the core, the
+	// requests in flight (oldest first), and their answers that are ready but
+	// must wait for an older one.
+	queued  []*core.Request
+	waiting []inFlight
 }
+
+type inFlight struct {
+	corr    int32
+	produce bool
+	ready   bool
+	out     core.Output
+}
+
+// maxInFlight bounds a connection's pipelined requests. Kafka's Java producer
+// sends at most five; anything beyond the bound waits in the socket.
+const maxInFlight = 8
 
 func (c *conn) close() {
 	c.once.Do(func() {
@@ -170,8 +197,8 @@ func (s *Server) accept() {
 		if tc, ok := nc.(*net.TCPConn); ok {
 			tc.SetNoDelay(true)
 		}
-		c := &conn{id: core.ConnID(s.nextID.Add(1)), nc: nc, out: make(chan core.Output, 4),
-			turn: make(chan struct{}, 1), dead: make(chan struct{})}
+		c := &conn{id: core.ConnID(s.nextID.Add(1)), nc: nc, out: make(chan core.Output, maxInFlight+1),
+			tokens: make(chan struct{}, maxInFlight), dead: make(chan struct{})}
 		if !s.post(connOpened{c}) {
 			nc.Close()
 			return
@@ -222,14 +249,14 @@ func (s *Server) read(c *conn) {
 			s.log.Log(context.Background(), level, "closing connection", "remote", c.nc.RemoteAddr().String(), "reason", err.Error())
 			return
 		}
-		if !s.post(req) {
+		// Take a slot before submitting: when maxInFlight requests are unanswered
+		// the connection is read no further, and the client's socket fills up.
+		select {
+		case c.tokens <- struct{}{}:
+		case <-c.dead:
 			return
 		}
-		// Per-connection ordering: the next request is not read until this one
-		// has been answered (or released, for a produce with acks=0).
-		select {
-		case <-c.turn:
-		case <-c.dead:
+		if !s.post(req) {
 			return
 		}
 	}
@@ -252,7 +279,7 @@ func (s *Server) write(c *conn) {
 				return
 			}
 			select {
-			case c.turn <- struct{}{}:
+			case <-c.tokens: // this request is done; the reader may submit another
 			default:
 			}
 		case <-c.dead:
@@ -272,16 +299,23 @@ func (s *Server) loop() {
 		} else {
 			timer.Reset(time.Hour)
 		}
-		select {
-		case ev := <-s.events:
-			s.handle(ev)
-		case <-timer.C:
-			s.node.Handle(s.now(), core.Tick{})
-		case <-s.quit:
-			for _, c := range s.conns {
-				c.close()
+		if s.again {
+			// Delivering answers released requests that were waiting their turn
+			// and the core has handled them: commit and answer without waiting
+			// for another event.
+			s.again = false
+		} else {
+			select {
+			case ev := <-s.events:
+				s.handle(ev)
+			case <-timer.C:
+				s.node.Handle(s.now(), core.Tick{})
+			case <-s.quit:
+				for _, c := range s.conns {
+					c.close()
+				}
+				return
 			}
-			return
 		}
 	drain:
 		for i := 1; i < maxBatch; i++ {
@@ -303,10 +337,7 @@ func (s *Server) loop() {
 			if c == nil {
 				continue // the connection went away while its request was pending
 			}
-			select {
-			case c.out <- o:
-			case <-c.dead:
-			}
+			s.deliver(c, o)
 		}
 	}
 }
@@ -319,8 +350,61 @@ func (s *Server) handle(ev any) {
 		delete(s.conns, e.c.id)
 		s.node.Handle(s.now(), core.ConnClosed{Conn: e.c.id})
 	case *core.Request:
-		s.node.Handle(s.now(), e)
+		if c := s.conns[e.Conn]; c != nil {
+			c.queued = append(c.queued, e)
+			s.pump(c)
+		}
 	case *core.PeerMessage:
 		s.node.Handle(s.now(), e)
 	}
+}
+
+// deliver hands an answer to its connection's writer, in request order: an answer
+// to a newer request waits until every older request of the connection has been
+// answered. The writer's channel has room for everything in flight, so the loop
+// never blocks here.
+func (s *Server) deliver(c *conn, o core.Output) {
+	if o.Kind == core.Close {
+		select {
+		case c.out <- o:
+		case <-c.dead:
+		}
+		return
+	}
+	for i := range c.waiting {
+		if w := &c.waiting[i]; !w.ready && w.corr == o.CorrelationID {
+			w.ready, w.out = true, o
+			break
+		}
+	}
+	for len(c.waiting) > 0 && c.waiting[0].ready {
+		select {
+		case c.out <- c.waiting[0].out:
+		case <-c.dead:
+		}
+		c.waiting = c.waiting[1:]
+	}
+	if len(c.queued) > 0 && s.pump(c) {
+		s.again = true
+	}
+}
+
+// pump hands the connection's queued requests to the core as far as the ordering
+// rule allows: the next one goes when nothing of this connection is in flight, or
+// when it is a Produce and everything in flight is a Produce too. It reports
+// whether it handed anything over.
+func (s *Server) pump(c *conn) bool {
+	handed := false
+	for len(c.queued) > 0 {
+		req := c.queued[0]
+		produce := req.Key == kmsg.KeyProduce
+		if len(c.waiting) > 0 && !(produce && c.waiting[len(c.waiting)-1].produce) {
+			break
+		}
+		c.queued = c.queued[1:]
+		c.waiting = append(c.waiting, inFlight{corr: req.CorrelationID, produce: produce})
+		s.node.Handle(s.now(), req)
+		handed = true
+	}
+	return handed
 }

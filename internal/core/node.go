@@ -136,7 +136,7 @@ type Node struct {
 	dirty  []*partition // appended to since the last EndBatch, in first-touch order
 	timers timerHeap
 	seq    uint64
-	conns  map[ConnID]*pendingOp // the one request each connection may have parked
+	conns  map[ConnID][]*pendingOp // the requests each connection has parked, oldest first
 	pids   pidAllocator
 	coord  coordinator
 
@@ -161,7 +161,7 @@ type Stats struct {
 
 // New creates a node over a disk. Nothing is read or written until Start.
 func New(cfg Config, fs storage.FS) *Node {
-	n := &Node{cfg: cfg, fs: fs, rnd: NewRand(cfg.Seed), conns: map[ConnID]*pendingOp{}}
+	n := &Node{cfg: cfg, fs: fs, rnd: NewRand(cfg.Seed), conns: map[ConnID][]*pendingOp{}}
 	for _, p := range cfg.Peers {
 		n.voters = append(n.voters, p.ID)
 	}
@@ -288,10 +288,10 @@ func (n *Node) Handle(now Time, ev Event) {
 		n.Stats.Requests++
 		n.dispatch(e)
 	case ConnClosed:
-		if op := n.conns[e.Conn]; op != nil {
+		for _, op := range n.conns[e.Conn] {
 			op.cancel()
-			delete(n.conns, e.Conn)
 		}
+		delete(n.conns, e.Conn)
 	case *PeerMessage:
 		n.handlePeer(e)
 	case Tick:

@@ -246,8 +246,10 @@ func (p *partition) checkEpoch(clientEpoch int32) int16 {
 
 // pendingOp is a request whose response is waiting for something: a produce for
 // its batches to be durable or committed, a fetch for data or its deadline. A
-// connection has at most one (the host does not submit a connection's next
-// request until the previous one is answered).
+// connection may have several: clients pipeline requests, and the host submits them
+// in the order they arrived without waiting for earlier answers (which is what lets
+// one sync cover several produce requests of one producer). The core handles them
+// in that order; the host puts the answers back into it.
 type pendingOp struct {
 	n     *Node
 	req   *Request
@@ -296,7 +298,7 @@ func (op *pendingOp) watch(p *partition) {
 // park registers the operation as its connection's outstanding request, with a
 // deadline after which onTimeout runs.
 func (n *Node) park(op *pendingOp, timeoutMs int64, onTimeout func()) {
-	n.conns[op.req.Conn] = op
+	n.hold(op)
 	op.timer = n.schedule(timeoutMs*Millisecond, func() {
 		if !op.done {
 			onTimeout()
@@ -310,9 +312,7 @@ func (n *Node) finish(op *pendingOp, body kmsg.Message) {
 		return
 	}
 	op.cancel()
-	if n.conns[op.req.Conn] == op {
-		delete(n.conns, op.req.Conn)
-	}
+	n.drop(op)
 	n.reply(op.req, body)
 }
 

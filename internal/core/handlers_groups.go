@@ -7,9 +7,33 @@ import (
 	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
 
-// hold registers a request that will be answered later as its connection's
-// outstanding request, with no deadline of its own (the group's timers decide).
-func (n *Node) hold(op *pendingOp) { n.conns[op.req.Conn] = op }
+// hold registers a request that will be answered later among its connection's
+// outstanding requests, with no deadline of its own (the group's timers decide), so
+// that it is dropped if the connection goes away.
+func (n *Node) hold(op *pendingOp) {
+	ops := n.conns[op.req.Conn]
+	for _, x := range ops {
+		if x == op {
+			return
+		}
+	}
+	n.conns[op.req.Conn] = append(ops, op)
+}
+
+// drop forgets a request that has been answered.
+func (n *Node) drop(op *pendingOp) {
+	ops := n.conns[op.req.Conn]
+	for i, x := range ops {
+		if x == op {
+			if len(ops) == 1 {
+				delete(n.conns, op.req.Conn)
+			} else {
+				n.conns[op.req.Conn] = append(ops[:i:i], ops[i+1:]...)
+			}
+			return
+		}
+	}
+}
 
 // withCoordinator runs then once the offsets topic exists and if this node
 // coordinates the group; otherwise the request is answered by fail.
