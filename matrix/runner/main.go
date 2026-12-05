@@ -139,6 +139,7 @@ func main() {
 	benchRecords := flag.Int("bench-records", 500000, "bench: records per producer and consumer test")
 	benchOnly := flag.String("bench-only", "", "bench: comma-separated contenders (kafka, heartwood, heartwood_fsync); default all")
 	benchBefore := flag.String("bench-before", "", "bench: an older heartwood binary to interleave as contenders \"before\" and \"before_fsync\" (for measuring one change)")
+	flag.BoolVar(&benchProduceOnly, "bench-produce-only", false, "bench: only start-up, memory and the producer tests")
 	benchQuiet := flag.Float64("bench-quiet-load", 15, "bench: wait (a few minutes at most) for total CPU load to be at or below this before each session")
 	flag.Parse()
 

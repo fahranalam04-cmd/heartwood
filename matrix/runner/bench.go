@@ -45,6 +45,10 @@ const (
 	benchRecordSize    = 1024
 )
 
+// benchProduceOnly limits a session to start-up, memory and the two producer tests
+// (-bench-produce-only): enough to measure a change to the produce path.
+var benchProduceOnly bool
+
 type benchContender struct {
 	Key   string `json:"key"`
 	Name  string `json:"name"`
@@ -216,6 +220,35 @@ func rss(pid int) (now, peak float64) {
 	return now, peak
 }
 
+// cpuSeconds returns the CPU time a process has used so far, user and kernel.
+func cpuSeconds(pid int) float64 {
+	if runtime.GOOS == "windows" {
+		out, err := exec.Command("wmic", "process", "where", "ProcessId="+strconv.Itoa(pid), "get", "KernelModeTime,UserModeTime").Output()
+		if err != nil {
+			return 0
+		}
+		f := strings.Fields(string(out))
+		if len(f) >= 4 {
+			k, _ := strconv.ParseFloat(f[2], 64) // both in units of 100 ns
+			u, _ := strconv.ParseFloat(f[3], 64)
+			return (k + u) / 1e7
+		}
+		return 0
+	}
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return 0
+	}
+	// Fields 14 and 15 (utime, stime) follow the command name, which is in brackets.
+	f := strings.Fields(string(raw)[strings.LastIndexByte(string(raw), ')')+1:])
+	if len(f) < 13 {
+		return 0
+	}
+	u, _ := strconv.ParseFloat(f[11], 64)
+	k, _ := strconv.ParseFloat(f[12], 64)
+	return (u + k) / 100 // USER_HZ is 100 on every Linux this runs on
+}
+
 // cpuLoad samples the machine's total CPU load for about the given number of
 // seconds and returns the average in per cent.
 func cpuLoad(seconds int) float64 {
@@ -326,6 +359,7 @@ func benchOne(ctx context.Context, data string, c *benchContender, dir string, r
 
 	n := strconv.Itoa(records)
 	for _, p := range []struct{ topic, acks, prefix string }{{"bench-acks1", "1", "produce_acks1_"}, {"bench-acksall", "all", "produce_acksall_"}} {
+		cpuBefore := cpuSeconds(pr.cmd.Process.Pid)
 		out, err := benchTool(ctx, data, "org.apache.kafka.tools.ProducerPerformance", "--bootstrap-server", c.addr, "--topic", p.topic,
 			"--num-records", n, "--record-size", strconv.Itoa(benchRecordSize), "--throughput", "-1", "--command-property", "acks="+p.acks)
 		note(p.prefix+"tool", out)
@@ -340,6 +374,12 @@ func benchOne(ctx context.Context, data string, c *benchContender, dir string, r
 		for i, name := range []string{"records_per_sec", "mb_per_sec", "latency_avg_ms", "latency_max_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms", "latency_p999_ms"} {
 			m[p.prefix+name], _ = strconv.ParseFloat(last[i+2], 64)
 		}
+		// What the broker itself spent on those records, whoever was the bottleneck.
+		m[p.prefix+"broker_cpu_s_per_million_records"] = (cpuSeconds(pr.cmd.Process.Pid) - cpuBefore) / float64(records) * 1e6
+	}
+	if benchProduceOnly {
+		m["loaded_rss_mib"], m["peak_rss_mib"] = rss(pr.cmd.Process.Pid)
+		return nil
 	}
 	out, err := benchTool(ctx, data, "org.apache.kafka.tools.ConsumerPerformance", "--bootstrap-server", c.addr, "--topic", "bench-acks1",
 		"--num-records", n, "--group", "bench-group", "--timeout", "120000", "--hide-header")
