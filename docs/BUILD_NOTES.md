@@ -320,3 +320,16 @@ nine seeds are kept as a regression test.
 Design 13 used to say a stale leader's answers are "stale but never wrong". That was
 written from the armchair. It took a fault that breaks the clock, and a checker that
 judges what the client was told, to find the two answers for which it was false.
+
+**22. The first "broker crash" of the benchmark work was the profiler.**
+To find where the broker spends its time I added a CPU profile switched on by an
+environment variable. The second profiling run, with `--fsync always`, ended with the
+broker dead and Kafka's producer tool hanging: `fatal error: unexpected signal during
+runtime execution`, an access violation. The trace is entirely inside the Go runtime's
+own profiling thread (`runtime.profileLoop` -> `sigprof` -> `unwinder.initAt`), walking
+the stack of a thread that was inside a file sync. No Heartwood frame is involved, the
+same load without the profiler runs for as long as asked, and the profile with
+`--fsync never` completes. So: Go 1.27.4's CPU profiler on Windows can crash the
+process it profiles. The switch stays (it is off unless asked for, and it found what it
+was for), with this note as its warning; profiles for this milestone were taken with
+`--fsync never`.

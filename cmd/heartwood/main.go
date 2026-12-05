@@ -16,9 +16,12 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime/pprof"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/fahranalam04-cmd/heartwood/internal/core"
 	"github.com/fahranalam04-cmd/heartwood/internal/server"
@@ -263,6 +266,8 @@ func start(args []string) error {
 	if peerListen == "" {
 		peerListen = peerAddrs[cc.NodeID]
 	}
+	stopProfile := startProfile(logger)
+	defer stopProfile()
 	srv, err := server.Start(server.Config{Listen: values["listen"], DataDir: values["data"], Core: cc, Logger: logger,
 		PeerListen: peerListen, PeerAddrs: peerAddrs, PeerBind: values["peer-bind"]})
 	if err != nil {
@@ -272,4 +277,39 @@ func start(args []string) error {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 	return srv.Close()
+}
+
+// startProfile writes a CPU profile when HEARTWOOD_CPUPROFILE names a file: for
+// HEARTWOOD_CPUPROFILE_SECONDS seconds (default 30) from start-up, or until the
+// broker stops. It is how the optimisation work of milestone 4 found its targets;
+// a benchmark harness that kills the broker cannot rely on a clean shutdown to
+// flush a profile, hence the timer.
+func startProfile(logger *slog.Logger) (stop func()) {
+	path := os.Getenv("HEARTWOOD_CPUPROFILE")
+	if path == "" {
+		return func() {}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		logger.Warn("cannot write the CPU profile", "error", err.Error())
+		return func() {}
+	}
+	if err := pprof.StartCPUProfile(f); err != nil {
+		f.Close()
+		return func() {}
+	}
+	seconds, _ := strconv.Atoi(os.Getenv("HEARTWOOD_CPUPROFILE_SECONDS"))
+	if seconds <= 0 {
+		seconds = 30
+	}
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			pprof.StopCPUProfile()
+			f.Close()
+			logger.Info("CPU profile written", "file", path)
+		})
+	}
+	time.AfterFunc(time.Duration(seconds)*time.Second, stop)
+	return stop
 }
