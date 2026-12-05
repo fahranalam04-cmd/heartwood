@@ -371,3 +371,18 @@ After the change the six `acks=0` cells were run against real Kafka eight times 
 row: 48 of 48 passed. That shows the wait does no harm; since the failure never
 occurred on this machine before the change either, it does not show the race is gone.
 Only CI runs over time can, and the log evidence is there for the day one does not.
+
+**24. The benchmark was polite to its own numbers and rude to everyone else.**
+The first head-to-head session that ran while the laptop was busy (95% CPU load from
+other work) recorded a sixth of its neighbours' throughput, so the harness was taught
+to sample the load for 30 seconds before every session and to wait for a quiet machine
+by a fixed rule. It waited inside the lock that serialises timing-sensitive work on the
+laptop. On a machine that was rarely quiet that meant the five-run series held the lock
+almost without a break for two hours, most of it spent waiting, and another builder's
+benchmark could not start. Nothing was wrong with the numbers and everything with the
+manners. `scripts/bench.sh` now takes the benchmark in slices of at most 25 minutes
+with a rest between them, does all its waiting outside the lock, and the harness
+resumes from the sessions already in its report (`-bench-budget-minutes`,
+`-bench-resume`). The committed `reports/bench.json` was made before that, in one
+piece; nine of its fifteen sessions started above the 15% load bar, and the README
+prints each session beside its load rather than hiding that in a median.

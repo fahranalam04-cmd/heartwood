@@ -60,6 +60,7 @@ type benchContender struct {
 type benchSession struct {
 	Run            int                `json:"run"`
 	Contender      string             `json:"contender"`
+	Started        string             `json:"started,omitempty"`
 	LoadBefore     float64            `json:"cpu_load_percent_30s_before"`
 	Metrics        map[string]float64 `json:"metrics"`
 	Error          string             `json:"error,omitempty"`
@@ -436,12 +437,50 @@ func bench(ctx context.Context, repo, data, bin, beforeBin, reportPath string, r
 		contenders = keep
 	}
 	var sessions []benchSession
+	have := map[string]bool{}
+	if benchResume {
+		sessions = benchLoad(reportPath, records)
+		for _, s := range sessions {
+			have[fmt.Sprintf("%d/%s", s.Run, s.Contender)] = true
+		}
+		fmt.Printf("bench: resuming, %d sessions already in %s\n", len(sessions), filepath.Base(reportPath))
+	}
+	// With a budget the harness never waits while it runs (it may be holding a lock
+	// that other work is queued behind): it starts a session only if there is time
+	// left for one and the machine is quiet enough right now, and otherwise saves
+	// what it has and exits 4, to be resumed later. scripts/bench.sh does the waiting
+	// between such slices, by the same load rule, without holding the lock.
+	started := time.Now()
+	longest := 3 * time.Minute // a guess, replaced by the longest session seen
+	timed := false
+	accept := quietLoad
+	if benchAcceptLoad > 0 {
+		accept = benchAcceptLoad
+	}
 	failed := 0
 	for run := 1; run <= runs && ctx.Err() == nil; run++ {
 		for i := range contenders {
 			// Interleaved, and the order rotates from run to run.
 			c := contenders[(i+run-1)%len(contenders)]
+			if have[fmt.Sprintf("%d/%s", run, c.Key)] {
+				continue
+			}
 			s := benchSession{Run: run, Contender: c.Key, Metrics: map[string]float64{}}
+			if benchBudgetMinutes > 0 {
+				budget := time.Duration(benchBudgetMinutes * float64(time.Minute))
+				if time.Since(started)+30*time.Second+longest > budget {
+					fmt.Printf("bench: no time for another session within %.0f minutes; stopping before run %d of %s. Continue with -bench-resume.\n", benchBudgetMinutes, run, c.Key)
+					benchSave(repo, data, bin, reportPath, contenders, sessions, runs, records, quietLoad)
+					return 4
+				}
+				if load := cpuLoad(30); load > accept {
+					fmt.Printf("bench: CPU load %.0f%% is above %.0f%%; stopping before run %d of %s rather than waiting. Continue with -bench-resume.\n", load, accept, run, c.Key)
+					benchSave(repo, data, bin, reportPath, contenders, sessions, runs, records, quietLoad)
+					return 4
+				} else {
+					s.LoadBefore = load
+				}
+			}
 			// The machine is shared: sample the load before every timed session. The
 			// rule is fixed here, not decided per session: measure at once when the
 			// load is at or below the quiet level; after ten minutes of waiting accept
@@ -449,7 +488,7 @@ func bench(ctx context.Context, repo, data, bin, beforeBin, reportPath string, r
 			// forty minutes, stop the benchmark rather than record numbers that say
 			// more about the other work than about the brokers. (A session measured
 			// at 95% load recorded a sixth of the throughput of its neighbours.)
-			for waited := time.Duration(0); ; waited += 90 * time.Second {
+			for waited := time.Duration(0); benchBudgetMinutes <= 0; waited += 90 * time.Second {
 				s.LoadBefore = cpuLoad(30)
 				if s.LoadBefore <= quietLoad || (waited >= 10*time.Minute && s.LoadBefore <= 2*quietLoad) || ctx.Err() != nil {
 					break
@@ -464,12 +503,17 @@ func bench(ctx context.Context, repo, data, bin, beforeBin, reportPath string, r
 			}
 			dir := filepath.Join(data, "runs", fmt.Sprintf("bench-%s-%d", c.Key, time.Now().UnixNano()))
 			os.MkdirAll(dir, 0o755)
+			begun := time.Now()
+			s.Started = begun.UTC().Format(time.RFC3339)
 			if err := benchOne(ctx, data, c, dir, records, &s); err != nil {
 				s.Error = err.Error()
 				failed++
 			}
 			for j := 0; j < 20 && os.RemoveAll(dir) != nil; j++ {
 				time.Sleep(250 * time.Millisecond)
+			}
+			if took := time.Since(begun); took > longest || !timed {
+				longest, timed = took, true
 			}
 			sessions = append(sessions, s)
 			fmt.Printf("bench run %d %-16s load %4.0f%%  startup %7.0f ms  idle %6.0f MiB  acks=1 %8.0f rec/s  acks=all %8.0f rec/s  consume %8.0f rec/s  e2e p50 %3.0f ms  %s\n",
@@ -482,6 +526,40 @@ func bench(ctx context.Context, repo, data, bin, beforeBin, reportPath string, r
 		return 1
 	}
 	return 0
+}
+
+// Set by flags: see -bench-budget-minutes, -bench-accept-load and -bench-resume.
+var (
+	benchBudgetMinutes float64
+	benchAcceptLoad    float64
+	benchResume        bool
+)
+
+// benchLoad reads the sessions of an earlier, unfinished invocation out of its
+// report, so that the benchmark can be taken in slices. Sessions that failed are
+// left out and run again; a report made with other settings is not continued.
+func benchLoad(reportPath string, records int) []benchSession {
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return nil
+	}
+	var doc struct {
+		Settings struct {
+			Records     int  `json:"records_per_test"`
+			ProduceOnly bool `json:"produce_only"`
+		} `json:"settings"`
+		Sessions []benchSession `json:"sessions"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.Settings.Records != records || doc.Settings.ProduceOnly != benchProduceOnly {
+		return nil
+	}
+	var keep []benchSession
+	for _, s := range doc.Sessions {
+		if s.Error == "" {
+			keep = append(keep, s)
+		}
+	}
+	return keep
 }
 
 func benchStats(sessions []benchSession, key string) map[string]benchStat {
@@ -523,7 +601,7 @@ func benchSave(repo, data, bin, reportPath string, contenders []*benchContender,
 		"settings": map[string]any{"runs": runs, "records_per_test": records, "record_size_bytes": benchRecordSize,
 			"producer": "kafka-producer-perf-test --throughput -1 --record-size 1024, acks=1 and acks=all, the tool's default batching",
 			"consumer": "kafka-consumer-perf-test over the acks=1 topic", "end_to_end": "kafka-e2e-latency, 5000 records of 1024 bytes, acks=1",
-			"tools_heap": "-Xmx512m", "quiet_cpu_load_percent": quietLoad,
+			"tools_heap": "-Xmx512m", "quiet_cpu_load_percent": quietLoad, "produce_only": benchProduceOnly,
 			"startup": "process launch to the first Metadata response that lists a broker", "memory": "resident set of the broker process: 3 s after start-up (idle), after the load (loaded), and its peak"},
 		"sessions": sessions, "results": results, "complete": len(sessions) == runs*len(contenders),
 		"download": benchDownload(data, bin),

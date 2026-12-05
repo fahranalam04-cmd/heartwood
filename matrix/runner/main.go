@@ -141,7 +141,15 @@ func main() {
 	benchBefore := flag.String("bench-before", "", "bench: an older heartwood binary to interleave as contenders \"before\" and \"before_fsync\" (for measuring one change)")
 	flag.BoolVar(&benchProduceOnly, "bench-produce-only", false, "bench: only start-up, memory and the producer tests")
 	benchQuiet := flag.Float64("bench-quiet-load", 15, "bench: wait (a few minutes at most) for total CPU load to be at or below this before each session")
+	flag.Float64Var(&benchBudgetMinutes, "bench-budget-minutes", 0, "bench: stop (exit 4, report incomplete) rather than start a session that would end after this many minutes, and rather than wait for a quiet machine; for a machine where the benchmark holds a lock others are waiting for")
+	flag.Float64Var(&benchAcceptLoad, "bench-accept-load", 0, "bench, with -bench-budget-minutes: start a session at up to this CPU load (default: -bench-quiet-load)")
+	flag.BoolVar(&benchResume, "bench-resume", false, "bench: keep the sessions already in the report and run the missing ones")
+	loadOnly := flag.Int("cpu-load", 0, "print the machine's total CPU load in per cent, averaged over this many seconds, and exit")
 	flag.Parse()
+	if *loadOnly > 0 {
+		fmt.Printf("%.0f\n", cpuLoad(*loadOnly))
+		return
+	}
 
 	repo := findRepo()
 	data := os.Getenv("HEARTWOOD_DATA")
