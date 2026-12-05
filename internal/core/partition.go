@@ -114,6 +114,9 @@ func (p *partition) commit() {
 			return
 		}
 		p.n.Stats.Syncs++
+	} else if err := p.log.Flush(); err != nil {
+		p.fail(err)
+		return
 	}
 	if !leading {
 		p.followerCommit()

@@ -104,8 +104,10 @@ type Log struct {
 	cfg    Config
 	segs   []*segment
 	epochs []EpochEntry
-	end    int64 // log end offset: the offset the next batch will get
-	synced int64 // every offset below this is synced to disk
+	pend   []byte // appended but not yet written to the active segment (Flush)
+	pendAt int64  // the file position pend belongs at
+	end    int64  // log end offset: the offset the next batch will get
+	synced int64  // every offset below this is synced to disk
 	failed error
 	// epochsIntact is false while Open works without a trustworthy epoch table.
 	epochsIntact bool
@@ -212,11 +214,31 @@ func (l *Log) appendBatch(batch []byte, h record.Header) error {
 		}
 	}
 	a := l.active()
-	if _, err := a.file.WriteAt(batch, a.size); err != nil {
-		return l.fail(err)
+	// Experiment B of milestone 4: collect the appends of one batch of events and
+	// write them with one call (Flush), instead of one write per record batch.
+	if len(l.pend) == 0 {
+		l.pendAt = a.size
 	}
+	l.pend = append(l.pend, batch...)
 	a.note(h, a.size, l.cfg.IndexIntervalBytes)
 	l.end = h.NextOffset()
+	return nil
+}
+
+// Flush writes what Append has collected. Everything that reads the active
+// segment or changes its shape flushes first.
+func (l *Log) Flush() error {
+	if len(l.pend) == 0 {
+		return nil
+	}
+	if l.failed != nil {
+		return l.failed
+	}
+	_, err := l.active().file.WriteAt(l.pend, l.pendAt)
+	l.pend = l.pend[:0]
+	if err != nil {
+		return l.fail(err)
+	}
 	return nil
 }
 
@@ -244,6 +266,9 @@ func (s *segment) note(h record.Header, pos int64, interval int) {
 // roll seals the active segment (syncing it and writing its indexes) and starts a
 // new one at the log end. Invariant I3: only the last segment can hold unsynced bytes.
 func (l *Log) roll() error {
+	if err := l.Flush(); err != nil {
+		return err
+	}
 	if err := l.sealActive(); err != nil {
 		return err
 	}
@@ -268,6 +293,9 @@ func (l *Log) newSegment(base int64) (*segment, error) {
 }
 
 func (l *Log) sealActive() error {
+	if err := l.Flush(); err != nil {
+		return err
+	}
 	a := l.active()
 	if err := a.file.Sync(); err != nil {
 		return err
@@ -323,6 +351,9 @@ func (l *Log) Sync() error {
 	if l.failed != nil {
 		return l.failed
 	}
+	if err := l.Flush(); err != nil {
+		return err
+	}
 	if l.synced == l.end {
 		return nil
 	}
@@ -376,6 +407,9 @@ func (l *Log) seek(s *segment, offset int64) (int64, error) {
 // even if it is larger than maxBytes, so a consumer can always make progress. A
 // nil result means there is nothing to read below upTo.
 func (l *Log) Read(offset int64, maxBytes int, upTo int64) ([]byte, error) {
+	if err := l.Flush(); err != nil {
+		return nil, err
+	}
 	if offset < l.Start() || offset > l.end {
 		return nil, ErrOutOfRange
 	}
@@ -436,6 +470,9 @@ func (l *Log) Read(offset int64, maxBytes int, upTo int64) ([]byte, error) {
 // answer is exact. For a compressed batch the broker does not look inside, and
 // answers with the batch's first offset and base timestamp (DESIGN.md 4.5).
 func (l *Log) OffsetForTimestamp(ts int64, upTo int64) (offset, timestamp int64, found bool, err error) {
+	if err := l.Flush(); err != nil {
+		return 0, 0, false, err
+	}
 	upTo = min(upTo, l.end)
 	for _, s := range l.segs {
 		if s.maxTs < ts || s.size == 0 {
@@ -497,6 +534,9 @@ func (l *Log) OffsetForTimestamp(ts int64, upTo int64) (offset, timestamp int64,
 // compressed batch the broker does not look inside and answers with the batch's
 // last offset (DESIGN.md 4.5).
 func (l *Log) MaxTimestamp() (timestamp, offset int64, found bool, err error) {
+	if err := l.Flush(); err != nil {
+		return 0, 0, false, err
+	}
 	timestamp = noTimestamp
 	var in *segment
 	for _, s := range l.segs {
@@ -661,6 +701,9 @@ func (l *Log) TruncateToPosition(offset int64, epoch int32) error {
 func (l *Log) truncate(offset int64, epoch int32) error {
 	if l.failed != nil {
 		return l.failed
+	}
+	if err := l.Flush(); err != nil {
+		return err
 	}
 	if offset < l.Start() || offset > l.end {
 		return ErrOutOfRange
@@ -923,6 +966,7 @@ func (l *Log) Close() error {
 // Abandon closes the file handles without syncing or marking the shutdown clean,
 // as a crash would. Tests and the simulator use it before reopening.
 func (l *Log) Abandon() {
+	l.Flush() // a crash keeps what was written; "written" is what the caller was told
 	for _, s := range l.segs {
 		s.file.Close()
 	}

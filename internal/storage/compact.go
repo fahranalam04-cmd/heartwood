@@ -10,6 +10,9 @@ import (
 // stopping early if fn returns false. The core uses it to rebuild state that is
 // derived from the log (per-producer sequence numbers) when a partition is opened.
 func (l *Log) ScanHeaders(fn func(h record.Header) bool) error {
+	if err := l.Flush(); err != nil {
+		return err
+	}
 	var hdr [record.HeaderSize]byte
 	for _, s := range l.segs {
 		for pos := int64(0); pos < s.size; {
