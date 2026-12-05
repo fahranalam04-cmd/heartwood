@@ -69,7 +69,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 
 | What | Result |
 |---|---|
-| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **105 passed**: 99 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 6 (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run 46849341429; 0 waiting for CI evidence; 0 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
+| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **105 passed**: 93 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 12 against Heartwood here and against both brokers in Linux CI run 47417676368 (topic deletion, which Kafka cannot do on Windows, and any failover cell whose three-broker Kafka leg was not run on the laptop this time); 0 waiting for CI evidence; 0 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
 | Every advertised version of the main APIs, exercised by franz-go pinned to that version | 84 of 84 (API, version) pairs pass against Heartwood and 78 against Kafka (the other 6 are DeleteTopics, Linux CI only); on both, the proxy confirmed the pinned version on the wire [2] |
 | Connected clients across a hard kill and restart of the broker | a franz-go group consumer and idempotent producer stay connected through it: 300 records acknowledged, consumed and in the log exactly once, on Kafka and on Heartwood [11] |
 | Negative control of the retry test: same dropped responses, idempotence switched off | the checker reports duplicates on Kafka and on Heartwood, as it must [12] |
@@ -82,13 +82,13 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 | Single-node crash durability, `fsync=always` | 400 crash trials, 31,212 acknowledged batches, 0 lost; with `fsync=never` the same checker reports losses in 200 of 200 trials [9] |
 | Idempotent producer, single node | 300 trials, 15,933 batches and 8,104 retried sends through crashes: every sequence in the log exactly once, in order; with deduplication switched off the same check fails in 100 of 100 trials [13] |
 | Committed offsets, single node, with compaction running | 300 crash trials: no acknowledged commit lost or regressed; with `fsync=never` the same check fires in 100 of 100 [14] |
-| **Simulator campaign (gate G3)**: whole clusters under crashes with lost and torn writes, partitions, message loss, duplication, delay and reordering, slow disks; seven invariants checked | 30,000 seeds over 3 cluster profiles, 20,303,212 client operations, 26,002,122 faults injected (233,171 crashes, 281,896 partitions, 55,846 slow-disk pauses, 21,501,795 messages lost, 3,929,414 duplicated): 0 seeds with an invariant violation, 0 that did not converge after healing [15] |
+| **Simulator campaign (gate G3)**: whole clusters under crashes with lost and torn writes, partitions, message loss, duplication, delay and reordering, slow disks, stalled clocks; seven invariants checked | 40,000 seeds over 4 cluster profiles, 39,636,855 client operations, 32,414,445 faults injected (233,312 crashes, 544,665 partitions, 56,335 slow-disk pauses, 180,314 stalled clocks, 27,400,825 messages lost, 3,998,994 duplicated): 0 seeds with an invariant violation, 0 that did not converge after healing [15] |
 | ... its negative controls: seven bugs planted behind test-only flags, same seeds | see the table below [16] |
-| Determinism of whole clusters | 300 (profile, seed) pairs each run twice, 3,521,351 events per pass: 0 differing; the planted map-order dependence is noticed in 300 of 300 [17] |
-| **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | 30 kills, 48,220 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome; the group consumed all but 0 of the acknowledged records [18] |
+| Determinism of whole clusters | 400 (profile, seed) pairs each run twice, 6,041,103 events per pass: 0 differing; the planted map-order dependence is noticed in 399 of 400 [17] |
+| **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | 30 kills, 45,301 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome; the group consumed all but 0 of the acknowledged records [18] |
 | Determinism of the core | 40 seeds x 500 steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in 20 of 20 seeds [10] |
 
-1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 46849341429 at commit `68b0e24`, in which 99 cells passed on both brokers and 0 failed.
+1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 47417676368 at commit `1597e7f`, in which 105 cells passed on both brokers and 0 failed.
 2. `reports/matrix.json`, `legs.heartwood.extras.version-sweep` and `legs.kafka.extras.version-sweep`.
 3. `reports/matrix.json`, `legs.heartwood.extras.kafka-dump-log`.
 4. `reports/protocol.json`, `round_trip` and `round_trip_negative_control`.
@@ -105,7 +105,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 15. `reports/sim.json`, `campaign` (per profile: parameters, seeds, operations, faults, violations).
 16. `reports/sim.json`, `planted_bugs`.
 17. `reports/sim.json`, `determinism` and `determinism_negative_control`.
-18. `reports/matrix.json`, `legs.heartwood.extras.chaos`. The Linux CI variant with network partitions is not written yet.
+18. `reports/matrix.json`, `legs.heartwood.extras.chaos`. The Linux variant, which also cuts nodes off from each other with iptables, is `scripts/chaos-partitions.sh` and the `chaos-partitions` CI job (run on request); it cannot run on the Windows development machine, and no result of it is claimed here.
 
 Planted bugs: how often a checker invariant fired over the first 500 seeds of
 each profile (the same seeds the campaign uses), and which invariants. A run that only
@@ -117,29 +117,28 @@ internal check.
 
 | Planted bug | Caught in | Per profile | Invariants that fired |
 |---|---|---|---|
-| `ack-before-quorum`: acks=all is answered when the batch is durable on the leader alone | 1,305 of 1,500 runs (87.0%) | crashes-3 435/500; network-3 435/500; everything-5 435/500 | 1 (1,305), 2 (1,145), 3 (1,230) |
-| `ack-before-sync`: a follower acknowledges entries without syncing them | 1,000 of 1,500 runs (66.7%) | crashes-3 500/500; network-3 0/500; everything-5 500/500 | 1 (181), 2 (99), 3 (316), 4 (142), 6 (154), 7 (1,000), 8 (276) |
-| `no-term-check`: a node accepts AppendEntries from a leader of an older term | 55 of 1,500 runs (3.7%) | crashes-3 0/500; network-3 47/500; everything-5 8/500 | 1 (3), 3 (5), 4 (3), 6 (10), 8 (55) |
-| `no-dedup`: a retried idempotent batch is appended again | 1,485 of 1,500 runs (99.0%) | crashes-3 486/500; network-3 499/500; everything-5 500/500 | 3 (1,485) |
-| `commit-old-term`: a leader counts a quorum's match as committed before its own marker is part of it | 0 of 1,500 runs (0.0%) | crashes-3 0/500; network-3 0/500; everything-5 0/500 | none |
-| `vote-any-log`: a vote is granted without comparing last positions | 789 of 1,500 runs (52.6%) | crashes-3 298/500; network-3 149/500; everything-5 342/500 | 1 (361), 2 (195), 3 (492), 4 (79), 6 (444), 8 (714) |
-| `no-read-barrier`: OffsetFetch is answered without confirming the coordinator still leads | 0 of 1,500 runs (0.0%) | crashes-3 0/500; network-3 0/500; everything-5 0/500 | none |
+| `ack-before-quorum`: acks=all is answered when the batch is durable on the leader alone | 1,795 of 2,000 runs (89.8%) | crashes-3 442/500; network-3 430/500; everything-5 445/500; clocks-3 478/500 | 1 (1,794), 2 (1,604), 3 (1,711) |
+| `ack-before-sync`: a follower acknowledges entries without syncing them | 1,000 of 2,000 runs (50.0%) | crashes-3 500/500; network-3 0/500; everything-5 500/500; clocks-3 0/500 | 1 (141), 2 (80), 3 (280), 4 (351), 6 (127), 7 (1,000), 8 (261) |
+| `no-term-check`: a node accepts AppendEntries from a leader of an older term | 122 of 2,000 runs (6.1%) | crashes-3 0/500; network-3 48/500; everything-5 29/500; clocks-3 45/500 | 1 (3), 2 (2), 3 (8), 4 (5), 6 (19), 8 (122) |
+| `no-dedup`: a retried idempotent batch is appended again | 1,940 of 2,000 runs (97.0%) | crashes-3 485/500; network-3 499/500; everything-5 499/500; clocks-3 457/500 | 3 (1,940) |
+| `commit-old-term`: a leader counts a quorum's match as committed before its own marker is part of it | 0 of 2,000 runs (0.0%) | crashes-3 0/500; network-3 0/500; everything-5 0/500; clocks-3 0/500 | none |
+| `vote-any-log`: a vote is granted without comparing last positions | 1,200 of 2,000 runs (60.0%) | crashes-3 299/500; network-3 188/500; everything-5 405/500; clocks-3 308/500 | 1 (324), 2 (220), 3 (441), 4 (214), 6 (544), 8 (1,113) |
+| `no-read-barrier`: OffsetFetch is answered without confirming the coordinator still leads | 104 of 2,000 runs (5.2%) | crashes-3 0/500; network-3 0/500; everything-5 7/500; clocks-3 97/500 | 4 (104) |
 
-Three rows are at or near zero and are left in, because a table in which every planted
-bug scored 100% would say more about the choice of bugs than about the checker
-(`docs/DESIGN.md` 6.9, `docs/BUILD_NOTES.md` 17):
+Some rows are low and are left in, because a table in which every planted bug scored
+100% would say more about the choice of bugs than about the checker (`docs/DESIGN.md`
+6.9, `docs/BUILD_NOTES.md` 17 and 20):
 
 - `commit-old-term` is never caught: a leader's marker always travels in the same message
   as the older entries it protects, so the rule the flag removes is never the deciding
   one in this design.
 - `no-term-check` is caught rarely: a leader that cannot reach a quorum steps down within
   two election timeouts, so a stale leader seldom lives long enough to be believed.
-- `no-read-barrier` is never caught, and that one is a limit of the simulator, not a
-  property of the design: a deposed coordinator has to be asked for a committed offset
-  in the short time before it steps down, after its successor has acknowledged a newer
-  one to the same client, and the simulated clients did not produce that sequence in
-  these runs. Invariant 4 itself does fire (see the other rows); what the barrier relies
-  on in a follower is tested by hand in `internal/core/raft_test.go`.
+- `no-read-barrier` is caught only where clocks stall (the `clocks-3` profile, and now and
+  then the five-node one). With healthy clocks a deposed coordinator steps down before
+  its successor can acknowledge anything, so there is nothing stale to read; the barrier
+  is what keeps that true when a clock cannot be trusted, and a stalled clock plus a
+  client that reads from every node is what it took to show it.
 
 The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 
@@ -162,7 +161,7 @@ The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not 
 | group-rebalance | pass | pass | pass | pass | pass | pass |
 | commit-resume | pass | pass | pass | pass | pass | pass |
 | idempotent-produce | pass | pass | pass | pass | pass | pass |
-| failover-produce | pass | pass | pass | pass | pass | pass |
+| failover-produce | pass (CI) | pass (CI) | pass (CI) | pass (CI) | pass (CI) | pass (CI) |
 
 What the broker serves is in [`protocol/SUPPORTED.md`](protocol/SUPPORTED.md), generated
 from the handler table.
@@ -219,9 +218,11 @@ records what went wrong during the build and how each problem was found.
 - Consumer groups speak the classic protocol only. A member with a static
   `group.instance.id` is treated as an ordinary member, offsets of long-empty groups never
   expire, and groups cannot be deleted.
-- The 6 topic-deletion cells cannot run against real Kafka on the development laptop
-  (Kafka on Windows shuts down when it deletes anything). Their Kafka leg is evidence from
-  one Linux CI run, committed as `reports/matrix-ci.json`.
+- The topic-deletion cells cannot run against real Kafka on the development laptop
+  (Kafka on Windows shuts down when it deletes anything), and the failover cells need
+  three Kafka JVMs, which the laptop only has memory for some of the time. Where a Kafka
+  leg was not run here, it is evidence from one Linux CI run, committed as
+  `reports/matrix-ci.json`; `reports/MATRIX.md` marks those cells.
 - The broker never decompresses. For a compressed batch it checks the header and
   checksum only, and an offset-by-timestamp lookup resolves to the batch, not the record.
 - Topics are not created on demand; fetch sessions are not implemented (clients fall back

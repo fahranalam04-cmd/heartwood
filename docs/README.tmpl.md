@@ -68,7 +68,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 
 | What | Result |
 |---|---|
-| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **@PASSED_ALL@ passed**: @PASSED@ against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and @CI_PROVEN@ (topic deletion, which Kafka cannot do on Windows) against Heartwood here and against both brokers in Linux CI run @CI_RUN@; @PENDING@ waiting for CI evidence; @NOTRUN@ not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
+| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **@PASSED_ALL@ passed**: @PASSED@ against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and @CI_PROVEN@ against Heartwood here and against both brokers in Linux CI run @CI_RUN@ (topic deletion, which Kafka cannot do on Windows, and any failover cell whose three-broker Kafka leg was not run on the laptop this time); @PENDING@ waiting for CI evidence; @NOTRUN@ not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
 | Every advertised version of the main APIs, exercised by franz-go pinned to that version | @SWEEP_HW@ of @SWEEP_TOTAL@ (API, version) pairs pass against Heartwood and @SWEEP_K@ against Kafka (the other @SWEEP_SKIP@ are DeleteTopics, Linux CI only); on both, the proxy confirmed the pinned version on the wire [2] |
 | Connected clients across a hard kill and restart of the broker | a franz-go group consumer and idempotent producer stay connected through it: @RESTART_RECORDS@ records acknowledged, consumed and in the log exactly once, on Kafka and on Heartwood [11] |
 | Negative control of the retry test: same dropped responses, idempotence switched off | the checker reports duplicates on Kafka and on Heartwood, as it must [12] |
@@ -190,9 +190,11 @@ records what went wrong during the build and how each problem was found.
 - Consumer groups speak the classic protocol only. A member with a static
   `group.instance.id` is treated as an ordinary member, offsets of long-empty groups never
   expire, and groups cannot be deleted.
-- The @CI_PROVEN@ topic-deletion cells cannot run against real Kafka on the development laptop
-  (Kafka on Windows shuts down when it deletes anything). Their Kafka leg is evidence from
-  one Linux CI run, committed as `reports/matrix-ci.json`.
+- The topic-deletion cells cannot run against real Kafka on the development laptop
+  (Kafka on Windows shuts down when it deletes anything), and the failover cells need
+  three Kafka JVMs, which the laptop only has memory for some of the time. Where a Kafka
+  leg was not run here, it is evidence from one Linux CI run, committed as
+  `reports/matrix-ci.json`; `reports/MATRIX.md` marks those cells.
 - The broker never decompresses. For a compressed batch it checks the header and
   checksum only, and an offset-by-timestamp lookup resolves to the batch, not the record.
 - Topics are not created on demand; fetch sessions are not implemented (clients fall back

@@ -24,6 +24,6 @@
   "other_skips": [
     "version sweep, kafka leg: skipped [DeleteTopics v1 DeleteTopics v2 DeleteTopics v3 DeleteTopics v4 DeleteTopics v5 DeleteTopics v6]: Kafka on Windows shuts down on topic deletion; this API's Kafka leg runs in Linux CI"
   ],
-  "passed": 99,
+  "passed": 93,
   "total_cells": 108
 }

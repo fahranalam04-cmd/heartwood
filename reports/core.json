@@ -47,8 +47,8 @@
   "meta": {
     "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10)",
     "cpus": 16,
-    "date": "2026-12-04T19:34:24Z",
-    "git_commit": "6ec8035a9b49607de312237ccb68893985cf83f5",
+    "date": "2026-12-04T21:23:09Z",
+    "git_commit": "d66af2f434cba23fa2a9820d09975c236226d2b4",
     "git_dirty": "false",
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",

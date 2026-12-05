@@ -4,15 +4,16 @@
     "invariants": "docs/DESIGN.md section 9, numbered as in internal/sim/checker.go",
     "profiles": [
       {
-        "client_operations_completed": 12562043,
-        "crashes": 130327,
-        "elections_won": 285609,
-        "events": 128442427,
-        "faults_injected": 130327,
-        "follower_truncations": 4839,
+        "client_operations_completed": 15869976,
+        "clock_stalls": 0,
+        "crashes": 130581,
+        "elections_won": 284895,
+        "events": 170888935,
+        "faults_injected": 130581,
+        "follower_truncations": 5426,
         "messages_duplicated": 0,
         "messages_lost": 0,
-        "offset_commits_acknowledged": 1535204,
+        "offset_commits_acknowledged": 2810599,
         "parameters": {
           "Committers": 3,
           "CrashMeanMs": 500,
@@ -30,30 +31,33 @@
           "RunMs": 8000,
           "SlowMaxMs": 0,
           "SlowMeanMs": 0,
+          "StallMaxMs": 0,
+          "StallMeanMs": 0,
           "Torn": true
         },
         "partitions": 0,
-        "peer_messages": 60284837,
-        "produce_outcomes_unknown": 187657,
+        "peer_messages": 70703568,
+        "produce_outcomes_unknown": 187307,
         "profile": "crashes-3",
-        "records_acknowledged": 12314212,
-        "records_in_final_logs": 12310465,
+        "records_acknowledged": 12264346,
+        "records_in_final_logs": 12259806,
         "seeds": 10000,
         "seeds_not_converged_after_healing": 0,
         "seeds_with_invariant_violations": 0,
         "slow_disk_pauses": 0,
-        "virtual_seconds": 87743
+        "virtual_seconds": 86460
       },
       {
-        "client_operations_completed": 4284144,
+        "client_operations_completed": 5577956,
+        "clock_stalls": 0,
         "crashes": 0,
-        "elections_won": 136890,
-        "events": 90049008,
-        "faults_injected": 10799920,
-        "follower_truncations": 35652,
-        "messages_duplicated": 1709167,
-        "messages_lost": 8894057,
-        "offset_commits_acknowledged": 711570,
+        "elections_won": 136893,
+        "events": 109395518,
+        "faults_injected": 11504531,
+        "follower_truncations": 43672,
+        "messages_duplicated": 1835988,
+        "messages_lost": 9471868,
+        "offset_commits_acknowledged": 1075401,
         "parameters": {
           "Committers": 3,
           "CrashMeanMs": 0,
@@ -71,30 +75,33 @@
           "RunMs": 8000,
           "SlowMaxMs": 0,
           "SlowMeanMs": 0,
+          "StallMaxMs": 0,
+          "StallMeanMs": 0,
           "Torn": false
         },
-        "partitions": 196696,
-        "peer_messages": 56812028,
-        "produce_outcomes_unknown": 192479,
+        "partitions": 196675,
+        "peer_messages": 59947481,
+        "produce_outcomes_unknown": 192027,
         "profile": "network-3",
-        "records_acknowledged": 4442553,
-        "records_in_final_logs": 4462045,
+        "records_acknowledged": 4446410,
+        "records_in_final_logs": 4463599,
         "seeds": 10000,
         "seeds_not_converged_after_healing": 0,
         "seeds_with_invariant_violations": 0,
         "slow_disk_pauses": 0,
-        "virtual_seconds": 88076
+        "virtual_seconds": 87636
       },
       {
-        "client_operations_completed": 3457025,
-        "crashes": 102844,
-        "elections_won": 240848,
-        "events": 134622689,
-        "faults_injected": 15071875,
-        "follower_truncations": 24212,
-        "messages_duplicated": 2220247,
-        "messages_lost": 12607738,
-        "offset_commits_acknowledged": 530642,
+        "client_operations_completed": 4118334,
+        "clock_stalls": 62239,
+        "crashes": 102731,
+        "elections_won": 241101,
+        "events": 145814905,
+        "faults_injected": 14167596,
+        "follower_truncations": 27770,
+        "messages_duplicated": 2163006,
+        "messages_lost": 11697841,
+        "offset_commits_acknowledged": 872659,
         "parameters": {
           "Committers": 3,
           "CrashMeanMs": 700,
@@ -112,47 +119,93 @@
           "RunMs": 8000,
           "SlowMaxMs": 400,
           "SlowMeanMs": 1200,
+          "StallMaxMs": 1500,
+          "StallMeanMs": 1000,
           "Torn": true
         },
-        "partitions": 85200,
-        "peer_messages": 97908839,
-        "produce_outcomes_unknown": 178666,
+        "partitions": 85444,
+        "peer_messages": 94101848,
+        "produce_outcomes_unknown": 176109,
         "profile": "everything-5",
-        "records_acknowledged": 3617789,
-        "records_in_final_logs": 3631384,
+        "records_acknowledged": 3390178,
+        "records_in_final_logs": 3391382,
         "seeds": 10000,
         "seeds_not_converged_after_healing": 0,
         "seeds_with_invariant_violations": 0,
-        "slow_disk_pauses": 55846,
-        "virtual_seconds": 88316
+        "slow_disk_pauses": 56335,
+        "virtual_seconds": 87793
+      },
+      {
+        "client_operations_completed": 14070589,
+        "clock_stalls": 118075,
+        "crashes": 0,
+        "elections_won": 151545,
+        "events": 170976355,
+        "faults_injected": 6611737,
+        "follower_truncations": 39742,
+        "messages_duplicated": 0,
+        "messages_lost": 6231116,
+        "offset_commits_acknowledged": 3663262,
+        "parameters": {
+          "Committers": 4,
+          "CrashMeanMs": 0,
+          "DownMaxMs": 0,
+          "DropPct": 0,
+          "DupPct": 0,
+          "MaxDelayMs": 15,
+          "MaxDown": 0,
+          "Name": "clocks-3",
+          "Nodes": 3,
+          "PartitionMaxMs": 800,
+          "PartitionMeanMs": 300,
+          "Partitions": 2,
+          "Producers": 3,
+          "RunMs": 8000,
+          "SlowMaxMs": 0,
+          "SlowMeanMs": 0,
+          "StallMaxMs": 2000,
+          "StallMeanMs": 400,
+          "Torn": false
+        },
+        "partitions": 262546,
+        "peer_messages": 71014479,
+        "produce_outcomes_unknown": 26703,
+        "profile": "clocks-3",
+        "records_acknowledged": 6009427,
+        "records_in_final_logs": 6038194,
+        "seeds": 10000,
+        "seeds_not_converged_after_healing": 0,
+        "seeds_with_invariant_violations": 0,
+        "slow_disk_pauses": 0,
+        "virtual_seconds": 82842
       }
     ],
     "seeds_per_profile": 10000,
     "total": {
-      "client_operations_completed": 20303212,
-      "faults_injected": 26002122,
-      "seeds": 30000,
+      "client_operations_completed": 39636855,
+      "faults_injected": 32414445,
+      "seeds": 40000,
       "seeds_not_converged_after_healing": 0,
       "seeds_with_invariant_violations": 0
     }
   },
   "determinism": {
-    "events_per_pass": 3521351,
+    "events_per_pass": 6041103,
     "pairs_with_differing_runs": 0,
-    "profile_seed_pairs": 300,
+    "profile_seed_pairs": 400,
     "runs_per_pair": 2,
     "what": "whole clusters: same profile and seed, same event-stream hash and same disk bytes"
   },
   "determinism_negative_control": {
-    "pairs_detected": 300,
+    "pairs_detected": 399,
     "planted_bug": "Metadata lists topics by ranging over a map (Config.TestPlantMapOrder)",
-    "profile_seed_pairs": 300
+    "profile_seed_pairs": 400
   },
   "meta": {
     "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10); simulator: 10000 seeds per profile, planted bugs over 500, 4 jobs",
     "cpus": 16,
-    "date": "2026-12-04T20:05:12Z",
-    "git_commit": "6ec8035a9b49607de312237ccb68893985cf83f5",
+    "date": "2026-12-04T21:56:25Z",
+    "git_commit": "d66af2f434cba23fa2a9820d09975c236226d2b4",
     "git_dirty": "false",
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
@@ -164,61 +217,73 @@
       {
         "by_profile": [
           {
-            "example": "seed 1: 1: partition 0: record c1-304 was acknowledged (acks=all) at offset 755; the final log has record c3-293 there",
+            "example": "seed 2: 1: partition 0: record c1-97 was acknowledged (acks=all) at offset 268; the final log has record c3-85 there",
             "profile": "crashes-3",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 435,
-              "2": 346,
-              "3": 416
+              "1": 442,
+              "2": 334,
+              "3": 418
             },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 435
+            "seeds_where_an_invariant_fired": 442
           },
           {
-            "example": "seed 1: 1: partition 0: record c1-24 was acknowledged (acks=all) at offset 128; the final log has record c3-72 there",
+            "example": "seed 1: 1: partition 0: record c1-3 was acknowledged (acks=all) at offset 48; the final log has record c1-14 there",
             "profile": "network-3",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 435,
-              "2": 418,
-              "3": 411
-            },
-            "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 435
-          },
-          {
-            "example": "seed 1: 1: partition 0: record c1-108 was acknowledged (acks=all) at offset 223; the final log has record c5-25 there",
-            "profile": "everything-5",
-            "seeds": 500,
-            "seeds_by_invariant": {
-              "1": 435,
-              "2": 381,
+              "1": 430,
+              "2": 406,
               "3": 403
             },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 435
+            "seeds_where_an_invariant_fired": 430
+          },
+          {
+            "example": "seed 1: 1: partition 0: record c3-1 was acknowledged (acks=all) at offset 75; the final log has record c1-55 there",
+            "profile": "everything-5",
+            "seeds": 500,
+            "seeds_by_invariant": {
+              "1": 445,
+              "2": 390,
+              "3": 422
+            },
+            "seeds_not_converged_without_a_violation": 0,
+            "seeds_where_an_invariant_fired": 445
+          },
+          {
+            "example": "seed 1: 1: partition 0: record c1-166 was acknowledged (acks=all) at offset 349; the final log has record c3-199 there",
+            "profile": "clocks-3",
+            "seeds": 500,
+            "seeds_by_invariant": {
+              "1": 477,
+              "2": 474,
+              "3": 468
+            },
+            "seeds_not_converged_without_a_violation": 0,
+            "seeds_where_an_invariant_fired": 478
           }
         ],
         "planted_bug": "ack-before-quorum",
-        "seeds": 1500,
-        "seeds_where_an_invariant_fired": 1305,
+        "seeds": 2000,
+        "seeds_where_an_invariant_fired": 1795,
         "what": "acks=all is answered when the batch is durable on the leader alone"
       },
       {
         "by_profile": [
           {
-            "example": "seed 1: 1: partition 0: a reader at offset 276 was told the offset is out of range: committed records are gone",
+            "example": "seed 1: 3: idempotent producer 2 (id 0) at sequence 105 of partition 1 was refused with error 45: the log has lost one of its acknowledged batches",
             "profile": "crashes-3",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 158,
-              "2": 92,
-              "3": 271,
-              "4": 131,
-              "6": 90,
+              "1": 126,
+              "2": 76,
+              "3": 255,
+              "4": 321,
+              "6": 60,
               "7": 500,
-              "8": 162
+              "8": 152
             },
             "seeds_not_converged_without_a_violation": 0,
             "seeds_where_an_invariant_fired": 500
@@ -232,24 +297,32 @@
             "seeds_where_an_invariant_fired": 0
           },
           {
-            "example": "seed 1: 7: node 1 acknowledged position (19, epoch 2) of __consumer_offsets-0 and after a crash holds only (13, epoch 2)",
+            "example": "seed 1: 7: node 2 acknowledged position (107, epoch 6) of sim-data-0 and after a crash holds only (102, epoch 6)",
             "profile": "everything-5",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 23,
-              "2": 7,
-              "3": 45,
-              "4": 11,
-              "6": 64,
+              "1": 15,
+              "2": 4,
+              "3": 25,
+              "4": 30,
+              "6": 67,
               "7": 500,
-              "8": 114
+              "8": 109
             },
             "seeds_not_converged_without_a_violation": 0,
             "seeds_where_an_invariant_fired": 500
+          },
+          {
+            "example": "",
+            "profile": "clocks-3",
+            "seeds": 500,
+            "seeds_by_invariant": {},
+            "seeds_not_converged_without_a_violation": 0,
+            "seeds_where_an_invariant_fired": 0
           }
         ],
         "planted_bug": "ack-before-sync",
-        "seeds": 1500,
+        "seeds": 2000,
         "seeds_where_an_invariant_fired": 1000,
         "what": "a follower acknowledges entries without syncing them"
       },
@@ -264,53 +337,67 @@
             "seeds_where_an_invariant_fired": 0
           },
           {
-            "example": "seed 3: 1: partition 1: a reader at offset 8 was told the offset is out of range: committed records are gone",
+            "example": "seed 13: 8: node 1: __consumer_offsets-0: refusing to truncate to offset 41, below the high watermark 42 (leader 2, term 1)",
             "profile": "network-3",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 2,
-              "3": 4,
-              "4": 1,
+              "3": 2,
+              "4": 2,
               "6": 5,
-              "8": 47
+              "8": 48
             },
-            "seeds_not_converged_without_a_violation": 3,
-            "seeds_where_an_invariant_fired": 47
+            "seeds_not_converged_without_a_violation": 2,
+            "seeds_where_an_invariant_fired": 48
           },
           {
-            "example": "seed 4: 8: node 4: sim-data-1: refusing to truncate to offset 39, below the high watermark 41 (leader 1, term 3)",
+            "example": "seed 7: 6: __consumer_offsets-0: nodes 1 and 4 hold different bytes between offsets 8 and 9, below both high watermarks",
             "profile": "everything-5",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 1,
-              "3": 1,
+              "1": 2,
+              "2": 2,
+              "3": 3,
               "4": 2,
-              "6": 5,
-              "8": 8
+              "6": 12,
+              "8": 29
             },
-            "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 8
+            "seeds_not_converged_without_a_violation": 1,
+            "seeds_where_an_invariant_fired": 29
+          },
+          {
+            "example": "seed 1: 6: __consumer_offsets-1: nodes 1 and 2 hold different bytes between offsets 0 and 164, below both high watermarks",
+            "profile": "clocks-3",
+            "seeds": 500,
+            "seeds_by_invariant": {
+              "1": 1,
+              "3": 3,
+              "4": 1,
+              "6": 2,
+              "8": 45
+            },
+            "seeds_not_converged_without_a_violation": 1,
+            "seeds_where_an_invariant_fired": 45
           }
         ],
         "planted_bug": "no-term-check",
-        "seeds": 1500,
-        "seeds_where_an_invariant_fired": 55,
+        "seeds": 2000,
+        "seeds_where_an_invariant_fired": 122,
         "what": "a node accepts AppendEntries from a leader of an older term"
       },
       {
         "by_profile": [
           {
-            "example": "seed 1: 3: partition 0: producer id 1 sequence 123 is in the log twice, at offsets 313 and 322",
+            "example": "seed 1: 3: partition 0: producer id 1 sequence 3 is in the log twice, at offsets 55 and 64",
             "profile": "crashes-3",
             "seeds": 500,
             "seeds_by_invariant": {
-              "3": 486
+              "3": 485
             },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 486
+            "seeds_where_an_invariant_fired": 485
           },
           {
-            "example": "seed 1: 3: partition 0: producer id 1 sequence 11 is in the log twice, at offsets 44 and 68",
+            "example": "seed 1: 3: partition 0: producer id 0 sequence 32 is in the log twice, at offsets 74 and 100",
             "profile": "network-3",
             "seeds": 500,
             "seeds_by_invariant": {
@@ -320,19 +407,29 @@
             "seeds_where_an_invariant_fired": 499
           },
           {
-            "example": "seed 1: 3: partition 0: producer id 1001 sequence 14 is in the log twice, at offsets 42 and 45",
+            "example": "seed 1: 3: partition 0: producer id 1000 sequence 45 is in the log twice, at offsets 152 and 208",
             "profile": "everything-5",
             "seeds": 500,
             "seeds_by_invariant": {
-              "3": 500
+              "3": 499
             },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 500
+            "seeds_where_an_invariant_fired": 499
+          },
+          {
+            "example": "seed 1: 3: partition 1: producer id 0 sequence 176 is in the log twice, at offsets 176 and 178",
+            "profile": "clocks-3",
+            "seeds": 500,
+            "seeds_by_invariant": {
+              "3": 457
+            },
+            "seeds_not_converged_without_a_violation": 0,
+            "seeds_where_an_invariant_fired": 457
           }
         ],
         "planted_bug": "no-dedup",
-        "seeds": 1500,
-        "seeds_where_an_invariant_fired": 1485,
+        "seeds": 2000,
+        "seeds_where_an_invariant_fired": 1940,
         "what": "a retried idempotent batch is appended again"
       },
       {
@@ -360,64 +457,87 @@
             "seeds_by_invariant": {},
             "seeds_not_converged_without_a_violation": 0,
             "seeds_where_an_invariant_fired": 0
+          },
+          {
+            "example": "",
+            "profile": "clocks-3",
+            "seeds": 500,
+            "seeds_by_invariant": {},
+            "seeds_not_converged_without_a_violation": 0,
+            "seeds_where_an_invariant_fired": 0
           }
         ],
         "planted_bug": "commit-old-term",
-        "seeds": 1500,
+        "seeds": 2000,
         "seeds_where_an_invariant_fired": 0,
         "what": "a leader counts a quorum's match as committed before its own marker is part of it"
       },
       {
         "by_profile": [
           {
-            "example": "seed 1: 1: partition 0: a reader at offset 371 was told the offset is out of range: committed records are gone",
+            "example": "seed 2: 1: partition 1: record c2-19 was acknowledged (acks=all) at offset 73; the final log has record c6-64 there",
             "profile": "crashes-3",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 222,
+              "1": 224,
               "2": 167,
-              "3": 237,
-              "4": 48,
-              "6": 121,
-              "8": 226
+              "3": 236,
+              "4": 124,
+              "6": 134,
+              "8": 212
             },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 298
+            "seeds_where_an_invariant_fired": 299
           },
           {
-            "example": "seed 2: 8: node 1: __consumer_offsets-1: refusing to truncate to offset 32, below the high watermark 33 (leader 3, term 3)",
+            "example": "seed 2: 8: node 1: sim-data-1: refusing to truncate to offset 223, below the high watermark 226 (leader 2, term 4)",
             "profile": "network-3",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 26,
-              "2": 5,
-              "3": 71,
-              "4": 7,
-              "6": 63,
-              "8": 149
+              "1": 4,
+              "2": 8,
+              "3": 25,
+              "4": 8,
+              "6": 62,
+              "8": 188
             },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 149
+            "seeds_where_an_invariant_fired": 188
           },
           {
-            "example": "seed 1: 8: node 1: sim-data-1: refusing to truncate to offset 75, below the high watermark 109 (leader 5, term 4)",
+            "example": "seed 1: 8: node 1: sim-data-0: refusing to truncate to offset 171, below the high watermark 197 (leader 3, term 5)",
             "profile": "everything-5",
             "seeds": 500,
             "seeds_by_invariant": {
-              "1": 113,
-              "2": 23,
-              "3": 184,
-              "4": 24,
-              "6": 260,
-              "8": 339
+              "1": 84,
+              "2": 36,
+              "3": 166,
+              "4": 74,
+              "6": 309,
+              "8": 405
             },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 342
+            "seeds_where_an_invariant_fired": 405
+          },
+          {
+            "example": "seed 1: 8: node 1: sim-data-0: refusing to truncate to offset 52, below the high watermark 83 (leader 3, term 2)",
+            "profile": "clocks-3",
+            "seeds": 500,
+            "seeds_by_invariant": {
+              "1": 12,
+              "2": 9,
+              "3": 14,
+              "4": 8,
+              "6": 39,
+              "8": 308
+            },
+            "seeds_not_converged_without_a_violation": 0,
+            "seeds_where_an_invariant_fired": 308
           }
         ],
         "planted_bug": "vote-any-log",
-        "seeds": 1500,
-        "seeds_where_an_invariant_fired": 789,
+        "seeds": 2000,
+        "seeds_where_an_invariant_fired": 1200,
         "what": "a vote is granted without comparing last positions"
       },
       {
@@ -439,17 +559,29 @@
             "seeds_where_an_invariant_fired": 0
           },
           {
-            "example": "",
+            "example": "seed 7: 4: group sim-group-0: node 2 answered a read with committed offset 4, but 7 was acknowledged before the read was sent",
             "profile": "everything-5",
             "seeds": 500,
-            "seeds_by_invariant": {},
+            "seeds_by_invariant": {
+              "4": 7
+            },
             "seeds_not_converged_without_a_violation": 0,
-            "seeds_where_an_invariant_fired": 0
+            "seeds_where_an_invariant_fired": 7
+          },
+          {
+            "example": "seed 1: 4: group sim-group-0: node 2 answered a read with committed offset 41, but 46 was acknowledged before the read was sent",
+            "profile": "clocks-3",
+            "seeds": 500,
+            "seeds_by_invariant": {
+              "4": 97
+            },
+            "seeds_not_converged_without_a_violation": 0,
+            "seeds_where_an_invariant_fired": 97
           }
         ],
         "planted_bug": "no-read-barrier",
-        "seeds": 1500,
-        "seeds_where_an_invariant_fired": 0,
+        "seeds": 2000,
+        "seeds_where_an_invariant_fired": 104,
         "what": "OffsetFetch is answered without confirming the coordinator still leads"
       }
     ],
