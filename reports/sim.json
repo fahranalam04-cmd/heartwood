@@ -197,15 +197,15 @@
     "what": "whole clusters: same profile and seed, same event-stream hash and same disk bytes"
   },
   "determinism_negative_control": {
-    "pairs_detected": 399,
+    "pairs_detected": 400,
     "planted_bug": "Metadata lists topics by ranging over a map (Config.TestPlantMapOrder)",
     "profile_seed_pairs": 400
   },
   "meta": {
     "command": "scripts/reports.sh (HEARTWOOD_RECOVERY_SCALE=10); simulator: 10000 seeds per profile, planted bugs over 500, 4 jobs",
     "cpus": 16,
-    "date": "2026-12-04T21:56:25Z",
-    "git_commit": "d66af2f434cba23fa2a9820d09975c236226d2b4",
+    "date": "2026-12-05T20:49:42Z",
+    "git_commit": "a1444f0511245fe1b2f05c8f902d590ef7bf0594",
     "git_dirty": "false",
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
