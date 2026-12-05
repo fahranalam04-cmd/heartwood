@@ -5,7 +5,8 @@
       "meta": {
         "ci_run": "47466541841",
         "ci_sha": "08a9008523db857b9f404a157956ab8cbb554e7a",
-        "command": "hw-matrix -target heartwood -chaos 10 -chaos-partitions 10 -report /home/runner/work/heartwood/heartwood/reports/chaos-partitions.json",
+        "command_paths_normalised_by": "scripts/normalise-reports.py",
+        "command": "hw-matrix -target heartwood -chaos 10 -chaos-partitions 10 -report $REPO/reports/chaos-partitions.json",
         "cpus": 2,
         "date": "2026-12-05T02:18:07Z",
         "git_commit": "08a9008523db857b9f404a157956ab8cbb554e7a",
@@ -29,7 +30,8 @@
           "meta": {
             "ci_run": "47466541841",
             "ci_sha": "08a9008523db857b9f404a157956ab8cbb554e7a",
-            "command": "hw-matrix -target heartwood -chaos 10 -chaos-partitions 10 -report /home/runner/work/heartwood/heartwood/reports/chaos-partitions.json",
+            "command_paths_normalised_by": "scripts/normalise-reports.py",
+            "command": "hw-matrix -target heartwood -chaos 10 -chaos-partitions 10 -report $REPO/reports/chaos-partitions.json",
             "cpus": 2,
             "date": "2026-12-05T02:19:51Z",
             "git_commit": "08a9008523db857b9f404a157956ab8cbb554e7a",

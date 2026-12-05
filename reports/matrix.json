@@ -4,7 +4,8 @@
     "heartwood": {
       "ci_run": "47417676368",
       "ci_sha": "1597e7ff306f903af3b6c07812975ef30a587c46",
-      "command": "hw-matrix -target heartwood -dump-log -sweep -controls -report /home/runner/work/heartwood/heartwood/reports/matrix-ci.json",
+      "command_paths_normalised_by": "scripts/normalise-reports.py",
+      "command": "hw-matrix -target heartwood -dump-log -sweep -controls -report $REPO/reports/matrix-ci.json",
       "cpus": 2,
       "date": "2026-12-04T20:29:33Z",
       "git_commit": "1597e7ff306f903af3b6c07812975ef30a587c46",
@@ -21,7 +22,8 @@
     "kafka": {
       "ci_run": "47417676368",
       "ci_sha": "1597e7ff306f903af3b6c07812975ef30a587c46",
-      "command": "hw-matrix -target kafka -sweep -controls -report /home/runner/work/heartwood/heartwood/reports/matrix-ci.json",
+      "command_paths_normalised_by": "scripts/normalise-reports.py",
+      "command": "hw-matrix -target kafka -sweep -controls -report $REPO/reports/matrix-ci.json",
       "cpus": 2,
       "date": "2026-12-04T20:22:29Z",
       "git_commit": "1597e7ff306f903af3b6c07812975ef30a587c46",

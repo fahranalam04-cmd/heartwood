@@ -8,7 +8,8 @@
   "meta": {
     "ci_run": "",
     "ci_sha": "",
-    "command": "hw-matrix -bench -bench-produce-only -bench-runs 5 -bench-records 500000 -heartwood-bin D:/tools/heartwood-data/bin/heartwood-a.exe -bench-before D:/tools/heartwood-data/bin/heartwood-m3.exe -bench-only heartwood,heartwood_fsync,before,before_fsync -report C:/Users/Fahran/projects/heartwood/reports/optimisation-pipelining.json",
+    "command_paths_normalised_by": "scripts/normalise-reports.py",
+    "command": "hw-matrix -bench -bench-produce-only -bench-runs 5 -bench-records 500000 -heartwood-bin $HEARTWOOD_DATA/bin/heartwood-a.exe -bench-before $HEARTWOOD_DATA/bin/heartwood-m3.exe -bench-only heartwood,heartwood_fsync,before,before_fsync -report $REPO/reports/optimisation-pipelining.json",
     "cpus": 16,
     "date": "2026-12-05T04:05:26Z",
     "git_commit": "82fb90ac83e913afe44d2a94bdf8857139388669",

@@ -156,6 +156,7 @@ func main() {
 	if data == "" {
 		data = filepath.Join(repo, ".data")
 	}
+	scrubRepo, scrubData = repo, data
 	var def matrixDef
 	raw, err := os.ReadFile(filepath.Join(repo, "matrix", "matrix.json"))
 	if err != nil {
@@ -499,9 +500,7 @@ func loadReport(path string) *report {
 }
 
 func saveReport(path string, rep *report) {
-	os.MkdirAll(filepath.Dir(path), 0o755)
-	out, _ := json.MarshalIndent(rep, "", "  ")
-	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+	if err := writeReport(path, rep); err != nil {
 		fmt.Fprintln(os.Stderr, "report:", err)
 	}
 }
@@ -529,7 +528,7 @@ func meta(repo, target string) map[string]any {
 		"python":     cmdOutput(repo, venvPython(os.Getenv("HEARTWOOD_DATA"), "confluent"), "--version"),
 		"git_commit": cmdOutput(repo, "git", "rev-parse", "HEAD"),
 		"git_dirty":  dirty,
-		"command":    "hw-matrix " + strings.Join(os.Args[1:], " "),
+		"command":    scrubPaths("hw-matrix "+strings.Join(os.Args[1:], " "), scrubRepo, scrubData),
 		"target":     target,
 		"ci_run":     os.Getenv("GITHUB_RUN_ID"),
 		"ci_sha":     os.Getenv("GITHUB_SHA"),

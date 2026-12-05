@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"testing"
 	"time"
 )
+
+var homePath = regexp.MustCompile(`(?i)(?:[a-z]:[\\/]+users[\\/]+|/[a-z]/users/|/home/|/users/)[^\\/\s"']+`)
 
 // Section stores value under key `section` in $HEARTWOOD_REPORT_DIR/<file>.json,
 // keeping the file's other sections, and refreshes its meta block.
@@ -38,6 +41,9 @@ func Section(t testing.TB, file, section string, value any) {
 		"written_by": "go test, through internal/testreport",
 	}
 	out, _ := json.MarshalIndent(doc, "", "  ")
+	// A report is published: nothing in it may say where on somebody's machine the
+	// repository lived (matrix/runner/paths.go does the same for its reports).
+	out = homePath.ReplaceAllLiteral(out, []byte("~"))
 	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
 		t.Fatalf("writing report %s: %v", path, err)
 	}

@@ -5,10 +5,13 @@ set -euo pipefail
 . "$(dirname "$0")/env.sh"
 EXE=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe";; esac
 
-# Keep package caches off a small system disk when the roomy locations exist.
-[ -d /d/tools/uv-cache ] && export UV_CACHE_DIR="${UV_CACHE_DIR:-D:/tools/uv-cache}"
-[ -d /d/tools/uv-python ] && export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-D:/tools/uv-python}"
-[ -d /d/tools/npm-cache ] && export npm_config_cache="${npm_config_cache:-D:/tools/npm-cache}"
+# Package caches can be kept off a small system disk: point HEARTWOOD_TOOL_CACHE at a
+# roomy directory and uv and npm cache under it (unless they are already told where).
+if [ -n "${HEARTWOOD_TOOL_CACHE:-}" ]; then
+  export UV_CACHE_DIR="${UV_CACHE_DIR:-$HEARTWOOD_TOOL_CACHE/uv-cache}"
+  export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-$HEARTWOOD_TOOL_CACHE/uv-python}"
+  export npm_config_cache="${npm_config_cache:-$HEARTWOOD_TOOL_CACHE/npm-cache}"
+fi
 
 echo "== Go drivers and runner"
 mkdir -p "$HEARTWOOD_DATA/bin"

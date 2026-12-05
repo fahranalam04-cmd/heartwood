@@ -26,6 +26,16 @@ echo "== README numbers match the reports"
 PY="$(command -v python3 || command -v python)"
 "$PY" scripts/render-readme.py --check
 
+echo "== no machine-local paths in the tree"
+# Nothing committed may say where on somebody's machine the repository lived: no home
+# directory of any user (GitHub's own runner account aside). The harnesses scrub what
+# they write (matrix/runner/paths.go); this catches whatever gets past them.
+"$PY" scripts/normalise-reports.py --check
+if git grep -a -I -n -i -E '[a-z]:[\\/]+Users[\\/]+[a-z0-9]|/[a-z]/Users/[a-z0-9]|/home/[a-z0-9_.-]+/' -- . |
+     grep -v -E '/home/runner/' | cut -c1-200 | grep .; then
+  echo "a home directory path is committed (see above)"; exit 1
+fi
+
 echo "== vet"
 go vet ./...
 (cd matrix && go vet ./...)

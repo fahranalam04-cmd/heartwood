@@ -606,9 +606,7 @@ func benchSave(repo, data, bin, reportPath string, contenders []*benchContender,
 		"sessions": sessions, "results": results, "complete": len(sessions) == runs*len(contenders),
 		"download": benchDownload(data, bin),
 	}
-	out, _ := json.MarshalIndent(doc, "", "  ")
-	os.MkdirAll(filepath.Dir(reportPath), 0o755)
-	os.WriteFile(reportPath, append(out, '\n'), 0o644)
+	writeReport(reportPath, doc)
 }
 
 // benchDownload reports what a user downloads: the Kafka distribution archive and

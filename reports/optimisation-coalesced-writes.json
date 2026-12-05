@@ -10,7 +10,8 @@
   "meta": {
     "ci_run": "",
     "ci_sha": "",
-    "command": "hw-matrix -bench -bench-quiet-load 15 -bench-accept-load 30 -bench-budget-minutes 25 -bench-resume -bench-produce-only -bench-runs 5 -bench-records 500000 -heartwood-bin D:/tools/heartwood-data/bin/heartwood-b.exe -bench-before D:/tools/heartwood-data/bin/heartwood-a.exe -bench-only heartwood,heartwood_fsync,before,before_fsync -report C:/Users/Fahran/projects/heartwood/reports/optimisation-coalesced-writes.json",
+    "command_paths_normalised_by": "scripts/normalise-reports.py",
+    "command": "hw-matrix -bench -bench-quiet-load 15 -bench-accept-load 30 -bench-budget-minutes 25 -bench-resume -bench-produce-only -bench-runs 5 -bench-records 500000 -heartwood-bin $HEARTWOOD_DATA/bin/heartwood-b.exe -bench-before $HEARTWOOD_DATA/bin/heartwood-a.exe -bench-only heartwood,heartwood_fsync,before,before_fsync -report $REPO/reports/optimisation-coalesced-writes.json",
     "cpus": 16,
     "date": "2026-12-05T21:39:36Z",
     "git_commit": "f60af75d8ffb789eabdd2eb083d6f798a93a28bc",
