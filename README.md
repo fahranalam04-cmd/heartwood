@@ -14,14 +14,15 @@ Kafka's own `kafka-dump-log` reads the files Heartwood writes; and each correctn
 checker (codec round trip, storage recovery, crash durability, determinism, exactly-once
 produce, committed offsets) has a deliberately broken variant that it is shown to catch.
 
-**Status: milestone 3 of 5.** A broker that runs alone or as a cluster: every partition
+**Status: milestone 4 of 5.** A broker that runs alone or as a cluster: every partition
 and the cluster's metadata are replicated with Raft, a produce with `acks=all` is
 answered once a quorum holds it durably, and clients fail over by themselves when a
 leader dies. Idempotent produce, long-poll fetch, consumer groups with durable committed
 offsets, topic create, describe and delete, offset lookup. A deterministic simulator runs
-whole clusters under injected faults, with a checker and planted bugs. Not yet:
-benchmarks against Kafka (milestone 4); metrics, console, container images (milestone
-5). Transactions are a stretch goal. The broker advertises only what it implements, so
+whole clusters under injected faults, with a checker and planted bugs. A single node has
+been measured against a single Apache Kafka node with Kafka's own performance tools.
+Not yet: metrics, console, container images (milestone 5). Transactions are a stretch
+goal. The broker advertises only what it implements, so
 a client finds out in the handshake.
 
 ## Quickstart (about a minute)
@@ -65,7 +66,8 @@ serves.
 
 Every number below is produced by a script in this repository and stored in a file under
 `reports/`; the footnote names the file and key. Numbers come from one shared Windows
-laptop (see each report's `meta` block); none of them is a performance claim.
+laptop (see each report's `meta` block); outside the head-to-head section further
+down, none of them is a performance claim.
 
 | What | Result |
 |---|---|
@@ -86,6 +88,7 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 | ... its negative controls: seven bugs planted behind test-only flags, same seeds | see the table below [16] |
 | Determinism of whole clusters | 400 (profile, seed) pairs each run twice, 6,041,103 events per pass: 0 differing; the planted map-order dependence is noticed in 399 of 400 [17] |
 | **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | 30 kills, 43,954 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome; the group consumed all but 0 of the acknowledged records [18] |
+| ... the same with real network partitions (Linux CI, on request): nodes cut off from each other with iptables while clients still reach them | 10 kills and 10 partitions, 43,063 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome [19] |
 | Determinism of the core | 40 seeds x 500 steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in 20 of 20 seeds [10] |
 
 1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 47417676368 at commit `1597e7f`, in which 105 cells passed on both brokers and 0 failed.
@@ -105,7 +108,8 @@ laptop (see each report's `meta` block); none of them is a performance claim.
 15. `reports/sim.json`, `campaign` (per profile: parameters, seeds, operations, faults, violations).
 16. `reports/sim.json`, `planted_bugs`.
 17. `reports/sim.json`, `determinism` and `determinism_negative_control`.
-18. `reports/matrix.json`, `legs.heartwood.extras.chaos`. The Linux variant, which also cuts nodes off from each other with iptables, is `scripts/chaos-partitions.sh` and the `chaos-partitions` CI job (run on request); it cannot run on the Windows development machine, and no result of it is claimed here.
+18. `reports/matrix.json`, `legs.heartwood.extras.chaos`.
+19. `reports/chaos-partitions-ci.json`, `legs.heartwood.extras.chaos-partitions`: the artifact of CI run 47466541841 at commit `08a9008` (`scripts/chaos-partitions.sh`, the `chaos-partitions` job). It cannot run on the Windows development machine; this one run is all the evidence there is for it.
 
 Planted bugs: how often a checker invariant fired over the first 500 seeds of
 each profile (the same seeds the campaign uses), and which invariants. A run that only
@@ -139,6 +143,98 @@ Some rows are low and are left in, because a table in which every planted bug sc
   its successor can acknowledge anything, so there is nothing stale to read; the barrier
   is what keeps that true when a clock cannot be trusted, and a stalled clock plus a
   client that reads from every node is what it took to show it.
+
+### Head to head with Apache Kafka (gate G4)
+
+One node against one node on the development laptop, driven by Kafka's own
+`kafka-producer-perf-test`, `kafka-consumer-perf-test` and `kafka-e2e-latency` with
+identical arguments (1,000,000 records of 1 KiB per test). Each cell is the median
+of 5 runs with the lowest and highest in brackets. The brokers ran one at a
+time, each run on a fresh data directory, interleaved run by run so that drift in the
+machine's load hit both; nothing was deleted during a run. `scripts/bench.sh` produces
+`reports/bench.json`, which holds every session and the tail of each tool's output.
+
+| | Apache Kafka 4.4.0 | Heartwood, --fsync never | Heartwood, --fsync always |
+|---|---|---|---|
+| Producer, acks=1: records/s | 98,697 (80,847 to 100,543) | 174,795 (103,391 to 183,655) | 73,828 (23,909 to 78,284) |
+| Producer, acks=1: MB/s | 96.4 (79.0 to 98.2) | 170.7 (101.0 to 179.3) | 72.1 (23.4 to 76.5) |
+| Producer, acks=1: p99 latency, ms | 910 (863 to 1,153) | 368 (320 to 594) | 528 (478 to 2,476) |
+| Producer, acks=all: records/s | 104,167 (81,593 to 105,708) | 174,125 (136,036 to 176,429) | 72,961 (37,495 to 76,976) |
+| Producer, acks=all: p99 latency, ms | 626 (589 to 849) | 378 (354 to 403) | 535 (505 to 1,125) |
+| Consumer: records/s | 368,460 (119,432 to 378,501) | 385,060 (239,578 to 393,701) | 239,693 (205,846 to 392,465) |
+| End to end, acks=1: average latency, ms | 0.84 (0.78 to 1.00) | 0.61 (0.60 to 0.75) | 1.11 (0.99 to 1.21) |
+| End to end, acks=1: p99 latency, ms | 2 (2 to 2) | 2 (1 to 2) | 2 (2 to 3) |
+| Broker CPU seconds per million records produced, acks=1 | 19.9 (18.2 to 22.1) | 6.6 (6.1 to 8.6) | 7.6 (7.5 to 9.2) |
+| Start-up to ready, ms | 3,803 (3,633 to 5,125) | 29 (24 to 72) | 35 (26 to 57) |
+| Memory idle, MiB | 346 (344 to 351) | 8 (8 to 8) | 8 (7 to 8) |
+| Memory after the load, MiB | 461 (443 to 480) | 15 (14 to 16) | 15 (15 to 16) |
+| Memory peak, MiB | 480 (474 to 492) | 21 (20 to 21) | 20 (20 to 21) |
+
+| Target (fixed before building) | Wanted | Measured (ratio of medians) | |
+|---|---|---|---|
+| Producer throughput at acks=1, Heartwood / Kafka | at least 0.5 | 1.77 | met |
+| Start-up time, Heartwood / Kafka | under 0.1 | 0.00766 | met |
+| Idle memory, Heartwood / Kafka | under 0.2 | 0.022 | met |
+
+The same data run by run (CPU load of the whole machine in the 30 seconds before the
+session, then records per second):
+
+| Run | Apache Kafka 4.4.0: load before, produce acks=1, consume | Heartwood, --fsync never: load before, produce acks=1, consume | Heartwood, --fsync always: load before, produce acks=1, consume |
+|---|---|---|---|
+| 1 | 19%, 87,192, 119,432 | 26%, 103,391, 239,578 | 26%, 73,828, 216,638 |
+| 2 | 24%, 80,847, 123,716 | 15%, 152,462, 385,060 | 28%, 23,909, 205,846 |
+| 3 | 20%, 100,543, 378,501 | 19%, 174,795, 393,701 | 20%, 69,478, 239,693 |
+| 4 | 15%, 98,697, 368,460 | 15%, 183,655, 359,066 | 16%, 77,292, 392,465 |
+| 5 | 13%, 100,170, 378,501 | 15%, 183,184, 390,168 | 14%, 78,284, 392,003 |
+
+How to read it, and what it does not show:
+
+- **Durability is like for like only between the first two columns.** Kafka by default
+  does not fsync per batch, so it is compared with Heartwood's `--fsync never`. The third
+  column is Heartwood's default, where every acknowledgement waits for an fsync; it is
+  not comparable with the first.
+- **This is a shared Windows laptop, not a benchmark rig, and it was not quiet.** Other
+  work was running on it. The harness wanted a total CPU load of at most 15%
+  before a session and, by a rule fixed in its code beforehand, settled for up to 30%
+  after waiting ten minutes: 9 of the 15 sessions started
+  above 15% (range 13% to 28%, median
+  19%). The run-by-run table shows what that did: most sessions of
+  the first two runs were slower than the later ones, Kafka's consumer by a factor of
+  three and one `--fsync always` producer session likewise. No run was dropped and none
+  was repeated; the medians include them.
+- **The consumer figures are a tie**, not a win: in the three quieter runs Kafka and
+  Heartwood read at the same rate, and the tool, not either broker, is likely the limit.
+- **Kafka's side is not tuned.** Windows is not the platform Kafka is built for, and it
+  ran with the 256 to 512 MiB heap this project uses for it everywhere, not its 1 GiB
+  default. Each session measures `acks=1` first, on a freshly started JVM, which is why
+  Kafka's `acks=all` figure comes out slightly higher than its `acks=1`. Read the ratios
+  as "the same order of magnitude, and on this workload Heartwood is ahead", not as a law.
+- **One partition, one producer, one consumer.** The broker's core is single-threaded;
+  this workload does not ask it to scale across cores, and Kafka's design does. The
+  three-node comparison, a stretch goal, was not attempted.
+- **Download:** Kafka's distribution archive is 135.3 MB (and needs a JVM);
+  the Heartwood binary the benchmark ran is 8.6 MB.
+
+What the numbers led to. The three targets were met by the first measurement, and a
+profile showed the broker using less than half of one core while the Java load tool was
+saturated, so there was nothing to gain on the like-for-like column. The weak spot was
+Heartwood's own default: with `--fsync always` every request of a connection waited for
+its own fsync. Each change below was measured against the build before it, the two
+builds interleaved run by run (5 runs of 500,000 records, median with
+lowest and highest in brackets):
+
+| Change | Verdict | Configuration | acks=1 records/s, before -> after | acks=1 p99 ms, before -> after | Broker CPU s per million records, before -> after |
+|---|---|---|---|---|---|
+| Consecutive Produce requests of a connection go to the core together, so one sync covers several | kept | `--fsync always` | 33,700 (33,256 to 34,158) -> 76,640 (74,660 to 79,352), x2.27 | 992 (985 to 1,057) -> 458 (448 to 489) | 10.9 (10.0 to 12.2) -> 7.5 (6.5 to 8.2) |
+| Consecutive Produce requests of a connection go to the core together, so one sync covers several | kept | `--fsync never` | 152,672 (145,985 to 155,909) -> 162,232 (141,603 to 162,973), x1.06 | 321 (297 to 339) -> 312 (292 to 339) | 5.8 (5.5 to 6.5) -> 6.4 (6.3 to 7.1) |
+
+A second change, one write call per batch of events instead of one per record batch, was written
+because the profile pointed at it (the write call per record batch was about a quarter of the
+broker's CPU time). It has not been measured on a quiet machine, so it is not merged, it is not in
+the build measured here, and no effect is claimed for it.
+
+Not attempted: zero-copy fetch (the consumer test gives no reason to), and the
+three-node comparison.
 
 The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not on the laptop):
 
@@ -229,9 +325,11 @@ records what went wrong during the build and how each problem was found.
   to full fetches); five topic configs are supported and others are rejected.
 - Durability claims are made for Linux. On Windows a directory cannot be synced, so the
   durability of newly created files rests on NTFS behaviour that was not tested.
-- All results so far are from one laptop. There are no performance numbers yet.
+- All results are from one laptop, plus Linux CI where a footnote says so. The
+  performance comparison is one node, one partition, one producer; it says nothing about
+  clusters or many partitions.
 
-The complete list is in `docs/DESIGN.md`, section 13.
+The complete list is in `docs/DESIGN.md`, section 14.
 
 ## Reproducing the results
 
@@ -240,7 +338,9 @@ scripts/test.sh              # fast suite: no Kafka needed (about a minute)
 scripts/fetch-kafka.sh       # the pinned Apache Kafka 4.4.0, checksum verified
 scripts/setup-clients.sh     # the six clients at their pins (conformance/PINS.md)
 scripts/matrix.sh -sweep     # client matrix: Kafka leg, Heartwood leg, summary
-scripts/reports.sh           # protocol, storage-recovery and core reports
+scripts/reports.sh           # protocol, storage-recovery, core and simulator reports
+scripts/cluster.sh           # failover cells and the hard-kill test on three brokers
+scripts/bench.sh             # the head-to-head against Kafka (about an hour, quiet machine)
 scripts/capture.sh           # re-record the real-traffic fixtures
 ```
 

@@ -806,7 +806,10 @@ runs at a time, each run on a fresh data directory; the contenders are interleav
 by run and the order rotates, so drift in the machine's load hits them equally; total
 CPU load is sampled for 30 seconds before every session and recorded, and the harness
 waits for a quiet machine by a rule fixed in the code (measure at or below 15%; after
-ten minutes accept up to 30%; give up after forty). Nothing is deleted during a run.
+ten minutes accept up to 30%; give up after forty). The machine was shared and mostly
+not quiet, so most sessions of the committed run started above 15%; the README prints
+every session next to its load instead of leaving that to the medians. Nothing is
+deleted during a run.
 Durability is like for like: Kafka's default (no fsync per batch) against `--fsync
 never`. Heartwood's own default, `--fsync always`, is measured and reported separately.
 
@@ -835,17 +838,20 @@ and group commit (2.4) never had more than one request to group.
 | Change | Kept? | Effect (median of 5 interleaved runs, before -> after) |
 |---|---|---|
 | **Produce pipelining.** Consecutive Produce requests of a connection are handed to the core together (up to 8 read ahead), so one sync covers several; every other request still waits for its predecessors to be answered, which is Kafka's per-connection ordering promise (section 10). | yes | see the README's optimisation table, generated from `reports/optimisation-pipelining.json` |
-| **One write per batch of events.** `Log.Append` collects record batches in memory and writes them to the segment with a single call at the end of the batch of events. Motivated by the profile (the write call per record batch was a quarter of the broker's CPU). | see the README's table (`reports/optimisation-coalesced-writes.json`) | |
+| **One write per batch of events.** `Log.Append` collects record batches in memory and writes them to the segment with a single call at the end of the batch of events. Motivated by the profile (the write call per record batch was a quarter of the broker's CPU). | no: written on a side branch (`experiment/coalesced-writes`), never merged | not measured on a quiet machine; two attempts were cut short by other work on the laptop and their partial sessions showed nothing either way. It is left out because every piece of evidence in this repository (matrix, chaos test, simulator campaign, head-to-head) was gathered on a build without it, and a change to how the log is written would need all of it again. |
 
-Not attempted, with reasons: zero-copy fetch (`sendfile`), because the consumer test is
-already well ahead of Kafka here and it needs reference counting against retention
-(section 12); replication pipelining and the three-node comparison, which is the stretch
-goal and needs memory this laptop did not have free.
+Not attempted, with reasons: zero-copy fetch (`sendfile`), because the consumer test
+shows no gap to close (in the quiet runs both brokers were read at the same rate, which
+points at the tool) and it needs reference counting against retention (section 12);
+replication pipelining and the three-node comparison, which is the stretch goal: three
+Kafka JVMs beside the load tools on a 16 GB laptop that other work was sharing.
 
 ### 13.4 What the comparison does not show
 
 The comparison is one partition, one producer, one consumer, on a Windows laptop, with
-Kafka confined to a 512 MiB heap. Kafka is built to scale across cores, partitions and
+Kafka confined to a 512 MiB heap. Each session measures `acks=1` first, on a freshly
+started broker, so Kafka's `acks=1` figure includes some of the JVM warming up (its
+`acks=all` figure, taken second, is a few per cent higher). Kafka is built to scale across cores, partitions and
 disks; Heartwood's core is one thread by design (2.3), and this workload never asks for
 more. A fair summary is that a single-threaded, single-file-per-partition broker in Go
 is in the same league as Kafka at small scale and far lighter to start and to keep

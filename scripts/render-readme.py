@@ -101,6 +101,14 @@ values = {
     "CHAOS_DUP": n(hw + "chaos.duplicates"),
     "CHAOS_UNKNOWN": n(hw + "chaos.sends_with_unknown_outcome"),
     "CHAOS_MISSED": n(hw + "chaos.acknowledged_records_not_consumed_by_the_group"),
+    "CP_KILLS": n("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.kills"),
+    "CP_PARTS": n("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.partitions"),
+    "CP_ACKED": n("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.records_acknowledged"),
+    "CP_LOST": n("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.acknowledged_records_lost"),
+    "CP_DUP": n("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.duplicates"),
+    "CP_UNKNOWN": n("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.sends_with_unknown_outcome"),
+    "CP_RUN": str(get("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.meta.ci_run")),
+    "CP_SHA": str(get("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.meta.ci_sha"))[:7],
     "CI_PASSED": n("matrix-ci:summary.passed"),
     "CI_FAILED": n("matrix-ci:summary.failed"),
 }
@@ -141,6 +149,7 @@ for control in ("protocol:round_trip_negative_control.pairs_where_checker_fired"
 
 assert get("sim:campaign.complete") is True, "the README reports a finished campaign"
 assert get(hw + "chaos.status") == "pass", "the README reports a chaos run that passed"
+assert get("chaos-partitions-ci:legs.heartwood.extras.chaos-partitions.status") == "pass"
 assert get("sim:determinism_negative_control.pairs_detected") > 0
 
 # The planted-bug table: one row per bug, detection over all profiles and per profile.
@@ -155,6 +164,128 @@ for bug in get("sim:planted_bugs.bugs"):
     invariants = ", ".join(f"{k} ({fired[k]:,})" for k in sorted(fired)) or "none"
     rows.append(f"| `{bug['planted_bug']}`: {bug['what']} | {bug['seeds_where_an_invariant_fired']:,} of {bug['seeds']:,} runs ({share:.1f}%) | {'; '.join(per)} | {invariants} |")
 values["PLANT_TABLE"] = "\n".join(rows)
+
+# Gate G4: the head-to-head table and the three fixed targets, from reports/bench.json.
+bench = reports["bench"]
+assert bench["complete"] is True, "the README reports a finished benchmark"
+
+
+def stat(key, metric):
+    return bench["results"][key]["stats"][metric]
+
+
+def cell(key, metric, digits=0):
+    s = stat(key, metric)
+    return f"{s['median']:,.{digits}f} ({s['min']:,.{digits}f} to {s['max']:,.{digits}f})"
+
+
+bench_rows = [
+    ("Producer, acks=1: records/s", "produce_acks1_records_per_sec", 0),
+    ("Producer, acks=1: MB/s", "produce_acks1_mb_per_sec", 1),
+    ("Producer, acks=1: p99 latency, ms", "produce_acks1_latency_p99_ms", 0),
+    ("Producer, acks=all: records/s", "produce_acksall_records_per_sec", 0),
+    ("Producer, acks=all: p99 latency, ms", "produce_acksall_latency_p99_ms", 0),
+    ("Consumer: records/s", "consume_records_per_sec", 0),
+    ("End to end, acks=1: average latency, ms", "e2e_latency_avg_ms", 2),
+    ("End to end, acks=1: p99 latency, ms", "e2e_latency_p99_ms", 0),
+    ("Broker CPU seconds per million records produced, acks=1", "produce_acks1_broker_cpu_s_per_million_records", 1),
+    ("Start-up to ready, ms", "startup_ms", 0),
+    ("Memory idle, MiB", "idle_rss_mib", 0),
+    ("Memory after the load, MiB", "loaded_rss_mib", 0),
+    ("Memory peak, MiB", "peak_rss_mib", 0),
+]
+keys = ["kafka", "heartwood", "heartwood_fsync"]
+rows = ["| | " + " | ".join(bench["results"][k]["name"] for k in keys) + " |", "|---|" + "---|" * len(keys)]
+for label, metric, digits in bench_rows:
+    rows.append(f"| {label} | " + " | ".join(cell(k, metric, digits) for k in keys) + " |")
+values["BENCH_TABLE"] = "\n".join(rows)
+values["BENCH_RUNS"] = str(bench["settings"]["runs"])
+values["BENCH_RECORDS"] = f"{bench['settings']['records_per_test']:,}"
+loads = [s["cpu_load_percent_30s_before"] for s in bench["sessions"]]
+quiet = bench["settings"]["quiet_cpu_load_percent"]
+values["BENCH_LOAD_MIN"], values["BENCH_LOAD_MAX"] = f"{min(loads):.0f}", f"{max(loads):.0f}"
+values["BENCH_LOAD_MEDIAN"] = f"{sorted(loads)[len(loads) // 2]:.0f}"
+values["BENCH_QUIET"] = f"{quiet:g}"
+values["BENCH_SESSIONS"] = str(len(loads))
+values["BENCH_LOAD_ABOVE"] = str(sum(1 for x in loads if x > quiet))
+
+# Every session on its own line, so that a slow stretch of the machine is visible
+# rather than folded into a median.
+by_run = {}
+for s in bench["sessions"]:
+    by_run.setdefault(s["run"], {})[s["contender"]] = s
+rows = ["| Run | " + " | ".join(bench["results"][k]["name"] + ": load before, produce acks=1, consume" for k in keys) + " |",
+        "|---|" + "---|" * len(keys)]
+for run in sorted(by_run):
+    cells = []
+    for k in keys:
+        s = by_run[run][k]
+        m = s["metrics"]
+        cells.append(f"{s['cpu_load_percent_30s_before']:.0f}%, {m['produce_acks1_records_per_sec']:,.0f}, {m['consume_records_per_sec']:,.0f}")
+    rows.append(f"| {run} | " + " | ".join(cells) + " |")
+values["BENCH_RUN_TABLE"] = "\n".join(rows)
+
+
+def target(name, ratio, wanted, better):
+    met = ratio >= wanted if better == "at least" else ratio < wanted
+    return f"| {name} | {better} {wanted:g} | {ratio:.3g} | {'met' if met else 'MISSED'} |"
+
+
+thr = stat("heartwood", "produce_acks1_records_per_sec")["median"] / stat("kafka", "produce_acks1_records_per_sec")["median"]
+start = stat("heartwood", "startup_ms")["median"] / stat("kafka", "startup_ms")["median"]
+mem = stat("heartwood", "idle_rss_mib")["median"] / stat("kafka", "idle_rss_mib")["median"]
+values["BENCH_TARGETS"] = "\n".join([
+    "| Target (fixed before building) | Wanted | Measured (ratio of medians) | |", "|---|---|---|---|",
+    target("Producer throughput at acks=1, Heartwood / Kafka", thr, 0.5, "at least"),
+    target("Start-up time, Heartwood / Kafka", start, 0.1, "under"),
+    target("Idle memory, Heartwood / Kafka", mem, 0.2, "under"),
+])
+dl = bench["download"]
+values["DL_KAFKA_MB"] = f"{dl['kafka_tgz_bytes'] / 1e6:,.1f}"
+values["DL_HW_MB"] = f"{dl['heartwood_binary_bytes'] / 1e6:,.1f}"
+
+# The optimisation table: each change measured against the build before it
+# (reports/optimisation-*.json, written by hw-matrix -bench -bench-before). A change
+# whose report is not there has no row; the template says what is unmeasured.
+optimisations = [
+    ("optimisation-pipelining", "Consecutive Produce requests of a connection go to the core together, so one sync covers several", "kept"),
+    ("optimisation-coalesced-writes", "One write call per batch of events instead of one per record batch", "not merged"),
+]
+rows = ["| Change | Verdict | Configuration | acks=1 records/s, before -> after | acks=1 p99 ms, before -> after | Broker CPU s per million records, before -> after |",
+        "|---|---|---|---|---|---|"]
+for name, what, verdict in optimisations:
+    if name not in reports:
+        continue
+    r = reports[name]
+    assert r["complete"] is True, f"{name}: the README reports a finished measurement"
+    for label, before, after in (("`--fsync always`", "before_fsync", "heartwood_fsync"), ("`--fsync never`", "before", "heartwood")):
+        if before not in r["results"]:
+            continue
+        b, a = r["results"][before]["stats"], r["results"][after]["stats"]
+
+        def pair(metric, digits=0):
+            lo = f"{b[metric]['median']:,.{digits}f} ({b[metric]['min']:,.{digits}f} to {b[metric]['max']:,.{digits}f})"
+            hi = f"{a[metric]['median']:,.{digits}f} ({a[metric]['min']:,.{digits}f} to {a[metric]['max']:,.{digits}f})"
+            return f"{lo} -> {hi}"
+
+        change = a["produce_acks1_records_per_sec"]["median"] / b["produce_acks1_records_per_sec"]["median"]
+        rows.append(f"| {what} | {verdict} | {label} | {pair('produce_acks1_records_per_sec')}, x{change:.2f} | "
+                    f"{pair('produce_acks1_latency_p99_ms')} | {pair('produce_acks1_broker_cpu_s_per_million_records', 1)} |")
+values["OPT_TABLE"] = "\n".join(rows)
+if "optimisation-coalesced-writes" in reports:
+    values["OPT_B_NOTE"] = (
+        "The second change came from the profile (the write call per record batch was about a quarter of the\n"
+        "broker's CPU time). Its row is measured against the build that already has the first change. It is\n"
+        "not merged: the build measured everywhere else in this README does not contain it, and\n"
+        "`docs/DESIGN.md`, section 13.3, says why.")
+else:
+    values["OPT_B_NOTE"] = (
+        "A second change, one write call per batch of events instead of one per record batch, was written\n"
+        "because the profile pointed at it (the write call per record batch was about a quarter of the\n"
+        "broker's CPU time). It has not been measured on a quiet machine, so it is not merged, it is not in\n"
+        "the build measured here, and no effect is claimed for it.")
+values["OPT_A_RUNS"] =str(reports["optimisation-pipelining"]["settings"]["runs"])
+values["OPT_A_RECORDS"] = f"{reports['optimisation-pipelining']['settings']['records_per_test']:,}"
 
 matrix_md = (root / "reports" / "MATRIX.md").read_text(encoding="utf-8")
 table = matrix_md[matrix_md.index("| Operation |"):]
