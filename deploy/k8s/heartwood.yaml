@@ -1,0 +1,108 @@
+# A three-node Heartwood cluster on Kubernetes.
+#   kubectl apply -f deploy/k8s/heartwood.yaml
+#
+# Each pod of the StatefulSet has a stable name (heartwood-0, -1, -2) and, through
+# the headless service, a stable DNS name (heartwood-0.heartwood) that it uses both
+# as its client address and as its peer address. The node id is the pod ordinal
+# plus one (HEARTWOOD_NODE_ID=auto). The cluster list is fixed: changing
+# `replicas` is not supported (docs/DESIGN.md 6.1).
+#
+# The image is heartwood:dev, built from the Dockerfile in the repository root and
+# loaded into the cluster (with kind: kind load docker-image heartwood:dev).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heartwood
+  labels: {app.kubernetes.io/name: heartwood}
+spec:
+  clusterIP: None
+  # Peers must find each other before any of them is ready: readiness needs a
+  # quorum, and a quorum needs the peers' addresses.
+  publishNotReadyAddresses: true
+  selector: {app.kubernetes.io/name: heartwood}
+  ports:
+    - {name: kafka, port: 9092}
+    - {name: peer, port: 9192}
+    - {name: admin, port: 9644}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: heartwood
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: heartwood}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: heartwood
+  labels: {app.kubernetes.io/name: heartwood}
+spec:
+  serviceName: heartwood
+  replicas: 3
+  # All pods start together at first (one alone can never be ready: no quorum).
+  # Rolling updates still replace one pod at a time and wait for it to be ready.
+  podManagementPolicy: Parallel
+  updateStrategy: {type: RollingUpdate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: heartwood}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: heartwood}
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: heartwood
+          image: heartwood:dev
+          imagePullPolicy: IfNotPresent
+          args: ["start"]
+          env:
+            - {name: HEARTWOOD_NODE_ID, value: "auto"}
+            - name: HEARTWOOD_CLUSTER
+              value: "1=heartwood-0.heartwood:9092/heartwood-0.heartwood:9192,2=heartwood-1.heartwood:9092/heartwood-1.heartwood:9192,3=heartwood-2.heartwood:9092/heartwood-2.heartwood:9192"
+            - {name: HEARTWOOD_LISTEN, value: "0.0.0.0:9092"}
+            - {name: HEARTWOOD_PEER_LISTEN, value: "0.0.0.0:9192"}
+            - {name: HEARTWOOD_ADMIN, value: "0.0.0.0:9644"}
+            # The advertised address comes from this node's entry in HEARTWOOD_CLUSTER.
+            - {name: HEARTWOOD_ADVERTISE, value: ""}
+            - {name: HEARTWOOD_DATA, value: /var/lib/heartwood}
+          ports:
+            - {name: kafka, containerPort: 9092}
+            - {name: peer, containerPort: 9192}
+            - {name: admin, containerPort: 9644}
+          # Recovery of a large log can take a while; until it is done the admin
+          # listener is not up, so liveness waits for the startup probe.
+          startupProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 2
+            failureThreshold: 150
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 10
+            failureThreshold: 6
+          # Ready: every Raft group on this node has a known leader. A restarted pod
+          # is not ready until it has heard from them, which is what the rolling
+          # update waits for before it restarts the next one.
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 2
+            failureThreshold: 2
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/heartwood}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}

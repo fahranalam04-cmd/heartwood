@@ -1,0 +1,29 @@
+# The client of the Kubernetes rolling-restart test (scripts/ci-k8s-rolling.sh).
+# hw-smoke produces with acks=all and consumes in a group while it watches every
+# broker's start time; once all three have been restarted and are ready again it
+# stops and checks, with an independent read, that no acknowledged record was lost
+# or duplicated. Its verdict is the REPORT line of its log.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hw-rolling
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1500
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: hw-rolling}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: hw-smoke
+          image: hw-smoke:dev
+          imagePullPolicy: IfNotPresent
+          args:
+            - rolling
+            - -bootstrap=heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092
+            - -admin=http://heartwood-0.heartwood:9644,http://heartwood-1.heartwood:9644,http://heartwood-2.heartwood:9644
+            - -topic=hw-rolling
+            - -rate=100
+            - -settle=20s
+            - -max-duration=15m
