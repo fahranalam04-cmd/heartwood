@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "command": "scripts/quickstart.sh",
+    "date": "2026-12-08T05:29:55Z",
+    "git_commit": "99b05776f26b523140cba9316baaf965342fbc23",
+    "git_dirty": true,
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "cpus": 16,
+    "os": "windows/amd64",
+    "ci_run": "",
+    "ci_sha": "",
+    "written_by": "scripts/report.py",
+    "kafka_tools": "Apache Kafka 4.4.0",
+    "java": "java version \"19.0.2\" 2023-01-17"
+  },
+  "extracted": {
+    "blocks": 3,
+    "commands": 14,
+    "kafka_tools": [
+      "kafka-console-consumer.sh",
+      "kafka-console-producer.sh",
+      "kafka-consumer-groups.sh",
+      "kafka-topics.sh"
+    ],
+    "port_offset": 10000,
+    "kafka_launchers": "bin/windows/*.bat"
+  },
+  "passed": true,
+  "seconds": 50
+}

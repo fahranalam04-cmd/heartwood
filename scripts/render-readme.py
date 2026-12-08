@@ -113,6 +113,30 @@ values = {
     "CI_FAILED": n("matrix-ci:summary.failed"),
 }
 
+# Milestone 5: the rolling-restart rehearsal, the browser build, the quickstart run.
+roll = "rolling-local:rolling.facts."
+values.update({
+    "ROLL_ACKED": n(roll + "records_acknowledged"),
+    "ROLL_LOST": n(roll + "acknowledged_records_lost"),
+    "ROLL_DUP": n(roll + "duplicates"),
+    "ROLL_UNKNOWN": n(roll + "sends_with_unknown_outcome"),
+    "ROLL_GAP": n(roll + "longest_gap_between_acks_ms"),
+    "ROLL_RESTARTED": str(sum(1 for b in get(roll + "brokers") if b["restarted"])),
+    "ROLL_SMOKE": n("rolling-local:smoke.facts.records_consumed_by_group"),
+    "WASM_MB": f"{get('wasm:wasm_bytes') / 1e6:.1f}",
+    "WASM_GZ_MB": f"{get('wasm:wasm_gzip_bytes') / 1e6:.1f}",
+    "WASM_RUNS": str(len(get("wasm:native_vs_wasm.runs"))),
+    "WASM_SAME": str(get("wasm:native_vs_wasm.runs_same")),
+    "QS_COMMANDS": str(get("quickstart:extracted.commands")),
+    "QS_SECONDS": str(get("quickstart:seconds")),
+    "QS_COMMIT": str(get("quickstart:meta.git_commit"))[:7],
+})
+assert get("rolling-local:passed") is True and get(roll + "acknowledged_records_lost") == 0
+assert get("rolling-local:rolling.status") == "pass" and get("rolling-local:smoke.status") == "pass"
+assert get("rolling-local:smoke.facts.duplicates") == 0 and get("rolling-local:smoke.facts.missing") == 0
+assert get("wasm:native_vs_wasm.runs_different") == 0, "the README says every browser-build run matched"
+assert get("quickstart:passed") is True, "the README says the quickstart ran"
+
 # This milestone's scope, from the matrix definition itself.
 definition = json.loads((root / "matrix" / "matrix.json").read_text(encoding="utf-8"))
 na = {(x["client"], x["operation"]) for x in definition["not_applicable"]}

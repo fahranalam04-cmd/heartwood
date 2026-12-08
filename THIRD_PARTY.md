@@ -21,6 +21,11 @@ library. The items below are inputs, test tools and test clients.
 | kafka-python | 3.0.13 | Apache-2.0 | matrix client |
 | python-snappy, cramjam, lz4, zstandard | see `matrix/clients/kafkapython/requirements.txt` | BSD, MIT, BSD, BSD-3-Clause (as their package metadata states) | codec libraries kafka-python delegates to |
 | KafkaJS | 2.2.4 | MIT | matrix client |
+| `wasm_exec.js` from the Go distribution | the Go toolchain that builds the simulator (1.27.4 here) | BSD-3-Clause (the Go licence) | copied unmodified into `web/dist/` by `scripts/wasm.sh` (not committed); the JavaScript glue that runs the simulator's WebAssembly build |
+| `golang` container image | `1.27.4-bookworm` | BSD-3-Clause (Go); Debian packages under their own licences | build stages of the `Dockerfile`; nothing from it is in the final images except the compiled binaries |
+| `gcr.io/distroless/static-debian13:nonroot` container image | as published | Apache-2.0 (distroless); Debian packages under their own licences | base of both final images: CA certificates, time-zone data and a non-root user, no shell |
+| franz-go (in `hw-smoke`, the CI test client image) | see `matrix/go.mod` | BSD-3-Clause | the `smoke` target of the `Dockerfile` (`matrix/smoke`) |
+| kind, kubectl, Docker, Docker Compose | as installed on GitHub's `ubuntu-24.04` runner | Apache-2.0 | the CI jobs only |
 
 No code was copied from another Kafka-protocol implementation. Design influences are
 cited where they apply in `docs/DESIGN.md`.

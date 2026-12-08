@@ -5,8 +5,9 @@ A Kafka-compatible message broker written from scratch in Go, built around a
 deterministic, event-driven core. Unmodified Kafka clients and Apache Kafka's own
 command-line tools are the judge of whether it works.
 
-**How this was built.** Heartwood was built by its owner directing AI coding agents; the
-code was not typed by hand. What stands behind it is outside verification, not trust in
+**How this was built.** Heartwood was built by its owner directing AI coding agents
+(Anthropic's Claude, through Claude Code; the commits say so); the code was not typed by
+hand. What stands behind it is outside verification, not trust in
 the author: every client test must pass against real Apache Kafka before it counts
 against Heartwood; the wire codec is generated from Apache Kafka's own message
 definitions and checked against bytes recorded from real clients talking to real Kafka;
@@ -14,16 +15,18 @@ Kafka's own `kafka-dump-log` reads the files Heartwood writes; and each correctn
 checker (codec round trip, storage recovery, crash durability, determinism, exactly-once
 produce, committed offsets) has a deliberately broken variant that it is shown to catch.
 
-**Status: milestone 4 of 5.** A broker that runs alone or as a cluster: every partition
-and the cluster's metadata are replicated with Raft, a produce with `acks=all` is
-answered once a quorum holds it durably, and clients fail over by themselves when a
+**Status: all five milestones built.** A broker that runs alone or as a cluster: every
+partition and the cluster's metadata are replicated with Raft, a produce with `acks=all`
+is answered once a quorum holds it durably, and clients fail over by themselves when a
 leader dies. Idempotent produce, long-poll fetch, consumer groups with durable committed
 offsets, topic create, describe and delete, offset lookup. A deterministic simulator runs
-whole clusters under injected faults, with a checker and planted bugs. A single node has
-been measured against a single Apache Kafka node with Kafka's own performance tools.
-Not yet: metrics, console, container images (milestone 5). Transactions are a stretch
-goal. The broker advertises only what it implements, so
-a client finds out in the handshake.
+whole clusters under injected faults, with a checker and planted bugs, and runs in the
+browser too. A single node has been measured against a single Apache Kafka node with
+Kafka's own performance tools. Prometheus metrics, health and readiness endpoints, a web
+console, a container image, a compose file and Kubernetes manifests; the jobs that test
+the last three run in CI and had not produced a result when this was written (see
+[Operating it](#operating-it)). Transactions are not implemented. The broker advertises
+only what it implements, so a client finds out in the handshake.
 
 ## Quickstart (about a minute)
 
@@ -118,6 +121,9 @@ down, none of them is a performance claim.
 | **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | 30 kills, 43,954 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome; the group consumed all but 0 of the acknowledged records [18] |
 | ... the same with real network partitions (Linux CI, on request): nodes cut off from each other with iptables while clients still reach them | 10 kills and 10 partitions, 43,063 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome [19] |
 | Determinism of the core | 40 seeds x 500 steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in 20 of 20 seeds [10] |
+| **Rolling restart, rehearsed (gate G5)**: three brokers on the laptop, each stopped and restarted in turn, the next only once `/readyz` says the last is ready, under the CI jobs' franz-go client (`acks=all`, idempotent, consuming in a group) | all 3 restarted; 2,509 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome, longest wait between two acknowledgements 3,916 ms; then the compose job's smoke test: 300 records produced and consumed in a group, each exactly once. Local processes, not Kubernetes: the Kubernetes version runs in CI [20] |
+| **The simulator in the browser (gate G6)**: the same Go code built for WebAssembly, driven through its JavaScript API under Node | 9 of 9 scripted runs (manual crashes, partitions, stalled clocks, slow disks, a planted bug; two of them whole profile runs whose hashes were pinned before the browser build existed) give the same result for every call as the native build; 6.9 MB, 1.8 MB gzipped [21] |
+| The quickstart above, run by a script that takes the commands from this file | 14 commands, one node then three, all succeeded in 50 s on a fresh clone at `99b0577` [22] |
 
 1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 47417676368 at commit `1597e7f`, in which 105 cells passed on both brokers and 0 failed.
 2. `reports/matrix.json`, `legs.heartwood.extras.version-sweep` and `legs.kafka.extras.version-sweep`.
@@ -138,6 +144,9 @@ down, none of them is a performance claim.
 17. `reports/sim.json`, `determinism` and `determinism_negative_control`.
 18. `reports/matrix.json`, `legs.heartwood.extras.chaos`.
 19. `reports/chaos-partitions-ci.json`, `legs.heartwood.extras.chaos-partitions`: the artifact of CI run 47466541841 at commit `08a9008` (`scripts/chaos-partitions.sh`, the `chaos-partitions` job). It cannot run on the Windows development machine; this one run is all the evidence there is for it.
+20. `reports/rolling-local.json`, `rolling.facts` and `smoke.facts` (`scripts/rolling-local.sh`). On Windows a plain kill ends the process without a clean shutdown, which is harsher than the SIGTERM a Kubernetes rolling restart sends.
+21. `reports/wasm.json`: `native_vs_wasm.runs_same`, `native_vs_wasm.runs`, `wasm_bytes`, `wasm_gzip_bytes` (`scripts/wasm.sh`; the scenarios are `web/test/scenarios.json`).
+22. `reports/quickstart.json`: `extracted.commands`, `seconds`, `meta.git_commit` (`scripts/quickstart.sh`). On the laptop every port was moved up by 10000 (it keeps 9092 and 9093 for other work) and Kafka's tools ran through their Windows launchers (`bin/windows/*.bat`); the CI job runs the commands exactly as written.
 
 Planted bugs: how often a checker invariant fired over the first 500 seeds of
 each profile (the same seeds the campaign uses), and which invariants. A run that only
@@ -295,10 +304,42 @@ The matrix as it stands (`pass (CI)`: the Kafka leg was proven in Linux CI, not 
 What the broker serves is in [`protocol/SUPPORTED.md`](protocol/SUPPORTED.md), generated
 from the handler table.
 
+## Operating it
+
+- **`--admin host:port`** serves, over plain HTTP with no authentication (bind it to a
+  private address): `/metrics` in Prometheus text format (requests and a latency
+  histogram per API, bytes in and out, connections, per Raft group log size, offsets, high
+  watermark, term and leader, per consumer group members, committed offsets and lag);
+  `/healthz` (the process is alive and its loop answers); `/readyz` (every Raft group on
+  the node has a known leader, the signal a rolling restart waits for); and the console at
+  `/`, embedded in the binary with no build step: topics, partition leaders and replicas,
+  high watermarks, consumer groups and lag, a live tail and a produce form.
+- **Logs** are structured (`--log-format text|json`, `--log-level`), each line with the
+  node id; the container image logs JSON.
+- **Containers**: `Dockerfile` (distroless, non-root, no shell; `heartwood probe` is the
+  health check), `deploy/compose.yaml` (three nodes), `deploy/k8s/heartwood.yaml`
+  (StatefulSet with stable identities, a headless service, startup, liveness and
+  readiness probes, a disruption budget). See [In containers](#in-containers).
+- **CI jobs, on every push** (`.github/workflows/ci.yml`), each printing versions and, on
+  failure, pod descriptions and broker logs, and uploading a JSON report: `image` builds
+  and runs the image; `compose` runs the three-node cluster with the franz-go smoke client
+  inside its network (produce, then consume in a group); `kubernetes` restarts the
+  StatefulSet on kind under an `acks=all` producer and checks no acknowledged record was
+  lost; `quickstart` runs this README's quickstart; `wasm` checks the browser build.
+  **None of the container jobs had run when this README was rendered**: the development
+  laptop has no Docker, and the first push is their first execution. What exists so far
+  is the local rehearsal in the table above [20].
+- **The simulator in the browser**: `scripts/wasm.sh` builds it into `web/dist`, then
+  serve `web/` (`python -m http.server -d web 8000`) and open
+  `http://localhost:8000/?seed=7&profile=manual-3`. Step or run virtual time, crash nodes
+  (losing or tearing unsynced writes), cut the network, stall a clock, slow a disk, switch
+  on a planted bug, and ask for the verdict, which names the broken invariant and the
+  events that led to it. The API is in [`web/API.md`](web/API.md).
+
 ## How it is put together
 
 ```
-            real clients                     simulator (milestone 3)
+     real clients, admin HTTP, console          simulator (native or WebAssembly)
                  |                                   |
    internal/server (sockets, files, clock)    seeded virtual world
                  \                                   /
@@ -326,18 +367,26 @@ from the handler table.
   partition's own log as the Raft log: entries are the record batches, and a new leader's
   no-op is a zero-width epoch marker, so offsets stay exactly what Kafka's would be.
 - **The simulator** (`internal/sim`) runs N cores on N simulated disks from one seed, and
-  is held to the same no-clock, no-goroutine, no-map-order rules as the core.
+  is held to the same no-clock, no-goroutine, no-map-order rules as the core. A session
+  driven by hand is a pure function of its seed and the list of calls that changed it, so
+  the browser build can be checked against the native one call by call.
+- **The admin listener** reads the core without locks: an HTTP handler posts a closure to
+  the loop that owns the core, which runs it between two events.
 - **Groups and offsets** are records in `__consumer_offsets`, in Kafka's own formats, and
   the idempotent producer's memory is derived from the partition log itself, so both
   survive a restart for the same reason the records do.
 
-[`docs/DESIGN.md`](docs/DESIGN.md) is the full design, including the parts not built yet
-(metrics, the console, the browser build). [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
-records what went wrong during the build and how each problem was found.
+[`docs/DESIGN.md`](docs/DESIGN.md) is the full design. [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
+records what went wrong during the build and how each problem was found, and
+[`docs/INTERVIEW_NOTES.md`](docs/INTERVIEW_NOTES.md) answers the questions an interviewer
+would ask, from the code.
 
 ## Limits, stated plainly
 
-- No transactions yet.
+- No transactions.
+- The container image, compose file and Kubernetes manifests had not been run anywhere
+  when this was written (no Docker on the development laptop); their CI jobs are their
+  first test. The admin listener and console have no authentication.
 - A cluster's node list is fixed when it is first started, and every partition is
   replicated on every node: a topic asked for with a smaller replication factor gets the
   cluster size (and says so), a larger one is refused. No reassignment.
@@ -375,7 +424,13 @@ scripts/reports.sh           # protocol, storage-recovery, core and simulator re
 scripts/cluster.sh           # failover cells and the hard-kill test on three brokers
 scripts/bench.sh             # the head-to-head against Kafka (about an hour, quiet machine)
 scripts/capture.sh           # re-record the real-traffic fixtures
+scripts/rolling-local.sh     # rolling restart of three local brokers under hw-smoke
+scripts/quickstart.sh        # the quickstart commands of this README, taken from it
+scripts/wasm.sh              # browser build of the simulator, checked against the native one
 ```
+
+`scripts/ci-image.sh`, `scripts/ci-compose-smoke.sh` and `scripts/ci-k8s-rolling.sh` are
+the container jobs; they need Docker (and kind and kubectl for the last).
 
 Large downloads go under `$HEARTWOOD_DATA` (default `.data/`, git-ignored).
 
