@@ -28,12 +28,13 @@ const (
 )
 
 type clusterNode struct {
-	id      int32
-	addr    string
-	ip      string
-	proc    *proc
-	logFile *os.File
-	launch  func() error
+	id       int32
+	addr     string // client address
+	peerAddr string // the second port it listens on: Heartwood's peer port, Kafka's controller port
+	ip       string
+	proc     *proc
+	logFile  *os.File
+	launch   func() error
 }
 
 type cluster struct {
@@ -74,6 +75,17 @@ func (c *cluster) stop() {
 	for _, n := range c.nodes {
 		n.kill()
 	}
+}
+
+// checkPortsFree checks every port of every node once, before the first launch
+// (not on restarts after a kill).
+func (c *cluster) checkPortsFree() error {
+	for _, n := range c.nodes {
+		if err := checkPortsFree(n.addr, n.peerAddr); err != nil {
+			return fmt.Errorf("%s node %d: %w", c.name, n.id, err)
+		}
+	}
+	return nil
 }
 
 func (c *cluster) client(opts ...kgo.Opt) (*kgo.Client, error) {
@@ -149,7 +161,8 @@ func startHeartwoodCluster(ctx context.Context, bin, runDir string, spread bool)
 		list = append(list, fmt.Sprintf("%d=%s:%d/%s:%d", i+1, nodeIP(i, spread), hwClusterPort+i, nodeIP(i, spread), hwClusterPort+10+i))
 	}
 	for i := 0; i < clusterNodes; i++ {
-		n := &clusterNode{id: int32(i + 1), addr: fmt.Sprintf("%s:%d", nodeIP(i, spread), hwClusterPort+i), ip: nodeIP(i, spread)}
+		n := &clusterNode{id: int32(i + 1), addr: fmt.Sprintf("%s:%d", nodeIP(i, spread), hwClusterPort+i), ip: nodeIP(i, spread),
+			peerAddr: fmt.Sprintf("%s:%d", nodeIP(i, spread), hwClusterPort+10+i)}
 		dir := filepath.Join(runDir, fmt.Sprintf("heartwood-%d", i+1))
 		n.launch = func() error {
 			cmd := exec.Command(bin, "start", "--node-id", strconv.Itoa(int(n.id)), "--listen", n.addr, "--cluster", strings.Join(list, ","),
@@ -169,9 +182,13 @@ func startHeartwoodCluster(ctx context.Context, bin, runDir string, spread bool)
 				return err
 			}
 			n.proc, n.logFile = pr, lf
+			pr.logs, pr.ports = []string{lf.Name()}, []string{n.addr, n.peerAddr}
 			return waitPort(ctx, pr, n.addr, 20*time.Second)
 		}
 		c.nodes = append(c.nodes, n)
+	}
+	if err := c.checkPortsFree(); err != nil {
+		return nil, err
 	}
 	for _, n := range c.nodes {
 		if err := n.launch(); err != nil {
@@ -199,7 +216,7 @@ func startKafkaCluster(ctx context.Context, data, runDir string) (*cluster, erro
 	rand.Read(id[:])
 	clusterID := base64.RawURLEncoding.EncodeToString(id[:])
 	for i := 0; i < clusterNodes; i++ {
-		n := &clusterNode{id: int32(i + 1), addr: fmt.Sprintf("127.0.0.1:%d", kafkaClusterPort+i)}
+		n := &clusterNode{id: int32(i + 1), addr: fmt.Sprintf("127.0.0.1:%d", kafkaClusterPort+i), peerAddr: fmt.Sprintf("127.0.0.1:%d", kafkaClusterPort+10+i)}
 		logDir := filepath.Join(runDir, fmt.Sprintf("kafka-%d-logs", i+1))
 		os.MkdirAll(logDir, 0o755)
 		props := fmt.Sprintf(`process.roles=broker,controller
@@ -250,9 +267,13 @@ log.segment.bytes=1073741824
 				return err
 			}
 			n.proc, n.logFile = pr, lf
+			pr.logs, pr.ports = []string{lf.Name(), filepath.Join(logDir, "server.log")}, []string{n.addr, n.peerAddr}
 			return nil // a node of a quorum only opens its broker port once the quorum exists
 		}
 		c.nodes = append(c.nodes, n)
+	}
+	if err := c.checkPortsFree(); err != nil {
+		return nil, err
 	}
 	for _, n := range c.nodes {
 		if err := n.launch(); err != nil {
@@ -495,8 +516,10 @@ func clusterLeg(ctx context.Context, target, data, runDir, bin, repo string, def
 		}
 	}
 	if err != nil {
-		cleanup()
+		// The run directory holds the nodes' logs: keep it (CI uploads its logs when
+		// the job fails). The error itself already carries their last lines.
 		fmt.Fprintln(os.Stderr, "hw-matrix:", err)
+		fmt.Fprintln(os.Stderr, "hw-matrix: run directory kept:", runDir)
 		return 2
 	}
 	leg := rep.Legs[target]

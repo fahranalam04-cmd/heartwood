@@ -63,6 +63,10 @@ type proc struct {
 	cmd  *exec.Cmd
 	done chan struct{}
 	err  error
+	// What startupDiag shows if the process dies before it is up: the logs it
+	// writes and the addresses it listens on.
+	logs  []string
+	ports []string
 }
 
 func startProc(cmd *exec.Cmd) (*proc, error) {
@@ -80,6 +84,15 @@ func (p *proc) kill() {
 	}
 	p.cmd.Process.Kill()
 	<-p.done
+}
+
+// loopbackAddrs turns ports into 127.0.0.1 addresses.
+func loopbackAddrs(ports ...int) []string {
+	var out []string
+	for _, p := range ports {
+		out = append(out, fmt.Sprintf("127.0.0.1:%d", p))
+	}
+	return out
 }
 
 func exeName(n string) string {
@@ -171,6 +184,10 @@ log.retention.ms=-1
 log.retention.bytes=-1
 log.segment.bytes=1073741824
 `, kafkaCtrlPort, kafkaClientPort, kafkaInternalPort, kafkaRefPort, proxyPort, filepath.ToSlash(dataDir))
+	kafkaAddrs := loopbackAddrs(kafkaCtrlPort, kafkaClientPort, kafkaInternalPort, kafkaRefPort, proxyPort)
+	if err := checkPortsFree(kafkaAddrs...); err != nil {
+		return nil, err
+	}
 	propsPath := filepath.Join(runDir, "server.properties")
 	if err := os.WriteFile(propsPath, []byte(props), 0o644); err != nil {
 		return nil, err
@@ -205,6 +222,8 @@ log.segment.bytes=1073741824
 			return err
 		}
 		b.proc, b.logFile = pr, lf
+		pr.logs = []string{lf.Name(), filepath.Join(logDir, "server.log")}
+		pr.ports = kafkaAddrs
 		return waitPort(ctx, pr, fmt.Sprintf("127.0.0.1:%d", kafkaRefPort), 90*time.Second)
 	}
 	if err := launch(); err != nil {
@@ -234,6 +253,9 @@ func startHeartwood(ctx context.Context, bin, runDir string, rec *recorder) (*br
 	// legs. Heartwood has one listener, so the runner's own reader is told the
 	// advertised address as well and its traffic also passes through.
 	b := &broker{name: "heartwood", nodeID: 1, bootstrap: front, refAddr: addr}
+	if err := checkPortsFree(addr, front); err != nil {
+		return nil, err
+	}
 	launch := func() error {
 		cmd := exec.Command(bin, "start", "--listen", addr, "--advertise", front,
 			"--group-initial-rebalance-delay-ms", "0", "--data", filepath.Join(runDir, "heartwood-data"))
@@ -248,6 +270,7 @@ func startHeartwood(ctx context.Context, bin, runDir string, rec *recorder) (*br
 			return err
 		}
 		b.proc, b.logFile = pr, lf
+		pr.logs, pr.ports = []string{lf.Name()}, []string{addr}
 		return waitPort(ctx, pr, addr, 20*time.Second)
 	}
 	if err := launch(); err != nil {
@@ -274,7 +297,7 @@ func waitPort(ctx context.Context, p *proc, addr string, limit time.Duration) er
 	for time.Now().Before(deadline) {
 		select {
 		case <-p.done:
-			return fmt.Errorf("process exited during start-up: %v", p.err)
+			return fmt.Errorf("process exited during start-up: %v%s", p.err, startupDiag(p))
 		case <-ctx.Done():
 			return ctx.Err()
 		default:
@@ -286,7 +309,7 @@ func waitPort(ctx context.Context, p *proc, addr string, limit time.Duration) er
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return fmt.Errorf("%s did not open within %v", addr, limit)
+	return fmt.Errorf("%s did not open within %v%s", addr, limit, startupDiag(p))
 }
 
 func fileSize(path string) int64 {

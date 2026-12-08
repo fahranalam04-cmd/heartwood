@@ -109,6 +109,26 @@ jobs:
           path: |
             reports/matrix-ci.json
             reports/MATRIX.md
+      - name: Upload the brokers' logs when the job failed
+        # The runner keeps a run directory when a broker or a cluster fails to start
+        # (and the error it prints already ends with the logs' last lines). Logs and
+        # configuration only: Kafka's and Heartwood's segment files are also named
+        # *.log, so the data directories are excluded by name.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matrix-run-logs
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            .data/runs/**/*.log
+            .data/runs/**/*.properties
+            !.data/runs/**/kafka-data/**
+            !.data/runs/**/kafka-*-data/**
+            !.data/runs/**/heartwood-data/**
+            !.data/runs/**/heartwood-[0-9]/**
+            !.data/runs/**/captures/**
 
   chaos-partitions:
     # Gate G3's Linux variant of the chaos test: hard kills and real network

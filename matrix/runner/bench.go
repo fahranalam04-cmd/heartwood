@@ -158,6 +158,7 @@ func benchLaunch(cmd *exec.Cmd, logPath string) (*proc, *os.File, error) {
 		lf.Close()
 		return nil, nil, err
 	}
+	pr.logs = []string{logPath}
 	return pr, lf, nil
 }
 
@@ -334,7 +335,7 @@ func benchOne(ctx context.Context, data string, c *benchContender, dir string, r
 		}
 		select {
 		case <-pr.done:
-			return fmt.Errorf("the broker process exited during start-up")
+			return fmt.Errorf("the broker process exited during start-up: %v%s", pr.err, startupDiag(pr))
 		case <-time.After(2 * time.Millisecond):
 		}
 	}
