@@ -45,7 +45,8 @@ nothing to deploy it to. Locally, after `scripts/wasm.sh`:
 Pull a broker's plug, drag a broker away to cut its links, stall a clock, slow a disk, or
 add loss, duplicates and delay; plant one of the simulator's bugs and press **Finish and
 judge**. Four guided scenarios each plant a bug (or none) and break the cluster at set
-moments, and the verdict links every flag to its moment on the timeline. The address bar
+moments, and each flag the verdict lists (a few per broken invariant) has a button that
+rewinds the cluster to that moment. The address bar
 carries the seed, the planted bug and every input, so a copied link replays the same run,
 and the hash shown is the one `cmd/simreplay` prints for the same inputs natively.
 `scripts/web-e2e.sh` checks that in a headless browser: it plays each scenario and a

@@ -441,7 +441,7 @@ async function scenarioStep() {
 function setCaption(html, sc = app.scenario) {
   const el = $("caption");
   if (!html) {
-    html = `This is a live three-broker cluster, simulated in your browser. <b>Click a broker</b> to crash it, restart it or stop its clock; <b>pull its plug</b> out by dragging; <b>drag a broker away</b> to cut it off. Plant a bug on the right, then press <b>Finish and judge</b>.`;
+    html = `This is a live three-broker cluster, simulated in your browser. <b>Click a broker</b> to crash it, restart it or stop its clock; <b>pull its plug</b> out by dragging; <b>drag a broker away</b> to cut it off. Plant a bug under <b>Break it</b>, then press <b>Finish and judge</b>.`;
     sc = null;
   }
   const dots = sc ? `<div class="steps" aria-hidden="true">${sc.def.steps.map((_, i) => `<i class="${i < sc.step ? "done" : ""}"></i>`).join("")}</div>` : "";
