@@ -1,0 +1,88 @@
+{
+  "meta": {
+    "command": "scripts/rolling-local.sh -report reports/rolling-local.json",
+    "date": "2026-12-08T05:00:10Z",
+    "git_commit": "72c281f8bb4f0e3b2d3aadda5abc08bd727d7661",
+    "git_dirty": false,
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "cpus": 16,
+    "os": "windows/amd64",
+    "ci_run": "",
+    "ci_sha": "",
+    "written_by": "scripts/report.py",
+    "setup": "three heartwood processes on one machine; each in turn killed (on Windows: terminated without a clean shutdown), restarted and waited for until ready"
+  },
+  "rolling": {
+    "mode": "rolling",
+    "status": "pass",
+    "started": "2026-12-08T04:59:23.3535689Z",
+    "seconds": 35.8719083,
+    "facts": {
+      "acknowledged_records_lost": 0,
+      "acknowledged_records_not_consumed_by_group": 0,
+      "acks_per_10s": [
+        825,
+        1082,
+        602
+      ],
+      "bootstrap": "127.0.0.1:19092,127.0.0.1:19093,127.0.0.1:19094",
+      "brokers": [
+        {
+          "url": "http://127.0.0.1:19644",
+          "start_times_seen": [
+            1796705963.289,
+            1796705980.642
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 2
+        },
+        {
+          "url": "http://127.0.0.1:19645",
+          "start_times_seen": [
+            1796705963.289,
+            1796705983.182
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 2
+        },
+        {
+          "url": "http://127.0.0.1:19646",
+          "start_times_seen": [
+            1796705963.289,
+            1796705986.757
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 2
+        }
+      ],
+      "duplicates": 0,
+      "longest_gap_between_acks_ms": 3916,
+      "produce_seconds": 27.3056355,
+      "records_acknowledged": 2509,
+      "records_in_topic": 2509,
+      "records_sent": 2509,
+      "sends_with_unknown_outcome": 0,
+      "topic": "hw-rolling-1796705963"
+    }
+  },
+  "smoke": {
+    "mode": "smoke",
+    "status": "pass",
+    "started": "2026-12-08T04:59:59.7966234Z",
+    "seconds": 10.0539251,
+    "facts": {
+      "bootstrap": "127.0.0.1:19092,127.0.0.1:19093,127.0.0.1:19094",
+      "committed_offsets_sum": 300,
+      "duplicates": 0,
+      "missing": 0,
+      "records_acknowledged": 300,
+      "records_consumed_by_group": 300,
+      "topic": "hw-smoke-1796705999"
+    }
+  },
+  "passed": true
+}
