@@ -8,8 +8,13 @@ import (
 
 // golden pins what the simulator does for a few seeds of every profile: the hash
 // over every event delivered, every output produced and every disk byte, and the
-// event count. It was recorded at commit ee3399a, the code the committed campaign
-// report (reports/sim.json) describes. Instrumentation added afterwards (the
+// event count. It was recorded at commit ee3399a. The committed campaign report
+// (reports/sim.json) names a1444f0 in its meta block because it was made there; the two
+// commits run the same simulation (`git diff a1444f0 ee3399a` is empty for internal/core,
+// internal/sim, internal/storage, internal/record and kmsg: the five commits between
+// them touched reports, docs, scripts and the benchmark harness), so these hashes
+// describe the code that report measured.
+// Instrumentation added afterwards (the
 // browser build's trace, manual faults) must leave every run of the campaign
 // exactly as it was, or that report would no longer describe the code; this test
 // is what says so. A deliberate change of behaviour updates the table and reruns
