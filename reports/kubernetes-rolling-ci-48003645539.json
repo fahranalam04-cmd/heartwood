@@ -1,0 +1,79 @@
+{
+  "meta": {
+    "command": "scripts/ci-k8s-rolling.sh",
+    "date": "2026-12-08T06:40:01Z",
+    "git_commit": "22c8f294838632fa62578aa19dd2d8a118fafa32",
+    "git_dirty": false,
+    "go": "go1.27.4",
+    "machine": "Intel(R) Xeon(R) 6975P-C, 2 logical CPUs, 8 GB RAM, Linux",
+    "cpus": 2,
+    "os": "linux/x86_64",
+    "ci_run": "48003645539",
+    "ci_sha": "22c8f294838632fa62578aa19dd2d8a118fafa32",
+    "written_by": "scripts/report.py",
+    "kind": "kind v0.33.0 go1.26.7 linux/amd64",
+    "kubernetes": "v1.37.0"
+  },
+  "passed": true,
+  "last_step": "the client's verdict",
+  "job": "succeeded",
+  "rolling": {
+    "mode": "rolling",
+    "status": "pass",
+    "started": "2026-12-08T06:38:54.431870321Z",
+    "seconds": 63.70730913,
+    "facts": {
+      "acknowledged_records_lost": 0,
+      "acknowledged_records_not_consumed_by_group": 0,
+      "acks_per_10s": [
+        998,
+        1000,
+        1001,
+        695,
+        1305,
+        766
+      ],
+      "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+      "brokers": [
+        {
+          "url": "http://heartwood-0.heartwood:9644",
+          "start_times_seen": [
+            1796711930.728,
+            1796711976.386
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 1
+        },
+        {
+          "url": "http://heartwood-1.heartwood:9644",
+          "start_times_seen": [
+            1796711930.715,
+            1796711965.371
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 1
+        },
+        {
+          "url": "http://heartwood-2.heartwood:9644",
+          "start_times_seen": [
+            1796711931.649,
+            1796711961.346
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 1
+        }
+      ],
+      "duplicates": 0,
+      "longest_gap_between_acks_ms": 37,
+      "produce_seconds": 58.672808276,
+      "records_acknowledged": 5765,
+      "records_in_topic": 5765,
+      "records_sent": 5765,
+      "sends_with_unknown_outcome": 0,
+      "topic": "hw-rolling"
+    }
+  }
+}

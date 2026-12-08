@@ -23,9 +23,10 @@ offsets, topic create, describe and delete, offset lookup. A deterministic simul
 whole clusters under injected faults, with a checker and planted bugs, and runs in the
 browser too. A single node has been measured against a single Apache Kafka node with
 Kafka's own performance tools. Prometheus metrics, health and readiness endpoints, a web
-console, a container image, a compose file and Kubernetes manifests; the jobs that test
-the last three run in CI and had not produced a result when this was written (see
-[Operating it](#operating-it)). Transactions are not implemented. The broker advertises
+console, a container image, a compose file and Kubernetes manifests, each exercised in
+Linux CI (a rolling restart on a single-node kind cluster, not a production Kubernetes
+cluster; one of its 4 runs stalled acknowledgements for over a minute: see
+[Limits](#limits-stated-plainly)). Transactions are not implemented. The broker advertises
 only what it implements, so a client finds out in the handshake.
 
 ## Live demo
@@ -130,7 +131,7 @@ down, none of them is a performance claim.
 
 | What | Result |
 |---|---|
-| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **105 passed**: 93 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 12 against Heartwood here and against both brokers in Linux CI run 47417676368 (topic deletion, which Kafka cannot do on Windows, and any failover cell whose three-broker Kafka leg was not run on the laptop this time); 0 waiting for CI evidence; 0 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
+| **Client matrix (gate G1)**: 6 unmodified clients x 18 operations = 108 cells | **105 passed**: 93 against both Apache Kafka 4.4.0 and Heartwood on the development laptop, and 12 against Heartwood here and against both brokers in Linux CI run 48009512786 (topic deletion, which Kafka cannot do on Windows, and any failover cell whose three-broker Kafka leg was not run on the laptop this time); 0 waiting for CI evidence; 0 not attempted yet (later milestones); 3 not applicable; 0 failed [1] |
 | Every advertised version of the main APIs, exercised by franz-go pinned to that version | 84 of 84 (API, version) pairs pass against Heartwood and 78 against Kafka (the other 6 are DeleteTopics, Linux CI only); on both, the proxy confirmed the pinned version on the wire [2] |
 | Connected clients across a hard kill and restart of the broker | a franz-go group consumer and idempotent producer stay connected through it: 300 records acknowledged, consumed and in the log exactly once, on Kafka and on Heartwood [11] |
 | Negative control of the retry test: same dropped responses, idempotence switched off | the checker reports duplicates on Kafka and on Heartwood, as it must [12] |
@@ -147,13 +148,16 @@ down, none of them is a performance claim.
 | ... its negative controls: seven bugs planted behind test-only flags, same seeds | see the table below [16] |
 | Determinism of whole clusters | 400 (profile, seed) pairs each run twice, 6,041,103 events per pass: 0 differing; the planted map-order dependence is noticed in 400 of 400 [17] |
 | **Real processes (gate G3)**: three Heartwood brokers on the laptop, hard-killed and restarted one at a time under a franz-go producer (`acks=all`, idempotent) and consumer group | 30 kills, 43,954 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome; the group consumed all but 0 of the acknowledged records [18] |
-| ... the same with real network partitions (Linux CI, on request): nodes cut off from each other with iptables while clients still reach them | 10 kills and 10 partitions, 43,063 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome [19] |
+| ... the same with real network partitions (Linux CI, on request): nodes cut off from each other with iptables while clients still reach them | 10 kills and 10 partitions, 45,310 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome [19] |
 | Determinism of the core | 40 seeds x 500 steps, each run twice: identical outputs and disk bytes; a planted map-order dependence is caught in 20 of 20 seeds [10] |
-| **Rolling restart, rehearsed (gate G5)**: three brokers on the laptop, each stopped and restarted in turn, the next only once `/readyz` says the last is ready, under the CI jobs' franz-go client (`acks=all`, idempotent, consuming in a group) | all 3 restarted; 2,509 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome, longest wait between two acknowledgements 3,916 ms; then the compose job's smoke test: 300 records produced and consumed in a group, each exactly once. Local processes, not Kubernetes: the Kubernetes version runs in CI [20] |
-| **The simulator in the browser (gate G6)**: the same Go code built for WebAssembly, driven through its JavaScript API under Node | 9 of 9 scripted runs (manual crashes, partitions, stalled clocks, slow disks, a planted bug; two of them whole profile runs whose hashes were pinned before the browser build existed) give the same result for every call as the native build; 6.9 MB, 1.8 MB gzipped [21] |
-| The quickstart above, run by a script that takes the commands from this file | 14 commands, one node then three, all succeeded in 39 s on a fresh clone at `2d4252c` [22] |
+| **Rolling restart, rehearsed (gate G5)**: three brokers on the laptop, each stopped and restarted in turn, the next only once `/readyz` says the last is ready, under the CI jobs' franz-go client (`acks=all`, idempotent, consuming in a group) | all 3 restarted; 2,509 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome, longest wait between two acknowledgements 3,916 ms; then the compose job's smoke test: 300 records produced and consumed in a group, each exactly once. Local processes, not Kubernetes: the Kubernetes version is three rows down [20] |
+| Container image (Linux CI): the `Dockerfile` built and run alone | 13.0 MB, runs as user `65532:65532` (non-root); 7 of 7 checks passed: version, user, Docker health check healthy, `/readyz`, `/healthz`, `heartwood_ready 1` in `/metrics`, the console page [23] |
+| Compose (Linux CI): three brokers from `deploy/compose.yaml`, the franz-go smoke client inside their network | 1,000 records acknowledged, 1,000 consumed in a group, 0 missing, 0 duplicates; 12 of 12 Raft groups had a leader [24] |
+| **Rolling restart on Kubernetes (Linux CI)**: the 3-replica StatefulSet of `deploy/k8s/heartwood.yaml` on a single-node kind cluster (Kubernetes v1.37.0) inside a 2-CPU CI runner; `kubectl rollout restart`, each pod replaced only once the previous one passed `/readyz`, under the same franz-go client running in a pod (`acks=all`, idempotent, consuming in a group, 100 records/s) | all 3 pods replaced; 5,212 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome, longest wait between two acknowledgements 1,812 ms. Over all 4 recorded runs of this job: 0 lost, 0 duplicates, but in one of them acknowledgements stopped for 73,211 ms while the pods were replaced (a real stall, cause unknown; see the limits) [25] |
+| **The simulator in the browser (gate G6)**: the same Go code built for WebAssembly, driven through its JavaScript API under Node | 9 of 9 scripted runs (manual crashes, partitions, stalled clocks, slow disks, a planted bug; two of them whole profile runs whose hashes were pinned before the browser build existed) give the same result for every call as the native build; 6.9 MB, 1.8 MB gzipped. On Linux in CI: 9 of 9 the same [21] |
+| The quickstart above, run by a script that takes the commands from this file | 14 commands, one node then three, all succeeded in 39 s on a fresh clone at `2d4252c`; on Linux in CI, exactly as written: 14 commands in 46 s [22] |
 
-1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 47417676368 at commit `1597e7f`, in which 105 cells passed on both brokers and 0 failed.
+1. `reports/matrix.json`, `summary`; per-cell status in `cells`; the table is `reports/MATRIX.md`; every cell that is not a pass is listed with its reason in `conformance/skips.json`. The Linux CI evidence is `reports/matrix-ci.json`, the artifact of workflow run 48009512786 at commit `420a2a7`, in which 105 cells passed on both brokers and 0 failed.
 2. `reports/matrix.json`, `legs.heartwood.extras.version-sweep` and `legs.kafka.extras.version-sweep`.
 3. `reports/matrix.json`, `legs.heartwood.extras.kafka-dump-log`.
 4. `reports/protocol.json`, `round_trip` and `round_trip_negative_control`.
@@ -171,10 +175,13 @@ down, none of them is a performance claim.
 16. `reports/sim.json`, `planted_bugs`.
 17. `reports/sim.json`, `determinism` and `determinism_negative_control`.
 18. `reports/matrix.json`, `legs.heartwood.extras.chaos`.
-19. `reports/chaos-partitions-ci.json`, `legs.heartwood.extras.chaos-partitions`: the artifact of CI run 47466541841 at commit `08a9008` (`scripts/chaos-partitions.sh`, the `chaos-partitions` job). It cannot run on the Windows development machine; this one run is all the evidence there is for it.
+19. `reports/chaos-partitions-ci.json`, `legs.heartwood.extras.chaos-partitions`: the artifact of CI run 48009512786 at commit `420a2a7` (`scripts/chaos-partitions.sh`, the `chaos-partitions` job). It cannot run on the Windows development machine. The job has run twice, both times on request, and passed both times; the committed report is the later run, and the earlier one (run 47466541841 at `08a9008`) is in the history of this file. Two runs are all the evidence there is for it.
 20. `reports/rolling-local.json`, `rolling.facts` and `smoke.facts` (`scripts/rolling-local.sh`). On Windows a plain kill ends the process without a clean shutdown, which is harsher than the SIGTERM a Kubernetes rolling restart sends.
-21. `reports/wasm.json`: `native_vs_wasm.runs_same`, `native_vs_wasm.runs`, `wasm_bytes`, `wasm_gzip_bytes` (`scripts/wasm.sh`; the scenarios are `web/test/scenarios.json`).
-22. `reports/quickstart.json`: `extracted.commands`, `seconds`, `meta.git_commit` (`scripts/quickstart.sh`). On the laptop every port was moved up by 10000 (it keeps 9092 and 9093 for other work) and Kafka's tools ran through their Windows launchers (`bin/windows/*.bat`); the CI job runs the commands exactly as written.
+21. `reports/wasm.json`: `native_vs_wasm.runs_same`, `native_vs_wasm.runs`, `wasm_bytes`, `wasm_gzip_bytes` (`scripts/wasm.sh`; the scenarios are `web/test/scenarios.json`). Linux: `reports/wasm-ci.json`, the same keys, from the `wasm` job of CI run 48009512786.
+22. `reports/quickstart.json`: `extracted.commands`, `seconds`, `meta.git_commit` (`scripts/quickstart.sh`). On the laptop every port was moved up by 10000 (it keeps 9092 and 9093 for other work) and Kafka's tools ran through their Windows launchers (`bin/windows/*.bat`); the CI job runs the commands exactly as written. Linux: `reports/quickstart-ci.json`, `extracted.commands` and `seconds`, from the `quickstart` job of CI run 48009512786 at `420a2a7`.
+23. `reports/image-ci.json`: `image_bytes`, `image_user`, `checks` (`scripts/ci-image.sh`, the `image` job of CI run 48009512786 at `420a2a7`).
+24. `reports/compose-ci.json`: `smoke.facts` and `raft_leaders` / `raft_groups` (`scripts/ci-compose-smoke.sh`, the `compose` job of the same run).
+25. `reports/kubernetes-rolling-ci.json`, `rolling.facts` (`scripts/ci-k8s-rolling.sh`, the `kubernetes` job of the same run; the client is `hw-smoke rolling`, `matrix/smoke/main.go`, started by `deploy/k8s/rolling-test-job.yaml`). The client decides the verdict: every acknowledged record must be in the log exactly once, read back independently at the end. It does not bound the gap between acknowledgements, which is how the stalled run passed. `kubectl rollout restart` replaces the pods with the same image, so this is a restart, not a version upgrade, and kind runs every "node" in one container on one machine. The job has run 4 times, each recorded as `reports/kubernetes-rolling-ci*.json`; the stalled one is `reports/kubernetes-rolling-ci-47996516515.json` (run 47996516515 at `dcd4420`, the job's first execution): `longest_gap_between_acks_ms` 73,211, `acks_per_10s` [999, 999, 834, 0, 0, 0, 0, 0, 0, 0, 7,770], all 10,602 records eventually acknowledged. The other runs' longest gaps: 1,812, 37, 50 ms.
 
 Planted bugs: how often a checker invariant fired over the first 500 seeds of
 each profile (the same seeds the campaign uses), and which invariants. A run that only
@@ -354,9 +361,10 @@ from the handler table.
   inside its network (produce, then consume in a group); `kubernetes` restarts the
   StatefulSet on kind under an `acks=all` producer and checks no acknowledged record was
   lost; `quickstart` runs this README's quickstart; `wasm` checks the browser build.
-  **None of the container jobs had run when this README was rendered**: the development
-  laptop has no Docker, and the first push is their first execution. What exists so far
-  is the local rehearsal in the table above [20].
+  The development laptop has no Docker, so CI is the only place the container jobs have
+  run. They have passed on every run so far (their results are in the table above, from
+  run 48009512786 [22-25]), which is a handful of runs on GitHub's `ubuntu` runners, not
+  operation in production.
 - **The simulator in the browser**: `scripts/wasm.sh` builds it into `web/dist`, then
   serve `web/` (`python -m http.server -d web 8000`) and open the plain test page,
   `http://localhost:8000/lab.html?seed=7&profile=manual-3` (the [live demo](#live-demo)
@@ -413,9 +421,22 @@ would ask, from the code.
 ## Limits, stated plainly
 
 - No transactions.
-- The container image, compose file and Kubernetes manifests had not been run anywhere
-  when this was written (no Docker on the development laptop); their CI jobs are their
-  first test. The admin listener and console have no authentication.
+- **A rolling restart on Kubernetes can stall producers for over a minute.** In one of
+  the 4 recorded runs of the `kubernetes` job, no record was acknowledged for
+  73,211 ms after the third pod was replaced, although the client kept sending;
+  in the job's log Kubernetes itself reports all three pods not ready (`/readyz` failing)
+  for about 70 s over the same stretch, so the brokers, not the client's bookkeeping,
+  were unavailable. Nothing was lost and nothing duplicated, and the test passed, because
+  it checks loss and duplicates and does not bound the gap. The cause is not known: the
+  pods' logs are only kept when the job fails. This is not a zero-downtime rolling
+  restart; see `docs/BUILD_NOTES.md`, entry 26 [25].
+- The container image, compose file and Kubernetes manifests have run only in GitHub
+  Actions (no Docker on the development laptop), on a single-node kind cluster for
+  Kubernetes. The admin listener and console have no authentication.
+- The `matrix` job's three-broker step failed in three runs with a broker (Kafka's node
+  2, and once Heartwood's node 2 as well) exiting during start-up; the cause was never
+  captured, the changes made since are a guess at it, and three green runs since are not
+  proof it is gone (`docs/BUILD_NOTES.md`, entry 25).
 - A cluster's node list is fixed when it is first started, and every partition is
   replicated on every node: a topic asked for with a smaller replication factor gets the
   cluster size (and says so), a larger one is refused. No reassignment.

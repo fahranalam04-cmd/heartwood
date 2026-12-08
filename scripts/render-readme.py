@@ -137,6 +137,60 @@ assert get("rolling-local:smoke.facts.duplicates") == 0 and get("rolling-local:s
 assert get("wasm:native_vs_wasm.runs_different") == 0, "the README says every browser-build run matched"
 assert get("quickstart:passed") is True, "the README says the quickstart ran"
 
+# Milestone 5 in Linux CI: the container image, compose, Kubernetes, the quickstart as
+# written and the browser build, each the artifact of one workflow run (reports/*-ci.json).
+k8s = "kubernetes-rolling-ci:rolling.facts."
+values.update({
+    "IMG_MB": f"{get('image-ci:image_bytes') / 1e6:.1f}",
+    "IMG_USER": get("image-ci:image_user"),
+    "IMG_CHECKS": str(len(get("image-ci:checks"))),
+    "COMPOSE_ACKED": n("compose-ci:smoke.facts.records_acknowledged"),
+    "COMPOSE_CONSUMED": n("compose-ci:smoke.facts.records_consumed_by_group"),
+    "COMPOSE_LEADERS": n("compose-ci:raft_leaders"),
+    "COMPOSE_GROUPS": n("compose-ci:raft_groups"),
+    "K8S_REPLICAS": str(len(get(k8s + "brokers"))),
+    "K8S_RESTARTED": str(sum(1 for b in get(k8s + "brokers") if b["restarted"])),
+    "K8S_ACKED": n(k8s + "records_acknowledged"),
+    "K8S_LOST": n(k8s + "acknowledged_records_lost"),
+    "K8S_DUP": n(k8s + "duplicates"),
+    "K8S_UNKNOWN": n(k8s + "sends_with_unknown_outcome"),
+    "K8S_GAP": n(k8s + "longest_gap_between_acks_ms"),
+    "K8S_KUBE": get("kubernetes-rolling-ci:meta.kubernetes"),
+    "QS_CI_COMMANDS": str(get("quickstart-ci:extracted.commands")),
+    "QS_CI_SECONDS": str(get("quickstart-ci:seconds")),
+    "WASM_CI_SAME": str(get("wasm-ci:native_vs_wasm.runs_same")),
+    "WASM_CI_RUNS": str(len(get("wasm-ci:native_vs_wasm.runs"))),
+    "M5_RUN": str(get("kubernetes-rolling-ci:meta.ci_run")),
+    "M5_SHA": str(get("kubernetes-rolling-ci:meta.ci_sha"))[:7],
+})
+for name in ("image-ci", "compose-ci", "kubernetes-rolling-ci", "quickstart-ci", "wasm-ci"):
+    assert get(name + ":meta.ci_run") == values["M5_RUN"], f"{name}: the README says one workflow run made these reports"
+assert get("image-ci:passed") is True and get("image-ci:image_user").startswith("65532"), "the README says the image ran as a non-root user"
+assert get("compose-ci:passed") is True and get("compose-ci:smoke.facts.duplicates") == 0 and get("compose-ci:smoke.facts.missing") == 0
+assert get("compose-ci:raft_leaders") == get("compose-ci:raft_groups")
+assert get("quickstart-ci:passed") is True and get("wasm-ci:native_vs_wasm.runs_different") == 0
+# Every recorded run of the Kubernetes job (reports/kubernetes-rolling-ci*.json): all
+# passed and lost nothing, and the README names the longest stall of acknowledgements
+# among them, whichever run it was in.
+k8s_runs = sorted(k for k in reports if k.startswith("kubernetes-rolling-ci"))
+for name in k8s_runs:
+    f = reports[name]["rolling"]["facts"]
+    assert reports[name]["passed"] is True and f["acknowledged_records_lost"] == 0 and f["duplicates"] == 0, name
+    assert f["sends_with_unknown_outcome"] == 0 and f["acknowledged_records_not_consumed_by_group"] == 0, name
+stall = max(k8s_runs, key=lambda k: reports[k]["rolling"]["facts"]["longest_gap_between_acks_ms"])
+sf = reports[stall]["rolling"]["facts"]
+values.update({
+    "K8S_RUNS": str(len(k8s_runs)),
+    "STALL_REPORT": stall,
+    "STALL_RUN": str(reports[stall]["meta"]["ci_run"]),
+    "STALL_SHA": str(reports[stall]["meta"]["ci_sha"])[:7],
+    "STALL_GAP_MS": f"{sf['longest_gap_between_acks_ms']:,}",
+    "STALL_ACKED": f"{sf['records_acknowledged']:,}",
+    "STALL_BUCKETS": ", ".join(f"{b:,}" for b in sf["acks_per_10s"]),
+    "OTHER_GAPS": ", ".join(f"{reports[k]['rolling']['facts']['longest_gap_between_acks_ms']:,}"
+                            for k in k8s_runs if k != stall),
+})
+
 # This milestone's scope, from the matrix definition itself.
 definition = json.loads((root / "matrix" / "matrix.json").read_text(encoding="utf-8"))
 na = {(x["client"], x["operation"]) for x in definition["not_applicable"]}

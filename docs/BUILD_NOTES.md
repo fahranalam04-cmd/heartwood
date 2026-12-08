@@ -389,3 +389,73 @@ resumes from the sessions already in its report (`-bench-budget-minutes`,
 `-bench-resume`). The committed `reports/bench.json` was made before that, in one
 piece; nine of its fifteen sessions started above the 15% load bar, and the README
 prints each session beside its load rather than hiding that in a median.
+
+## Milestone 5 in CI
+
+**25. A broker in the three-broker step died at start-up three times, and why is still unknown.**
+The `matrix` job's three-broker step failed in three CI runs in a row: run 47573844850 at
+`ee3399a`, then run 47996516515 at `dcd4420`, attempts 1 and 2. Each time a cluster's
+node 2 exited before opening its port: Kafka's node 2 in all three, and in attempt 1 of
+the second run Heartwood's node 2 as well. All the job printed was "process exited
+during start-up: exit status 1" and the path of a run directory that the runner then
+deleted and CI never uploaded. So the one piece of evidence that mattered, the dead
+broker's own log, was thrown away, three times.
+
+Two changes followed. The first was to make the next failure readable: `22c8f29` makes
+a start-up failure quote the tail of each log the broker wrote (and its error lines,
+`bfe2f9e`), probe every port before a start and report a busy one by address, and keep
+the run directory, which the job now uploads when it fails. The second was a guess:
+the runner's fixed ports (39092 to 39611) sat inside Linux's ephemeral range (32768 to
+60999), where the kernel may hand the same port to an outgoing connection, and a broker
+that then binds it exits. Only node 2's ports were even, and Linux tries even ports
+first for `connect()`. That fits the pattern; it was never confirmed. `c49fc1c` moved
+every fixed port to 29xxx, and `ports_test.go` fails if one returns to the range.
+
+Since then the step has passed three times: run 48003645539 at `22c8f29` (diagnostics,
+but still the old ports), and runs 48006616289 and 48009512786 at `420a2a7` (new ports).
+The pass on the old ports is the awkward part: it means the failure was intermittent
+before the move too, so three green runs cannot show the move fixed anything. The root
+cause is unconfirmed. What has changed is that a recurrence will now name its own
+cause in the job's output.
+
+**26. The rolling restart on Kubernetes passed while producers waited 73 seconds.**
+The `kubernetes` job (`scripts/ci-k8s-rolling.sh`) replaces the three pods of the
+StatefulSet on a single-node kind cluster, one at a time and each only after the
+previous one passes `/readyz`, while `hw-smoke rolling` (`matrix/smoke/main.go`)
+produces at 100 records/s with `acks=all` and consumes in a group. It passes when every
+acknowledged record is in the log exactly once. It has run four times and passed four
+times, 0 lost and 0 duplicates each time (`reports/kubernetes-rolling-ci*.json`). In
+its first run (47996516515 at `dcd4420`) the acknowledgements per 10 seconds were
+`[999, 999, 834, 0, 0, 0, 0, 0, 0, 0, 7770]`, and `longest_gap_between_acks_ms` was
+73,211 (`reports/kubernetes-rolling-ci-47996516515.json`).
+
+Was that the brokers or the way the client counts? The client sends on a ticker with
+asynchronous `Produce` calls and stamps each record when its acknowledgement callback
+runs, so a gap in the buckets is a gap in acknowledgements, not in sending:
+`records_sent` is 10,602, about 106 s of ticks, so it kept sending through the gap, and
+the 7,770 in the last bucket is the backlog being acknowledged once things moved again.
+Two observations say the brokers were the ones stalled. First, the client's own watch
+loop only stops once every broker answers `/readyz`; its `produce_seconds` was 107 where
+the other runs' were 53 to 60, while `/metrics` answered throughout (`polls_unreachable`
+is 1 per broker). Second, and independent of the client, Kubernetes said so: in the
+job's log (job 147248580782), `kubectl rollout status` printed "Waiting for 3 pods to be
+ready..." at 05:46:41, right after the third pod was replaced, and "Waiting for 2 pods"
+only at 05:47:50. For about 70 s no pod passed `/readyz`, which means some Raft group
+on every node had no known leader. In the three later runs the longest gaps were 37,
+50 and 1,812 ms and `rollout status` never waited for more than one pod.
+
+What cannot be concluded: why. The pods' logs are only printed when the job fails, and
+this run passed. The broker code is the same in all four runs (`git diff dcd4420
+420a2a7` is empty for `internal`, `cmd`, `deploy`, `Dockerfile` and `matrix/smoke`), and
+the pods were replaced about 4 s apart in the clean runs too, so neither a code change
+nor the pace of the rollout explains it. Hypotheses, none tested: a replaced pod gets a
+new IP while the cluster DNS may still answer with the old one for a while, and a peer
+link (`internal/server/peers.go`, `peerSend`) only notices a dead connection when a
+write to it fails. The report has no time series for the consumer, so whether
+consuming stalled too is not known. Nor do I know how often this happens: once in four.
+
+So the test is weaker than its name: it would pass a minute-long outage. What it does
+show is that a stall of 73 s lost and duplicated nothing. The README states the stall
+among its limits and makes no zero-downtime claim. Next steps, not done: keep the pods'
+logs on success too, add a bound on the gap (or at least report it as a failure past
+some threshold), and put a consumer time series in the report.

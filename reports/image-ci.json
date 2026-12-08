@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "command": "scripts/ci-image.sh",
+    "date": "2026-12-08T07:20:23Z",
+    "git_commit": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "git_dirty": false,
+    "go": "go1.27.4",
+    "machine": "AMD EPYC 9V74 80-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
+    "cpus": 2,
+    "os": "linux/x86_64",
+    "ci_run": "48009512786",
+    "ci_sha": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "written_by": "scripts/report.py",
+    "docker": "28.0.4"
+  },
+  "passed": true,
+  "last_step": "every check",
+  "image_bytes": 12975455,
+  "hw_smoke_image_bytes": 13057375,
+  "image_user": "65532:65532",
+  "checks": [
+    "version",
+    "user 65532",
+    "healthcheck healthy",
+    "/readyz",
+    "/healthz",
+    "/metrics heartwood_ready 1",
+    "console page"
+  ]
+}
