@@ -29,13 +29,19 @@ a client finds out in the handshake.
 Needs Go 1.27 or newer. Nothing else: the broker has no dependencies outside the standard
 library.
 
+<!-- quickstart: terminal -->
 ```sh
 go build -o heartwood ./cmd/heartwood
-./heartwood start --listen 127.0.0.1:9092 --data ./heartwood-data
+./heartwood start --listen 127.0.0.1:9092 --admin 127.0.0.1:9644 --data ./heartwood-data
 ```
 
-Then, from another terminal, with any Kafka client or with Kafka's own tools:
+The web console is at http://127.0.0.1:9644/ (topics, partition leaders and replicas,
+high watermarks, consumer groups and their lag, a live tail and a produce form), with
+Prometheus metrics at `/metrics` and health and readiness at `/healthz` and `/readyz`.
+Then, from another terminal, with any Kafka client or with Kafka's own tools (the
+`bin/` directory of an Apache Kafka download):
 
+<!-- quickstart: run -->
 ```sh
 kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --create --topic demo --partitions 3
 kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --describe --topic demo
@@ -46,20 +52,42 @@ kafka-consumer-groups.sh --bootstrap-server 127.0.0.1:9092 --describe --group de
 ```
 
 A three-node cluster is the same binary started three times with the same `--cluster`
-list (each entry is `id=client-address/peer-address`):
+list (each entry is `id=client-address/peer-address`). Stop the single broker first
+(Ctrl-C), then:
 
+<!-- quickstart: stop -->
+<!-- quickstart: run -->
 ```sh
 C="1=127.0.0.1:9092/127.0.0.1:9192,2=127.0.0.1:9093/127.0.0.1:9193,3=127.0.0.1:9094/127.0.0.1:9194"
-./heartwood start --node-id 1 --listen 127.0.0.1:9092 --cluster "$C" --data ./data-1 &
-./heartwood start --node-id 2 --listen 127.0.0.1:9093 --cluster "$C" --data ./data-2 &
-./heartwood start --node-id 3 --listen 127.0.0.1:9094 --cluster "$C" --data ./data-3 &
+./heartwood start --node-id 1 --listen 127.0.0.1:9092 --cluster "$C" --admin 127.0.0.1:9644 --data ./data-1 &
+./heartwood start --node-id 2 --listen 127.0.0.1:9093 --cluster "$C" --admin 127.0.0.1:9645 --data ./data-2 &
+./heartwood start --node-id 3 --listen 127.0.0.1:9094 --cluster "$C" --admin 127.0.0.1:9646 --data ./data-3 &
+until ./heartwood probe http://127.0.0.1:9644/readyz 2>/dev/null; do sleep 1; done
 kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --create --topic demo3 --partitions 3 --replication-factor 3
+kafka-topics.sh --bootstrap-server 127.0.0.1:9093 --describe --topic demo3
 ```
 
-Kill any one of the three and clients carry on; start it again and it catches up.
+Kill any one of the three and clients carry on; start it again and it catches up. The
+console of any node shows every partition's leader and replicas.
 
 `heartwood start --help` lists every option; `heartwood api-versions` prints what it
-serves.
+serves. `scripts/quickstart.sh` runs the commands of this section, taken from this file,
+and a CI job runs it on every push.
+
+### In containers
+
+```sh
+docker build -t heartwood:dev .
+docker run --rm -p 9092:9092 -p 9644:9644 heartwood:dev           # one node
+docker compose -f deploy/compose.yaml up -d --wait                 # three nodes
+kubectl apply -f deploy/k8s/heartwood.yaml                         # three pods (StatefulSet)
+```
+
+The image is one static binary on a distroless base, running as an unprivileged user.
+In the compose file and on Kubernetes the brokers advertise their service names, so
+clients run inside the same network (as the CI jobs' test client does). Kubernetes
+derives each node's id from its pod's ordinal; readiness (`/readyz`) means every Raft
+group on the node has a known leader, which is what a rolling restart waits for.
 
 ## Results so far
 

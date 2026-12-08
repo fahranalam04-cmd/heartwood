@@ -8,6 +8,10 @@
 
 # local data: downloaded Kafka, client environments, run scratch (see scripts/)
 /.data/
+# what the README quickstart creates in the checkout
+/heartwood
+/heartwood-data/
+/data-[123]/
 node_modules/
 .venv/
 __pycache__/
