@@ -373,10 +373,9 @@ would ask, from the code.
   @STALL_AFTER_KEPT@ of @STALL_AFTER_REPS@ of the fixed one, and a laptop test that
   reproduces the stall. The client now fails a run in which acknowledgements stop for more
   than @GAP_BOUND_S@ s. Still no zero-downtime claim: replacing a leader's pod costs an
-  election and the client's metadata refresh, and since the fix the rollout rarely waits
-  (@STALL_AFTER_SLOW_STEPS@ of @STALL_AFTER_STEPS@ steps took 10 s or more, against
-  @STALL_BEFORE_SLOW_STEPS@ of @STALL_BEFORE_STEPS@ before), so two such losses can fall into one gap: the
-  longest gap in the fixed build's runs, @STALL_AFTER_MAX_GAP_MS@ ms, held two, against
+  election and the client's metadata refresh, and a client can spend franz-go's 10 s dial
+  timeout on the replaced pod's dead address: the longest gap in the fixed build's runs,
+  @STALL_AFTER_MAX_GAP_MS@ ms, was one leader loss whose timing matches that, against
   @STALL_BEFORE_MAX_GAP_MS@ ms before the fix [25] [26].
 - The container image, compose file and Kubernetes manifests have run only in GitHub
   Actions (no Docker on the development laptop), on a single-node kind cluster for

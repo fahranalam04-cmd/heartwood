@@ -526,21 +526,25 @@ fix the laptop test passed 13 of 13 runs.
 *After* (run 48020001555, the fixed build `38fbe41`, 8 repetitions,
 `reports/kubernetes-stall-after-48020001555.json`): no link was kept past its peer's
 close (`evidence.reps_with_a_link_kept_over_1s_after_its_peer_closed` 0, against 14 of
-15 before), no record lost or duplicated, and the rollout no longer waits: every pod was
-deleted 3.6 to 4.7 s after the one before (`evidence.reps[*].seconds_between_replacements`;
-before, 10 of 30 such steps took 10 s or more, up to 68.3 s). One thing got worse, and it follows from that pace: the longest gap
-was 10.2 s (repetition 1; the others 0.1 to 6.5 s), against 5.3 s before. Its
-`broker_events_around_gap` show two leader losses in it: heartwood-1, which led all three
-`hw-rolling` partitions, exited at 08:32:23.84; node 3 had won all three by 25.43;
-heartwood-0 exited at 27.83, 4 s after the first, before the client was back; and acks
-resumed at 34.08 (`replacements_in_gap` 2). Before the fix the dead link held the rollout
-back long enough that two losses never fell into one gap. Why the client needed until
-34.08, with every partition led from 25.43, is inferred: the last moment DNS still gave
-heartwood-1's old address was 24.008, 10.07 s before, and franz-go gives up a dial after
-10 s; node 3's own dial to that address at about 24.05 failed with `i/o timeout`, so the
-address was a black hole by then. The client logs no dials, so this is a match of
-timings, not an observation. No link went down for lack of pings (`no ping from the peer`
-appears in none of the logs), so the new idle limit did not cause it.
+15 before), no record lost or duplicated, and the rollout no longer waits on a dead link:
+every pod was deleted 3.7 to 4.7 s after the one before
+(`evidence.reps[*].seconds_between_replacements`; before, 10 of 30 such steps took 10 s
+or more, up to 68.3 s). One number got worse: the longest gap was 10.2 s (repetition 1;
+the others 0.1 to 6.5 s), against 5.3 s before. Its `broker_events_around_gap`:
+heartwood-1, which led all three `hw-rolling` partitions, exited at 08:32:23.84, and
+node 3 had won all three by 25.43; heartwood-0 was replaced at 27.83
+(`replacements_in_gap` 2) but led none of them, and no `hw-rolling` election follows. So
+it was one leader loss, and a client that stayed stuck 8.7 s after every partition had a
+leader. Why, is inferred: the last moment DNS still gave heartwood-1's old address was
+24.008, 10.07 s before acks resumed at 34.08, and franz-go v1.22.3 gives up a dial after
+10 s (`dialTimeout: 10 * time.Second` in its `pkg/kgo/config.go`; hw-smoke keeps the
+default); node 3's own dial to that address at about 24.05 failed with `i/o timeout`, so
+the address was a black hole by then. The client logs no dials, so this is a match of
+timings, not an observation. Nothing in it depends on the fix: the unfixed build is as
+exposed to a client dial into a dead address, and 1 of 16 fixed repetitions against 0 of
+15 unfixed says little either way. (The message of `b1ebefc` calls this gap two leader
+losses; it was one.) No link went down for lack of pings (`no ping from the peer` appears
+in none of the logs), so the new idle limit did not cause it.
 
 A second run of the fixed build, made after the bound below was set (run 48045460715,
 8 repetitions, `reports/kubernetes-stall-after-48045460715.json`, broker unchanged since
@@ -555,22 +559,28 @@ counted to the end of producing, exceeds `-max-gap`; the Job sets 20 s. One lead
 costs the client at most about 11 s: up to 2 s before a follower stands (the election
 timeout is drawn between 1 and 2 s), up to 2 s more for one split vote, up to 1 s for a
 link to a replaced peer to be noticed and redialled, and up to 5 s before franz-go
-refreshes metadata (`MetadataMinAge`) plus about 1 s of retry backoff; a dial into a dead
-address, 10 s, falls inside that. Since the rollout now moves every 4 s, a second loss can
-land before the client is back, which adds the time between the two losses: at most
-4.7 s in 31 of the 32 steps seen after the fix, so 15.7 s, and 20 s leaves a quarter on
-top for a 2-CPU runner. (A step longer than the client's recovery cannot chain at all.) (The first version of
-this bound, 15 s, counted only one loss; repetition 1 above showed the second.) A pod's
-restart time is deliberately not in it: the readiness gate is there so that two nodes
-serve throughout, and a gap that contains a restart is the failure the bound is meant to
-catch. What it does not cover: a step between about 5 and 11 s that still lands inside
-the first loss's gap (up to about 22 s in theory), and a third loss in the same gap,
-which needs every partition to have moved twice onto the next pod to be replaced (about
-20.4 s). Neither has happened in the 16 repetitions so far.
+refreshes metadata (`MetadataMinAge`) plus about 1 s of retry backoff; a 10 s dial into a
+dead address fits inside that (repetition 1 above, 10.2 s, used nearly all of it). Most
+rollout steps take about 4 s, before the fix and after it, so the next replacement can
+come before the client is back; if that pod leads the partitions too, a second loss lands
+in the same gap and adds the time between the two: at most 4.7 s in 31 of the 32 steps
+seen after the fix, so 15.7 s, and 20 s leaves a quarter on top for a 2-CPU runner. That
+chain is derived, not observed; a step longer than the client's recovery cannot chain at
+all. (The first version of this bound, 15 s, budgeted one loss, which a 10 s dial leaves
+almost no room in.) A pod's restart time is deliberately not in it: the readiness gate is
+there so that two nodes serve throughout, and a gap that contains a restart is the failure
+the bound is meant to catch. What it does not cover: a step between about 5 and 11 s that
+still lands inside the first loss's gap (up to about 22 s in theory), and a third loss in
+the same gap, which needs every partition to have moved twice onto the next pod to be
+replaced (about 20.4 s). Neither has happened in the 16 repetitions so far. That the
+check fails a run was tried on the laptop only: `scripts/rolling-local.sh` with
+`-max-gap=200ms` added exits 1 with "no record was acknowledged for 4358 ms, longer than
+the bound of 200 ms"; no CI run has gone over 20 s.
 
 What remains open: the 73 s stall itself was never reproduced on Kubernetes, before or
 after (0 of 15 unfixed repetitions went over 20 s, nor over 15 s), so its last step rests
 on the mechanism observed in the other runs and on the laptop test; the Kubernetes
-bound is a tripwire for that shape, and the laptop test is what fails without the fix. The readiness gate still does not check that every peer can reach a restarted node;
+bound is a tripwire for that shape, and the laptop test is what fails without the fix.
+The readiness gate still does not check that every peer can reach a restarted node;
 with the fix a link to it is replaced within about a second, which makes that window
 small, not empty.

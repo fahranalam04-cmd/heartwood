@@ -528,11 +528,15 @@ for more than 20 s (`-max-gap`). One leader loss costs the client about 11 s at 
 election timeout up to 2 s, a split vote up to 2 s more, a dead link noticed within 1 s,
 franz-go's 5 s metadata refresh floor and about 1 s of backoff. My first bound was 15 s,
 budgeting one loss. Then the fixed build's longest gap came out at 10.2 s, twice the
-unfixed build's 5.3 s. The reason is the fix itself: with no dead link holding a group
-leaderless, the rollout replaces a pod every 4 s, where a third of its steps used to take
-10 to 68 s, so two leader losses landed in one gap, and the client's dial into the first
-pod's dead address seems to have taken franz-go's full 10 s. So the bound budgets two
-losses: 11 s plus one 4.7 s step, 15.7 s, plus a quarter for the 2-CPU runner. A third
+unfixed build's 5.3 s. I first read it as two leader losses, since two pods were replaced
+inside it; the elections say otherwise: the produce partitions lost their leader once and
+had a new one within 1.6 s, and the client stayed stuck 8.7 s more. The timing matches
+franz-go's 10 s default dial timeout against the replaced pod's address, which had become
+a black hole; the client logs no dials, so that is inference. It is not caused by the fix,
+and 1 of 16 against 0 of 15 says nothing about a trend. It did show the budget was thin:
+the 10 s dial uses almost all of one loss's 11 s, and most rollout steps take about 4 s,
+so a second loss could land in the same gap. So the bound budgets two losses, derived, not
+observed: 11 s plus one 4.7 s step, 15.7 s, plus a quarter for the 2-CPU runner. A third
 loss in one gap (about 20.4 s), or a slower step that still chains (up to about 22 s),
 is what it does not cover; neither has happened in 16 repetitions. Restart time is
 deliberately not in the budget: the readiness gate exists so that two nodes serve

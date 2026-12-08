@@ -922,15 +922,16 @@ authentication, like the peer port, and must not be reachable from outside.
   (the peer idle limit), and on the client's side up to 5 s before franz-go refreshes its
   metadata (`MetadataMinAge`) plus about 1 s of retry backoff; a client dial into the dead
   address (franz-go gives up after 10 s) fits inside it. With the peer links fixed the
-  rollout no longer waits on a dead link (31 of 32 steps 3.6 to 4.7 s), so a second loss
-  can fall into the same gap and add the time between the two: 15.7 s, plus a quarter
-  for a 2-CPU runner. A pod's restart
+  rollout's steps take about 4 s (31 of 32 after the fix 3.6 to 4.7 s), so if the next
+  pod leads the partitions too a second loss can fall into the same gap and add the time
+  between the two: 15.7 s, plus a quarter for a 2-CPU runner. That chain is derived, not
+  observed. A pod's restart
   time is deliberately left out; a gap that contains one means the gate failed, which is
   what the bound must catch. Not covered: a step of about 5 to 11 s that still chains
   (up to about 22 s in theory), and a third loss in the same gap (every partition moving
   twice onto the next pod to go, about 20.4 s); neither seen in 16 repetitions. Clean
-  gaps on record run from 37 ms to 10.2 s; the longest, in a fixed-build run, held two
-  leader losses (BUILD_NOTES 26).
+  gaps on record run from 37 ms to 10.2 s; the longest, in a fixed-build run, was one
+  leader loss and, by its timing, a client dial into the dead address (BUILD_NOTES 26).
 - **The readiness rule** makes the rollout wait for a known leader, not for a replica that
   has caught up, nor for every peer to have reached the restarted node. Neither caused
   the stall; the second is now a window of about one second rather than a minute.
