@@ -789,7 +789,7 @@ with JSON arguments and a JSON result, records the input log, and can replay one
 object (`create`, `call`, `close`, `profiles`, `plants`, `exit`); seeds and hashes cross
 as strings because a JavaScript number cannot hold 64 bits. Nothing in the core or the
 simulator knows it is in a browser. `web/API.md` lists every call and its cost;
-`web/index.html` is the test page, with the seed in the URL.
+`web/index.html` is the demo page (the simulator in a Web Worker, with the seed, profile, planted bug and input log in the URL); `web/lab.html` is the plain test page.
 
 **Proving the two builds agree.** `cmd/simreplay` plays the scenarios natively and writes
 every input with the result it got; Node loads the WebAssembly build (driven by our own
