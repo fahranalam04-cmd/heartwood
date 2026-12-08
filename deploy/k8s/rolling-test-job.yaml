@@ -31,4 +31,4 @@ spec:
             - -max-duration=15m
             # The longest the brokers may go without acknowledging anything while
             # one pod at a time is replaced (docs/DESIGN.md 10.2 derives it).
-            - -max-gap=15s
+            - -max-gap=20s

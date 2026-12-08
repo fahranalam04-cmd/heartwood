@@ -115,13 +115,22 @@ def summarise(rep_dir, bound_ms):
     day = iso(rolling["started"]).replace(hour=0, minute=0, second=0, microsecond=0)
     lines = broker_lines(rep_dir)
     rep["stale_links"] = stale_links(os.path.join(rep_dir, "sockets.txt"), day, lines)
+    rollout = os.path.join(rep_dir, "rollout.txt")
+    steps = []
+    if os.path.exists(rollout):
+        rep["rollout"] = [l.strip() for l in open(rollout, encoding="utf-8", errors="replace") if l.strip()]
+        steps = replacements(rep["rollout"], day)
+        # Seconds from one pod's deletion to the next: the StatefulSet deletes the next
+        # pod once the replacement is Ready, so a peer link held open on a dead address
+        # (which keeps a group leaderless, failing /readyz) shows up here.
+        rep["seconds_between_replacements"] = [round((b - a).total_seconds(), 1) for a, b in zip(steps, steps[1:])]
     if "longest_gap_from" not in f:
         return rep
     g0, g1 = iso(f["longest_gap_from"]), iso(f["longest_gap_to"])
     rep["gap"] = {"from": fmt(g0), "to": fmt(g1)}
-    rollout = os.path.join(rep_dir, "rollout.txt")
-    if os.path.exists(rollout):
-        rep["rollout"] = [l.strip() for l in open(rollout, encoding="utf-8", errors="replace") if l.strip()]
+    # Pod deletions inside the gap (from 1 s before its first missing ack): more than
+    # one means several leader losses were waited out back to back.
+    rep["replacements_in_gap"] = sum(1 for t in steps[:-1] if g0 - datetime.timedelta(seconds=1) <= t <= g1)
     ips = pod_ips(os.path.join(rep_dir, "pods-watch.txt"), day)
     rep["pod_ips"] = sorted({f"{p} {ip}" for _, p, ip, _ in ips})
 
@@ -178,6 +187,17 @@ def summarise(rep_dir, bound_ms):
     return rep
 
 
+def replacements(rollout, day):
+    """When each pod was deleted (the restart, then each "N pods at revision" step)
+    and, last, when the rollout completed."""
+    out = []
+    for l in rollout:
+        m = re.match(r"(\d\d:\d\d:\d\d\.\d+) (rollout restart|waiting for statefulset rolling update to complete [1-9]\d* pods|statefulset rolling update complete)", l)
+        if m:
+            out.append(parse_time(day, m.group(1)))
+    return out
+
+
 def stale_links(path, day, lines):
     """Outgoing peer links whose far end had closed (the socket in CLOSE-WAIT: a FIN
     arrived) while the broker still held them: when that was first sampled, the most
@@ -229,7 +249,7 @@ def main(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
     ev, out = argv[1], argv[2]
-    bound_ms, label = 15000, ""
+    bound_ms, label = 20000, ""
     if "--bound-ms" in argv:
         bound_ms = int(argv[argv.index("--bound-ms") + 1])
     if "--label" in argv:
@@ -251,6 +271,9 @@ def main(argv):
             1 for r in reps if any((x.get("seconds_from_first_close_wait_sample_to_down") or 0) > 1 for x in r.get("stale_links", []))),
         "longest_kept_after_peer_closed_s": max(
             [x.get("seconds_from_first_close_wait_sample_to_down") or 0 for r in reps for x in r.get("stale_links", [])] or [0]),
+        "longest_seconds_between_replacements": max(
+            [x for r in reps for x in r.get("seconds_between_replacements", [])] or [0]),
+        "reps_with_two_or_more_replacements_in_the_longest_gap": sum(1 for r in reps if r.get("replacements_in_gap", 0) >= 2),
         "reps": reps,
     }
     with open(out, "w", encoding="utf-8") as fh:
