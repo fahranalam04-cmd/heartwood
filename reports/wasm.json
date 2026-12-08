@@ -1,8 +1,8 @@
 {
   "meta": {
     "command": "scripts/wasm.sh -report reports/wasm.json",
-    "date": "2026-12-08T05:14:18Z",
-    "git_commit": "5bfdb2a7a92e8bccce725cfcfbdeaee2a0b4aaa1",
+    "date": "2026-12-08T05:25:44Z",
+    "git_commit": "8d8002fb5c35a593bea0174cc180e4b39d6a08bd",
     "git_dirty": false,
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
@@ -13,8 +13,8 @@
     "written_by": "scripts/report.py",
     "node": "v24.12.0"
   },
-  "wasm_bytes": 6940233,
-  "wasm_gzip_bytes": 1810809,
+  "wasm_bytes": 6944905,
+  "wasm_gzip_bytes": 1813121,
   "build": "GOOS=js GOARCH=wasm go build -trimpath -ldflags \"-s -w\" ./cmd/simwasm",
   "native_vs_wasm": {
     "node": "v24.12.0",
@@ -137,7 +137,7 @@
       },
       "verdict": {
         "calls": 9,
-        "max_result_bytes": 323584
+        "max_result_bytes": 142305
       },
       "state": {
         "calls": 9,

@@ -11,7 +11,7 @@ python -m http.server -d web 8000        # any static server; the page fetches t
 # open http://localhost:8000/?seed=7&profile=manual-3   (add &plant=ack-before-quorum)
 ```
 
-The build is **6,940,233 bytes, 1,810,809 gzipped**[^size]. Most of it is the generated Kafka
+The build is **6,944,905 bytes, 1,813,121 gzipped**[^size]. Most of it is the generated Kafka
 codec (`kmsg`) and `fmt`, which the simulated brokers and clients use as the real ones do.
 
 ## Loading
@@ -93,14 +93,14 @@ nothing and is not logged. After `finish` every call that changes the run is ref
 | `events` | `{"since": 0, "limit": 500}` | delivered events with index above `since`, each with its virtual time, kind, node, sender and a description; `next` is the `since` of the following read | proportional to `limit` |
 | `ops` | `{"since": 0, "limit": 500}` | client operations (request, node, when sent, when answered, outcome) with id above `since`, and the ids still pending, whose outcome a later read fills in | proportional to `limit` plus all operations, for the pending list |
 | `log` | `{"node": 1, "group": "sim-data-0", "from": 0, "limit": 200}` | the records of one Raft group's log on one node: offset, leader epoch, key, value size (groups: `metadata`, `sim-data-N`, `__consumer_offsets-N`) | reads the log from `from` |
-| `verdict` | `{"context": 25}` | `finished`, `converged`, `passed`, the violations, and every moment an invariant was found broken with the `context` events before it | proportional to the flags times `context` |
+| `verdict` | `{"context": 25, "limit": 50}` | `finished`, `converged`, `passed`, the violations, and the first `limit` invariant flags (`flags_total` counts all), each with the event it is about (for an acknowledged record missing from the final log, the event in which the acknowledgement arrived), the event at which it was found, and the `context` events up to the first | proportional to `limit` times `context` |
 | `info` | none | seed, profile parameters, planted bug | constant |
 | `inputs` | none | the input log | proportional to its length |
 
 Largest results seen in the check's runs[^sizes]: `state` with 50 messages 4,794 bytes,
 `events` with 500 events 51,758 bytes, `ops` with 500 operations 98,805 bytes, and
-`verdict` 323,584 bytes for a run with the planted bug (every flag raised comes with 25
-events of context), against at most 90 bytes for any call that changes the run.
+`verdict` 142,305 bytes for a run with the planted bug (the first 50 of its flags, each
+with 25 events of context), against at most 90 bytes for any call that changes the run.
 
 There are no wall-clock timings here: in this project timings are taken only through
 `scripts/bench.sh`, under its machine-load rules, and the browser build has not been
