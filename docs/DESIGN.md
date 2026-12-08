@@ -137,15 +137,21 @@ returns. The response is emitted later, when the condition the waiter names beco
 - Fetch (long poll): `min_bytes` available below the high watermark, or the deadline.
 - Topic create and delete: the metadata command has been committed and applied.
 
-There is one waiter mechanism (`core/waiters.go`) for all of these, with a deadline heap
-for timeouts. In M1 the high watermark advances when the local log is durable, because a
+There is one waiter mechanism for all of these (`pendingOp`, `produceWait` and
+`commitWait` in `internal/core/partition.go`; `park` and `finish` answer exactly once,
+and the node's timer heap in `node.go` holds the deadlines). In M1 the high watermark advances when the local log is durable, because a
 single node is a quorum of one. In M3 it advances when Raft commits. No handler changes
 between the two: that is the point of doing it this way from the start. Fetch never
 returns data above the high watermark, in M1 as in M3.
 
 Per-connection ordering: Kafka clients may pipeline requests and expect responses in
 order. The host does not hand the core a connection's next request until the core has
-emitted the response to the previous one (or a "no response" output for `acks=0`).
+emitted the response to the previous one (or a "no response" output for `acks=0`), with
+one exception added in milestone 4: a run of consecutive Produce requests goes to the core
+together (up to 8 in flight, `maxInFlight`), because a produce only needs to be appended after the
+one before it, not to see it committed; that is what lets one fsync cover several
+requests of one producer (`Server.pump` in `internal/server/server.go`, section 13.3).
+Answers still go back in request order.
 
 ## 3. Wire protocol
 

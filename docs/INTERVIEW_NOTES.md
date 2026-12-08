@@ -1,0 +1,515 @@
+# Interview notes
+
+Questions an interviewer is likely to ask about Heartwood, answered from the code. Each
+answer has three layers: **what** it does, **why** it is built that way and what the
+alternative would cost, and **where it broke or stops being true**. The third layer is
+where the stories from `docs/BUILD_NOTES.md` (cited as "entry N") come in. Where this
+file, a comment and the code disagree, the code is right; file and function names are
+given so that every claim can be checked.
+
+Numbers are the ones in the README, each traceable there to a key in `reports/*.json`.
+
+## Architecture and determinism
+
+### 1. What is the core, and why is it single-threaded?
+
+**What.** Everything that decides behaviour lives in `internal/core` and the packages it
+uses (`internal/storage`, `internal/record`, `kmsg`). A node is a state machine with
+three calls: `Node.Handle(now, ev)` takes one event (a decoded request, a closed
+connection, a peer message, a tick), `Node.EndBatch(now)` is the group-commit point, and
+`Node.TakeOutputs()` hands back responses and peer messages (`internal/core/node.go`).
+The core never reads a clock, starts a goroutine or touches a socket; time arrives on
+every event and the disk is the injected `storage.FS`.
+
+**Why.** So that a run is a function of its inputs. The same core runs under the real
+server (`internal/server`, `Server.loop`), the cluster simulator (`internal/sim`) and the
+browser build (`cmd/simwasm`), and a failure the simulator finds replays from its seed.
+The conventional design, a goroutine per connection with locks, uses every core but lets
+the Go scheduler choose the interleaving, so a failure seen once cannot be replayed
+(`docs/DESIGN.md` 2.3).
+
+**Where it costs.** The core uses one CPU. Pure work (frame reading, decoding, encoding)
+runs on connection goroutines, which cannot break determinism wherever it runs. The
+benchmark is one partition and does not test scaling across cores, which Kafka's design
+does and this one does not.
+
+### 2. How do you know the core really is deterministic?
+
+**What.** Two halves. Statically, `internal/detlint` (`detlint.Check`) parses the core
+packages and fails on any import of `time`, `net`, `os`, `sync`, `math/rand`,
+`crypto/rand`, `runtime` and others, on any `go` statement, `select` or channel, and on
+any `range` over a map without a `detlint:ordered` comment saying why order cannot leak.
+Dynamically, `TestSameSeedSameExecution` (`internal/core/determinism_test.go`) runs a
+seeded workload with restarts and torn-write crashes twice and compares a hash over every
+output and every byte on disk; the cluster simulator does the same for whole clusters
+(`TestClusterDeterminism`, `internal/sim/plants_test.go`).
+
+**Why both.** Go randomises map iteration per run, so hidden map-order dependence shows
+up as a hash mismatch, but only if the workload reaches it; the static check rules out
+the constructs that would let the dynamic test pass by luck. Each has a negative control:
+`TestPlantMapOrder` makes a handler range over a map, and the test must notice
+(`TestDeterminismCheckCatchesMapOrder`; 20 of 20 seeds single-node, 400 of 400 runs in
+the cluster simulator).
+
+**Where it broke.** The first version of the determinism test passed while doing almost
+nothing (entry 6): its script marked a connection busy until a response arrived at the
+end of a batch, so responses emitted inside a batch left the connection busy forever and
+most steps were skipped. It was noticed because it passed suspiciously fast. The fix
+included an assertion on the minimum number of outputs, so an idle script now fails.
+The same test's first real run found a genuine bug (question 3).
+
+### 3. Where does a node's randomness come from, and what went wrong with it?
+
+**What.** `core.NewRand(seed)` (`internal/core/types.go`), owned by the node. Topic ids,
+member ids and election jitter all come from it. Each start of a node is a new
+incarnation: a boot counter is read from the `node` file, incremented, made durable and
+mixed into the seed before the stream is used (`boots` in `Node.Start`,
+`internal/core/node.go`). The real server seeds from the operating system
+(`seedFromOS`, `internal/server/seed.go`); the simulator from the run's seed.
+
+**Why.** Seeded randomness is what makes replay possible; the incarnation is what makes
+seeded randomness safe across restarts.
+
+**Where it broke.** Entry 1. Before the boot counter, a restarted node reseeded from the
+same value, replayed the same stream and generated a topic id it had already used. Two
+live topics shared a directory and deleting one removed the other's files. No real client
+would ever have seen it (the real server seeds from the OS); a simulator with fixed seeds
+would have hit it constantly. Besides the counter, new ids are now checked against live
+and in-flight topics (`Node.newTopicID`, `handlers_admin.go`) and the metadata state
+machine refuses a duplicate id. Producer-id blocks carry the same `Boot` number
+(`kmsg.MetaProducerIds`, `cluster.go` and `metadata.go`), so a block requested by an
+earlier incarnation is never handed out by a later one.
+
+### 4. How does group commit work, and what made it faster?
+
+**What.** The host feeds the core every event that is ready, then calls `EndBatch` once.
+Appends made while handling those events are written but not synced; `EndBatch` commits
+each dirty partition (`partition.commit`), syncing once under `--fsync always`, and
+`partition.advance` moves the high watermark and completes the waiting produce and fetch
+requests (`produceWait`, `commitWait`, `pendingOp` in `internal/core/partition.go`).
+Handlers never answer a write inline; they register a waiter.
+
+**Why.** Many produce requests share one fsync with no extra machinery, and the same
+handler code works for one node (quorum of one) and for Raft: only what moves the high
+watermark changes (`partition.quorumCommit` in a cluster).
+
+**Where it stopped being true, and the fix.** The first benchmark showed Heartwood's own
+default producing at a fifth of its `--fsync never` rate (`docs/DESIGN.md` 13.2). The
+server handed a connection's next request to the core only after the previous one was
+answered, so each request of a producer waited for its own fsync and group commit had
+nothing to group. `Server.pump` (`internal/server/server.go`) now lets a run of
+consecutive Produce requests through together (up to `maxInFlight`, 8), because a produce
+only needs to be appended after the one before it, not to see it committed; every other
+request still waits, and answers still go back in request order. With `--fsync always`
+that took the producer from 33,700 to 76,640 records/s (x2.27). A second change (one
+write call per batch of events) gained about 4% with overlapping ranges, which this
+benchmark cannot tell from noise, so it was not merged (`DESIGN.md` 13.3).
+
+## Storage
+
+### 5. What happens when a node restarts after a crash?
+
+**What.** `storage.Open` (`internal/storage/recover.go`) first finishes any announced
+truncation (question 7), then recovers each segment (`Log.recoverSegment`): the last
+segment is scanned batch by batch (`Log.scan`) with CRC checks, and the first batch that
+fails ends the log; everything after it is cut. A sealed segment that is damaged is an
+error, not something to repair by guessing. Indexes are reloaded if they agree with the
+segment (`Log.loadIndexes`) and rebuilt otherwise.
+
+**Why the extra checks.** Kafka's batch CRC starts at the attributes field; the base
+offset and the partition leader epoch before it are deliberately unprotected so that a
+broker can rewrite them (entry 2). A flipped bit there passes the CRC. Recovery therefore
+also requires offsets to be contiguous and each batch's epoch to be the one the epoch
+table gives for its offset, which needed a new invariant (a batch is only appended under
+a started epoch) and changed `Log.Append` to take no epoch argument.
+
+**Where it broke.** That cross-check made a small file able to destroy a log (entry 10):
+a lost or half-written `epochs` file would have cut valid, synced batches. The table now
+ends with a CRC-32C; a missing or damaged one is never trusted, recovery uses only the
+checks that need no table and then rebuilds it from the batch headers (`Log.loadEpochs`,
+`Log.rebuildEpochs`, `internal/storage/epochs.go`; `TestDamagedEpochTableNeverCostsData`
+damages it five ways). And recovery once spent its time clearing memory (entry 8): every
+scan allocated a 1 MiB buffer whatever the segment's size; a CPU profile showed
+`memclrNoHeapPointers` on top, and sizing the buffer to the segment took the test from
+16.7 s to 0.44 s.
+
+### 6. How do you test crash safety without pulling the power?
+
+**What.** `storage.MemFS` (`internal/storage/memfs.go`) tracks, per file, which bytes are
+synced. `MemFS.Crash(rnd, torn)` keeps the synced part and an arbitrary part of the rest
+(with garbage after it if `torn`). Directory entries are durable only once their parent
+directory is synced (`MemFS.SyncDir`); a crash may take an unsynced directory and
+everything in it. The recovery test damages random tails and checks four properties over
+60,000 trials on the simulated disk and 240 on real files
+(`TestRecoveryAfterTailDamage`, `TestRecoveryAfterTailDamageOnRealFiles`); with checksum
+validation disabled it fails, as it must (`TestRecoveryCheckerCatchesAPlantedBug`).
+
+**Why.** A crash test on real hardware is slow and gives the same few outcomes; a model
+of the disk can produce every interleaving of synced and unsynced state from a seed.
+
+**Where it broke.** Entry 9, found in review and not by a test: `storage.Open` synced a
+new log's own directory but never its parent, so on a real disk a crash could remove a
+freshly created partition directory together with segments that had been synced and
+acknowledged. No test could see it, because MemFS treated directories as durable the
+moment they were made. The model was fixed first, and 1,046 of 2,000 storage crash trials
+failed at once; then the code (sync the parent on create, sync the root after creating
+`topics/`), and both went back to zero. The lesson: a simulated disk only finds the bugs
+it is honest enough to model.
+
+### 7. Why is truncation the hardest storage operation?
+
+**What.** A follower that finds a conflict drops the end of its log with
+`Log.TruncateToPosition` (`internal/storage/log.go`): remove later segments, cut one
+file, rewrite the epoch table. Before touching anything it writes the target atomically
+to a marker file named `truncating`, and `storage.Open` finishes a truncation it finds
+announced (`finishTruncation`) before it trusts any segment.
+
+**Why.** The intermediate states of a truncation are not cuts of any log, so no ordering
+of the steps is safe by itself; a redo marker makes the operation all-or-nothing.
+
+**Where it broke.** Entry 15. `Log.TruncateTo` had existed since milestone 1 for Raft and
+nothing had ever called it. Before writing replication I wrote the test the compaction
+code already had: stop the simulated disk after every single operation, crash, reopen
+(`TestTruncationInterruptedAtEveryStep`, `internal/storage/position_test.go`). The third
+stopping point would not reopen: the removed segments came back (not yet durable) and
+the cut segment was left at an arbitrary length, so recovery saw damage in a segment that
+was not the last. A follower in milestone 3 would have hit it the first time it crashed
+while dropping a deposed leader's entries.
+
+### 8. Tell me about a flaky test.
+
+**What happened (entry 12).** `internal/server` failed about one full-suite run in four,
+never alone: `rename node.tmp node: The process cannot access the file because it is
+being used by another process`. A 40-line probe with none of Heartwood's code (write,
+sync, close, rename, 4,000 times under load) failed 1 time in 4,000 on each of two disks,
+and every failure succeeded on retry. On Windows a file cannot be renamed while another
+process holds it open without delete sharing, and scanners and indexers open fresh files.
+
+**Why it was fixed in the product.** A broker that fails a partition because a scanner
+looked at a file is wrong, so this is not a test problem. `retryTransient`
+(`internal/storage/osfs_windows.go`, the host side, never the core) retries a rename or
+removal for at most two seconds and only for the two error codes a foreign handle
+causes, which is what Go's own toolchain does. `TestRenameWaitsOutABriefForeignHandle`
+holds the destination open for 150 ms and requires success, then holds it for good and
+requires an error after the bound; it failed before the fix.
+
+**How sure.** The suite then ran 12 times in a row clean, where before it failed 2 runs
+in 8. If nothing had changed, 12 clean runs would have had about a 3% chance. That is
+strong evidence, not proof.
+
+## Replication
+
+### 9. How does replication work? What is a "position"?
+
+**What.** Every partition, the metadata log and each `__consumer_offsets` partition is
+its own Raft group (`internal/core/raft.go`). The log is Kafka's log; Raft's terms are
+Kafka's leader epochs, and a new leader's term starts with a zero-width marker in the
+epoch table rather than a no-op record. A position is a cut (offset, epoch);
+`Log.Holds(offset, epoch)` asks whether a log contains it, using only the epoch table, no
+bytes. `partition.sendAppend` sends the previous position and the entries; a follower
+(`partition.handleAppendRequest`) that does not hold the previous position answers with
+the end of its newest epoch at or below the one asked about (OffsetForLeaderEpoch's
+question), and the leader steps back to `partition.commonPosition`.
+`partition.quorumCommit` takes the highest position a quorum holds durably, counting it
+only once its epoch is the leader's own term.
+
+**Why.** Keeping Kafka's on-disk format and making terms equal leader epochs means the
+files stay readable by Kafka's tools (entry 7) and compacted logs can replicate, because
+"holds" never compares bytes (`DESIGN.md` 6.2, 6.6).
+
+**Where it was subtle.** A follower truncates only on a real conflict: entries it already
+has are skipped, so a duplicated or reordered message from the same leader never shortens
+a log the leader may already have counted (`TestDuplicateOrOldAppendNeverShortensTheLog`).
+And entry 18: a follower remembered the position to acknowledge and the round number to
+echo, and cleared neither when the term changed. A follower that had served a leader at
+round 500 answered "round 500" to a new leader at round 4, which would have passed every
+read barrier at once; and an answer could carry an old, longer position after a
+truncation in the same batch. Both are hand-driven tests now
+(`TestFollowerDoesNotEchoAnEarlierLeadersRound`,
+`TestFollowerAcknowledgesWhatItHoldsAfterTruncating`). 9,000 clean simulator seeds had
+not found either; they were found by reading the code.
+
+### 10. How are leaders elected, and how does a leader know it still leads?
+
+**What.** Standard Raft plus pre-vote (a node asks whether it would win before it
+increments its term, so a node cut off and returning does not depose a healthy leader)
+and check-quorum: in `partition.heartbeat` a leader counts the peers that have answered
+within `2*electionBase()` and calls `becomeFollower(-1)` if that is not a quorum. A
+topic's first leaders are not left to timeouts: applying the topic-created record makes
+one replica, chosen from the topic id and partition index, start an election at once.
+
+**Why.** Pre-vote prevents term inflation and needless elections after a partition heals;
+check-quorum stops clients waiting on a leader that can no longer commit.
+
+**Where it is not enough.** Check-quorum relies on the leader's clock. Question 11.
+
+### 11. What is the read barrier, and why did it need a new kind of fault?
+
+**What.** `partition.readBarrier` (Raft's ReadIndex) calls back with true only once a
+quorum has answered a message sent after the read arrived; `partition.checkReads` matches
+answers to reads by round number. It guards OffsetFetch (`handleOffsetFetch`,
+`internal/core/handlers_groups.go`), a fetch asking beyond the end of the leader's log
+(`handleFetch`), and a produce about to be refused for its sequence numbers
+(`handleProduce`, `internal/core/handlers_data.go`).
+
+**Why.** Without it a deposed coordinator that does not yet know it is deposed can answer
+with an offset older than one already acknowledged by its successor.
+
+**Where it broke, three times.** First, the planted bug that removes it
+(`TestPlantNoReadBarrier`) was caught in no run: with working clocks a cut-off
+coordinator steps down after two election timeouts, before its successor can even be
+elected and acknowledge anything, so there is nothing stale to read (entry 20). The
+simulator gained a fault in which a node's clock stands still while it keeps handling
+messages (`World.nodeTime`, `World.StallClock`, profile `clocks-3`), plus a client that
+reads from every node (`hunter`, `internal/sim/clients.go`). The bug is now caught in 97
+of 500 `clocks-3` seeds, always by invariant 4, and the unmodified broker passes.
+Second, the first campaign with stalled clocks found the broker wrong (entry 21): a
+leader whose clock had stopped told a reader `OFFSET_OUT_OF_RANGE` (true of its own
+shorter log, false of the partition) and twice told an idempotent producer
+`OUT_OF_ORDER_SEQUENCE_NUMBER`, which a real producer treats as fatal. Both verdicts now
+wait for the barrier and answer `NOT_LEADER_OR_FOLLOWER` otherwise. The design document
+had said a stale leader's answers are "stale but never wrong"; that was written from the
+armchair. Third, entry 18 above. The nine seeds are kept as `TestSeedsThatOnceFailed`.
+
+## Consumer groups and producers
+
+### 12. How are committed offsets stored, and how did compaction lose them?
+
+**What.** Offset commits are records in `__consumer_offsets` in Kafka's own formats
+(`protocol/definitions-coordinator/`), and Kafka's `kafka-dump-log --offsets-decoder`
+reads them. `Node.compactOffsets` (`internal/core/groups.go`) drops a commit superseded by
+a newer one for the same key, using `Log.Compact` (`internal/storage/compact.go`), which
+replaces a segment atomically through a synced side file.
+
+**Where it broke (entry 13).** `TestCommittedOffsetsSurviveACrash` commits, compacts,
+crashes at a random point and requires every acknowledged commit back. Seed 30: the
+coordinator noted a key's latest offset when it appended the record, so compaction
+dropped the older durable record while the newer one was still unsynced; the crash lost
+both. Fixed to note it only on commit, and seed 75 failed the other way: a sealed segment
+can hold durable but uncommitted records, compaction saw one whose key's noted offset was
+still the older one, judged the new record stale and dropped it, a moment before it was
+acknowledged. The rule now in the code: compaction only judges records below the high
+watermark, using only committed knowledge (`if offset >= p.hw` in `compactOffsets`).
+
+**Limit.** Compaction of replicated offsets partitions is not enabled (`DESIGN.md` 6.6);
+in a cluster those logs grow until it is.
+
+### 13. How does the idempotent producer give exactly-once appends?
+
+**What.** `partition.checkSequence` (`internal/core/producers.go`) keeps per-producer
+state for the last batches: a retried batch that matches one already appended is answered
+with its original offsets and not appended again; a gap is
+`OUT_OF_ORDER_SEQUENCE_NUMBER`; a newer producer epoch must start at 0. The state is
+rebuilt from the batch headers on restart (`partition.rebuildProducers`;
+`TestSequenceStateSurvivesRestartAndCrash`). Producer ids
+come in blocks allocated through the metadata log (`Node.handleInitProducerId`).
+
+**Evidence.** 300 single-node trials with crashes: every sequence in the log exactly once
+and in order; with deduplication switched off (`TestPlantNoDedup`) the same checker fails
+in 100 of 100. In the cluster simulator `no-dedup` is caught in 1,940 of 2,000 runs. A
+franz-go idempotent producer stays connected through a hard kill of the broker with every
+record exactly once, on Kafka and on Heartwood.
+
+**Where a subtle case hid.** `TestRetryInTheSameBatchOfEventsWaitsForTheCommit`: a retry
+arriving in the same batch of events as the original must wait for the original's commit
+rather than be answered as a duplicate of something not yet durable.
+
+### 14. What was the simulator's first real catch?
+
+**What (entry 16).** On 2 of 25 seeds of the five-node profile: "the committed offset
+read back is 0, but 2 was acknowledged before the read was sent", with no bug planted.
+The reader had asked a node that had just restarted and whose metadata image did not yet
+contain `__consumer_offsets`. The single-node path for "the offsets topic does not exist"
+answers "no error, nothing committed": right on one node, wrong in a cluster where it
+only means this node is behind. It now answers `COORDINATOR_NOT_AVAILABLE` unless the
+node is alone (`handleOffsetFetch`, `Node.coordinatorCheck`).
+
+**Why the simulator found it in minutes.** Its readers do not only ask the node they
+believe is the coordinator, as a client with stale metadata would not; and invariant 4 is
+judged against what the client was told before it asked, not against the broker's state.
+
+## The simulator
+
+### 15. How does the cluster simulator work?
+
+**What.** `internal/sim/sim.go`: a `World` with an event queue ordered by (virtual time,
+sequence), real `core.Node`s on `MemFS` disks, in-memory links, and simulated clients
+(admin, producers, fetchers, committers, the hunter; `clients.go`). `World.deliver`
+hands a node its event and, with a coin flip from the seed, more events due for it at
+the same instant, then calls `EndBatch`, so both small and large batches are exercised.
+Faults are drawn from the seed (`World.scheduleFault`): crashes with lost or torn
+writes, partitions, loss, duplication and delay of messages, slow disks, stalled clocks.
+After the fault phase `World.Finish` heals everything, waits for convergence and judges
+eight invariants (`checker.go`: `World.judge`, `World.finalReads`,
+`World.checkPrefixes`; leaders per term and crash forgetting are checked as they happen).
+
+**Result.** 40,000 seeds over four profiles, about 39.6 million client operations and 32.4
+million faults: no invariant violation and no failure to converge.
+
+**Where the simulator itself was wrong.** Twice the broker was right and the simulator
+was not. Entry 19: one seed in 30,000 "did not converge"; the topic existed everywhere,
+but the simulated admin client gave up when the fault phase ended, after thirteen terms
+in eight seconds had lost every answer. A real admin tool retries; the client was fixed
+and the campaign rerun in full. Entry 21: two overlapping slow-disk pauses could hand a
+node two requests in the opposite order to their arrival, which no real process does to
+its inbox; a paused node now has an ordered inbox (`simNode.inbox`, `World.draining`).
+
+### 16. How do you know the checker can catch anything?
+
+**What.** Seven bugs are planted behind test-only flags in `core.Config` (`TestPlant*` in
+`internal/core/node.go`) and run over the campaign's first 500 seeds of each profile
+(`TestPlantedBugs`). `ack-before-quorum` is caught in 89.8% of runs, `no-dedup` in 97.0%,
+`vote-any-log` in 60.0%, `ack-before-sync` in 50.0% (every run of the two profiles that
+crash nodes, `crashes-3` and `everything-5`, and none of the two that do not, which is
+right: without a crash an unsynced acknowledgement is harmless).
+
+**The rows that are low, and why they stay.** `commit-old-term` is caught in 0 of 2,000:
+a new leader's marker always travels in the same message as the older entries it
+protects, so the rule the flag removes never decides anything in this design; I tried
+smaller messages and it still did not bite (entry 17). `no-term-check` is caught in
+6.1%: a leader without a quorum steps down within two election timeouts, so a stale
+leader rarely lives long enough to be believed. `no-read-barrier` is 5.2%, nearly all in
+`clocks-3`. A table in which every planted bug scores 100% would say more about the
+choice of bugs than about the checker.
+
+**The broader lesson (entry 18).** A clean campaign is evidence about what the campaign
+reaches, not about what it does not: the two follower bugs in question 9 survived 9,000
+clean seeds.
+
+### 17. How does the browser build stay identical to the native one?
+
+**What.** `cmd/simwasm` builds `internal/sim` for `GOOS=js GOARCH=wasm` and installs one
+global, `heartwoodSim`, whose functions take and return JSON strings (`web/API.md`). A
+session (`internal/simapi`: `simapi.New`, `Session.Call`) is a pure function of seed,
+profile, planted bug and the input log, the calls that change the run; read calls change
+nothing (`TestReadsChangeNothing` makes every read between every input and compares
+hashes), and `simapi.Replay` rebuilds a session from its log. `World.RunFor` delivers
+every event due within the span and then sets the clock to its end, so cutting a script
+into slices of 7, 50 or 500 virtual ms gives the same hash.
+
+**Why these choices.** Seeds are decimal strings and hashes hex strings because a
+JavaScript number cannot hold 64 bits exactly. The tracing added for the page never draws
+from the world's random source, never schedules an event and never writes to the hash;
+`TestGoldenRuns` (`internal/sim/golden_test.go`) pins the hashes recorded at the commit
+the campaign report describes, so any instrumentation that changed a run would fail it.
+`scripts/wasm.sh` plays `web/test/scenarios.json` natively (`cmd/simreplay`), then Node
+replays every input through the API (`web/test/determinism.mjs`) and compares every
+result: 9 of 9 identical.
+
+**Limits.** The check has run on this Windows laptop only; the `wasm` CI job is written
+and has never run. The page was checked by hand. There are no browser timings, because
+timings in this project go only through `scripts/bench.sh`. The build is 6.9 MB (1.8 MB
+gzipped), mostly the generated codec and `fmt`. Node's bundled `wasm_exec_node.js`
+reported a deadlock when the Go program parked waiting for calls, so the test drives
+`wasm_exec.js` itself and ends with `process.exit`.
+
+## Operating it
+
+### 18. How do health and readiness work, and why are they shaped that way?
+
+**What.** The admin listener (`internal/server/admin.go`) serves `/healthz`, `/readyz`,
+`/metrics` (Prometheus text, `metrics.go`) and the console. Anything that reads the
+core's state goes through `Server.inspect`, which sends a closure to the loop goroutine
+as an event and waits for it, with a timeout (`errBusy` after 3 s for a snapshot). Ready
+(`snapshot.readiness`) means every Raft group on the node has a known leader, none has
+failed, and any group this node leads has committed its first entry.
+
+**Why.** The core is single-threaded and not safe to read from another goroutine; adding
+locks would break the design for the sake of a status page. The readiness rule is what a
+rolling restart must wait for: a node that is up but has not rejoined its groups would
+let the next restart take a quorum away. The Kubernetes StatefulSet starts pods in
+parallel and publishes not-ready addresses, because the brokers must find each other to
+elect leaders before any of them can be ready; `--node-id auto` takes the id from the
+pod's ordinal.
+
+**Limits, plainly.** The rolling restart that has run is `scripts/rolling-local.sh`:
+three local processes on the laptop, each hard-killed and restarted only after `/readyz`
+said the last was ready, under a franz-go producer and group consumer: 2,509 records
+acknowledged, none lost or duplicated. The Dockerfile, the compose file, the Kubernetes
+manifests and the four CI jobs that use them (`scripts/ci-*.sh`) are written and have
+never run anywhere.
+
+### 19. How was Heartwood compared with Kafka, and what does the comparison not show?
+
+**What.** One node against one node on the development laptop, Kafka's own perf tools
+with identical arguments, five interleaved runs of 1,000,000 records of 1 KiB, medians
+with ranges (`scripts/bench.sh`, `reports/bench.json`). With `--fsync never` Heartwood
+produced 174,795 records/s at `acks=1` against Kafka's 98,697, a ratio of 1.77; it
+started in 29 ms against 3,803 ms and idled in 8 MiB against 346 MiB.
+
+**What makes it fair or not.** Kafka by default does not fsync per batch, so it is
+compared with `--fsync never`: page-cache durability on both sides. With Heartwood's
+own default, `--fsync always`, it is slower than Kafka's default: 73,828 records/s.
+Kafka's heap was capped at 512 MiB (the setting used for it everywhere on this 16 GB
+laptop), Windows is not its home platform, and the workload is one partition, one
+producer, one consumer, which does not use Kafka's ability to scale across cores. The
+consumer figures are a tie, probably limited by the tool. The laptop was not quiet: 9 of
+15 sessions started above the 15% load bar, and the README prints every session beside
+its load.
+
+**Where the benchmark itself went wrong.** Entry 24: the harness waited for a quiet
+machine inside the lock that serialises timing work on the laptop, so a five-run series
+held it for two hours and blocked another benchmark; `scripts/bench.sh` now works in
+slices of at most 25 minutes and waits outside the lock. Entry 22: the first "broker
+crash" while profiling was Go 1.27.4's CPU profiler on Windows faulting inside
+`runtime.profileLoop` while walking a thread in a file sync; no Heartwood frame was
+involved, and profiles were taken with `--fsync never` from then on.
+
+### 20. How do you test compatibility with real clients?
+
+**What.** A matrix (`matrix/`): six unmodified clients (Kafka's Java tools, franz-go,
+Sarama, confluent-kafka-python, kafka-python, KafkaJS) times 18 operations, each run
+against Apache Kafka 4.4.0 as the oracle and against Heartwood, with an independent
+reader checking what is stored rather than trusting the client. 105 of 108 cells pass
+(three are not applicable); 12 of them run their Kafka leg only in Linux CI.
+
+**Why an oracle.** A cell that fails against real Kafka is a broken test, not a broken
+broker, and the matrix reports it as such (`invalid_fails_on_kafka`).
+
+**What it caught.** Entry 3: librdkafka silently stopped compressing with LZ4, because it
+infers features from advertised API keys and keys LZ4 off FindCoordinator, which
+Heartwood did not serve yet; the client reported success and only the reader checking the
+stored codec bits noticed. Entry 7: `kafka-dump-log` rejected every index file, because
+Kafka keys an index entry by the last offset of the batch and Heartwood used the first;
+lookups worked either way, so no test of Heartwood's own could have seen it. Entries 4,
+5 and 14 were the harness: killing Oracle's `java` launcher stub left the JVM running
+(the harness now starts `<java.home>/bin/java`, `matrix/runner/brokers.go`); seed records
+dated 2023 made Kafka's retention delete a segment, which on Windows shuts Kafka down;
+kafka-python needs each group member polled on its own thread.
+
+**The one I could not reproduce (entry 23).** A Sarama `acks=0` cell lost all 500
+records once against Kafka in CI. From Kafka 4.4.0's source: `BrokerMetadataPublisher`
+publishes the new topic's metadata before creating the partition, and in that window a
+produce with `acks=0` makes `KafkaApis` close the connection silently. The harness now
+waits until every partition answers an offset lookup (`waitWritable`,
+`matrix/runner/ref.go`). 240 attempts on the laptop never reproduced the failure, so the
+cause is argued from the source and the shape of the failure, not shown; 48 of 48 local
+runs and three CI runs since are evidence the wait does no harm, not proof the race is
+gone.
+
+## Looking back
+
+### 21. What is missing, and what would you do differently?
+
+- **Never run:** the container images, compose file, Kubernetes manifests and the new CI
+  jobs (image, compose, kubernetes, quickstart, wasm). The scripts print versions and
+  logs on failure and always write a report, so the first failure should explain
+  itself, but they are unproven.
+- **Not built:** compaction of replicated offsets partitions; transactions; zero-copy
+  fetch; a three-node head-to-head with Kafka.
+- **Single-core core.** To scale past one CPU, the plan in `docs/DESIGN.md` 12 is to
+  shard partitions across several cores, each its own deterministic state machine, with
+  cross-shard messages as events, rather than to add locks to one core.
+- **The simulator's clients are part of the test's reach.** Two planted bugs are rarely
+  or never caught, and two real bugs were found by reading. Next would be clients that
+  hunt for specific windows (a stale coordinator at the moment of hand-over) rather than
+  only random load.
+
+### 22. Was this built with AI, and how do you know the code is right?
+
+Yes, and the README's first section says so: it was built by its owner directing AI
+coding agents (Anthropic's Claude, through Claude Code), and the commits carry that
+attribution. How I would defend the code: the determinism tests and `detlint`, the storage and
+crash tests on a disk model that was itself corrected (entry 9), the simulator campaign
+with planted bugs as negative controls, real clients against Kafka as an oracle, and
+the build notes, which record where each of those was wrong before it was right.
