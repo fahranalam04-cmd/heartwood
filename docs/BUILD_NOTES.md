@@ -584,3 +584,44 @@ bound is a tripwire for that shape, and the laptop test is what fails without th
 The readiness gate still does not check that every peer can reach a restarted node;
 with the fix a link to it is replaced within about a second, which makes that window
 small, not empty.
+
+**27. The version sweep failed against real Kafka once in CI, again because the harness raced the broker.**
+CI run 48049307889 (commit e0cdf09) failed on the Kafka leg, with Heartwood clean: `kafka
+(version sweep) CreateTopics v6 fail independent reader sees -1 partitions (<nil>)`, so
+83 of 84 pairs. -1 with no error is how `ref.partitions` reports a topic that Metadata
+says does not exist. The sweep step had franz-go create a 2-partition topic at
+CreateTopics v6 and then, a single time, asked the harness's own reader for it.
+
+Like entry 23, a success from CreateTopics promises less than the test assumed. Kafka
+4.4.0's broker forwards CreateTopics to the controller (`KafkaApis.scala`, line 190), and
+`QuorumController` answers once the record is committed to the metadata log (the write
+event waits in `deferredEventQueue`, lines 862 and 1000). The broker's metadata cache is
+fed by a separate listener that applies the same record a moment later, and a Metadata
+request in between is told the topic does not exist. This one did reproduce on the
+laptop, though only after the fix: in the first of two sweeps against Kafka with it,
+the reader saw `hw-sweep-...-CreateTopics-v5` only on its second poll, one 100 ms wait after
+the first. That is 1 of 10 creations there. In CI it was 1 failure in 15 runs of the Kafka-leg sweep (every `ci`
+run since the sweep landed, except one cancelled before it started), each run creating
+five topics this way (CreateTopics v3 to v7), so 1 in 75 creations.
+
+The fix makes the reader wait for the topic, with a bound, and nothing else.
+`ref.waitCreated` polls every 100 ms while the topic is absent, for at most 15 s
+(`createdVisibleWithin`), and fails with "still does not see the topic" if it never
+appears. The bound is the same for both legs, so Heartwood is not given more room than
+Kafka. Only absence is retried: a topic visible with the wrong partition count, or a
+read that errors, fails on the spot, so the wait cannot turn a broker that creates the
+wrong topic into a pass. A wait that took more than one poll is printed, so CI logs
+will show how often Kafka needs it. `TestCreatedTopicCheck` (`matrix/runner/created_test.go`)
+is the checker's negative control: a topic that never appears fails after the bound, a
+wrong count fails on the poll that sees it, and a failing read or a cancelled context
+fails too. Planting either bug in `pollCreated` (a pass at the deadline, or a retry on a
+wrong count) makes that test fail.
+
+The same single read was in the matrix's `topic-create` cell (`cells.go`), which
+checks a topic each client created, and it now uses the same wait. It never failed in
+CI, probably because the client's second create (which must fail with
+TOPIC_ALREADY_EXISTS) gives the broker time to catch up first. The other sweep steps and
+cells either create topics through `ref.createTopic`, which already waits until the
+topic is writable (entry 23), or already poll (the DeleteTopics step and `topic-delete`
+cell). The benchmark and the `kafka-dump-log` check create topics and then produce with
+clients that retry an unknown topic, so they do not have this race.

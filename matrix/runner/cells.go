@@ -103,14 +103,7 @@ func cellTopicCreate(c *cell) error {
 	if !strings.Contains(res.SecondError, "TOPIC_ALREADY_EXISTS") {
 		return fmt.Errorf("second create: want TOPIC_ALREADY_EXISTS, client reported %q", res.SecondError)
 	}
-	n, err := c.ref.partitions(c.ctx, topic)
-	if err != nil {
-		return err
-	}
-	if n != 3 {
-		return fmt.Errorf("independent reader sees %d partitions, want 3", n)
-	}
-	return nil
+	return c.ref.waitCreated(c.ctx, topic, 3)
 }
 
 func cellTopicDescribe(c *cell) error {

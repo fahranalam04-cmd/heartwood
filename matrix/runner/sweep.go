@@ -334,10 +334,7 @@ func versionSweep(ctx context.Context, b *broker, r ref, rec *recorder, ranges m
 			if resp.Err != nil {
 				return resp.Err
 			}
-			if n, err := r.partitions(ctx, topic); err != nil || n != 2 {
-				return fmt.Errorf("independent reader sees %d partitions (%v)", n, err)
-			}
-			return nil
+			return r.waitCreated(ctx, topic, 2)
 		}},
 		{api: "DeleteTopics", key: 20, run: func(ctx context.Context, v int16, topic string) error {
 			if err := r.createTopic(ctx, topic, 1); err != nil {

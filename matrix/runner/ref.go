@@ -134,6 +134,63 @@ func (r ref) partitions(ctx context.Context, topic string) (int, error) {
 	return len(t.Partitions), nil
 }
 
+// createdVisibleWithin is how long the independent reader waits for a topic that a
+// client under test has just created to show up in its metadata. It is the same for
+// both targets: Heartwood is held to the bound Kafka is given.
+const createdVisibleWithin = 15 * time.Second
+
+// waitCreated is the independent reader's check that a topic a client has just
+// created exists with the expected number of partitions.
+//
+// A successful CreateTopics does not promise that the next Metadata request sees
+// the topic. Kafka 4.4.0 forwards CreateTopics to the controller (KafkaApis,
+// line 190), which answers once the record is committed in the metadata log
+// (QuorumController, lines 862 and 1000); the broker's own metadata cache is fed by
+// a separate listener and catches up a moment later. A Metadata request in between
+// is told the topic does not exist (docs/BUILD_NOTES.md, entry 27).
+//
+// So the reader polls while the topic is absent, up to createdVisibleWithin, and
+// fails if it never appears. A topic that is visible with the wrong partition count,
+// or a read that fails outright, is a failure at once: waiting cannot hide those.
+func (r ref) waitCreated(ctx context.Context, topic string, want int) error {
+	polls, err := pollCreated(ctx, func(ctx context.Context) (int, error) { return r.partitions(ctx, topic) },
+		want, createdVisibleWithin, 100*time.Millisecond)
+	if err != nil {
+		return fmt.Errorf("topic %s: %w", topic, err)
+	}
+	if polls > 1 {
+		// Not a failure, but worth seeing in the log: it is the race above, caught.
+		fmt.Printf("note: topic %s appeared to the independent reader only on poll %d after CreateTopics returned\n", topic, polls)
+	}
+	return nil
+}
+
+// pollCreated runs probe (which returns a partition count, or -1 for a topic that
+// does not exist) until the topic exists, then checks its partition count. It
+// returns how many probes it took. It is separate from the broker call so that its
+// negative controls can run without a broker (checkers_test.go).
+func pollCreated(ctx context.Context, probe func(context.Context) (int, error), want int, limit, every time.Duration) (int, error) {
+	deadline := time.Now().Add(limit)
+	for polls := 1; ; polls++ {
+		n, err := probe(ctx)
+		switch {
+		case err != nil:
+			return polls, fmt.Errorf("independent reader failed: %w", err)
+		case n == want:
+			return polls, nil
+		case n >= 0:
+			return polls, fmt.Errorf("independent reader sees %d partitions, want %d", n, want)
+		case !time.Now().Before(deadline):
+			return polls, fmt.Errorf("independent reader still does not see the topic %v after CreateTopics returned (%d polls), want %d partitions", limit, polls, want)
+		}
+		select {
+		case <-ctx.Done():
+			return polls, fmt.Errorf("independent reader gave up waiting for the topic: %w", ctx.Err())
+		case <-time.After(every):
+		}
+	}
+}
+
 func recordKey(i int) string { return fmt.Sprintf("k-%d", i) }
 
 func recordValue(topic string, i, pad int) string {
