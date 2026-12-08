@@ -433,8 +433,9 @@ pod's ordinal.
 **Limits, plainly.** "Has a known leader" is weaker than "has caught up": a restarted
 node can be ready while its log is still behind, and the rollout then takes the next
 node away. Raft keeps that safe (a lagging node cannot win an election against a more
-up-to-date log), but not necessarily quick; question 20 is the run where it was not
-quick, and nobody yet knows whether this rule is part of why.
+up-to-date log), but not necessarily quick. The rule was not the cause of the stall in
+question 20; in one traced run it even held the rollout back while a dead peer link
+existed. What it still does not check is that every peer can reach the restarted node.
 
 ### 19. What did the container and Kubernetes jobs actually show?
 
@@ -462,40 +463,85 @@ acknowledged, 0 lost, 0 duplicates, longest gap between acknowledgements 1,812 m
 (`reports/kubernetes-rolling-ci.json`).
 
 **What it is not.** Not a production cluster: one machine, two CPUs, no real network
-between nodes. Not an upgrade: `rollout restart` brings back the same image. Not an
-availability test: the verdict is about loss and duplicates only, which is why the
-next question could happen inside a passing run.
+between nodes. Not an upgrade: `rollout restart` brings back the same image. Until
+`99a2d9e` not an availability test either: the verdict was about loss and duplicates
+only, which is why the next question could happen inside a passing run; since then the
+client also fails a run in which acknowledgements stop for more than 20 s.
 
 ### 20. The Kubernetes rolling restart passed. Was it free of downtime?
 
-**No, not always.** The job has run four times (`reports/kubernetes-rolling-ci*.json`),
-all passing. In the first, run 47996516515 at `dcd4420`, the acknowledgements per 10
-seconds were `[999, 999, 834, 0, 0, 0, 0, 0, 0, 0, 7770]`: no record was acknowledged for
-73,211 ms (`longest_gap_between_acks_ms`), then 7,770 arrived at once (entry 26).
+**Not at first.** In the `kubernetes` job's first run (47996516515) no record was
+acknowledged for 73,211 ms (`reports/kubernetes-rolling-ci-47996516515.json`,
+`longest_gap_between_acks_ms`; `acks_per_10s` `[999, 999, 834, 0, 0, 0, 0, 0, 0, 0,
+7770]`), and `kubectl rollout status` showed all three pods unready for about 70 s from the
+moment the third pod was replaced. Nothing was lost; the test passed because it checked
+only loss and duplicates. The client was not miscounting: it sends on a ticker with
+asynchronous `Produce` calls and stamps the acknowledgement callback, `records_sent` kept
+growing through the gap, and Kubernetes' own readiness view agreed.
 
-**How I know it was the brokers and not the client's arithmetic.** The producer sends on
-a ticker with asynchronous `Produce` calls and the time recorded is when the
-acknowledgement callback runs, so the zeros are missing acknowledgements, not missing
-sends: `records_sent` was 10,602, about 106 s at 100/s, and the last bucket is the
-backlog draining. Then two independent witnesses. The client's watch loop waits until
-every `/readyz` answers 200, and it took 107 s against 53 to 60 s in the other runs,
-while `/metrics` answered throughout. And Kubernetes' own `rollout status` in the job's
-log waited for 3 pods to be ready from 05:46:41 to 05:47:50: for about 70 s no pod passed
-`/readyz`. Which of `snapshot.readiness`'s reasons it gave (no known leader, a failed
-group, a new leader without its first commit, or a timed-out snapshot) was not recorded.
+**The cause: a peer link that never read.** `peerSend` (`internal/server/peers.go`) used
+its connection only to write, so it learned of a dead peer only when a write failed. On
+Kubernetes a replaced pod's process exits (the kernel sends a FIN) and then its network
+namespace is deleted; after that, packets to the old IP are neither acknowledged nor
+refused. A node with nothing to send to that peer kept the link in CLOSE-WAIT as if it
+were up. When the next pod was replaced, the two survivors needed that link for their
+votes, and the votes went into a send buffer that took about a minute to fill before the
+5 s write deadline closed it.
 
-**What I cannot tell you.** Why. The pods' logs are only printed when the job fails. The
-broker code is identical across the four runs. The third pod followed the second about
-4 s later in the stalled run and in one clean run, about 11 to 12 s later in the other
-two, so the pace is not the whole story, but four runs cannot rule it out. Hypotheses, untested: cluster DNS answering with a replaced pod's
-old IP for a while, and `peerSend` (`internal/server/peers.go`) noticing a dead
-connection only when a write fails. Whether consumers stalled too is not in the report.
-One run in four is all the frequency data there is.
+**The evidence chain, in order.**
+1. Make the run explain itself without changing behaviour (`99a2d9e`): broker logs for
+   every link up and down, the client's per-second `/readyz` reason and DNS answer, pod
+   logs kept on success, and `ss` inside each pod's network namespace once a second.
+2. Repeat the rollout in CI (`k8s-stall.yml`). The unfixed build did not stall in
+   15 repetitions, but in 14 of them a node kept a link to a
+   replaced pod's old IP for 8 to 67 s, and the rollout waited up to 68 s for a pod
+   (`reports/kubernetes-stall-before-*.json`, `evidence.reps[*].stale_links`). One trace:
+   at 41.876 s heartwood-1 exits; at 42.0 node 3's link to its old IP is CLOSE-WAIT; Send-Q
+   climbs to 82,513 bytes with retransmissions backing off; at 57.1 the write deadline
+   fires (`i/o timeout`); 0.2 s later the redial gets the new IP.
+3. Rule out DNS: the client's lookups gave "no such host" while no pod existed and the
+   new IP within about a second; kind's CoreDNS disables caching for `cluster.local`.
+4. Explain why most runs did not stall: if the node holding the dead link leads a group,
+   it fills the buffer fast with heartbeats and the new node stays unready (its leader
+   cannot reach it), so the rollout waits. If it leads nothing, the new node is ready at
+   once, the third pod goes, and the survivors cannot vote. That step is inferred: the
+   stalled run kept no logs.
+5. Reproduce it on the laptop: `TestRollingRestartWhenReplacedPeersVanish` puts a TCP
+   proxy on every link that makes a stopped node's links vanish like a deleted pod's IP.
+   On the old code it fails (silence 5 of 5; FIN-then-silence 4 of 8, mostly at the third
+   stop, the survivors never electing).
 
-**What I would do.** Keep the pods' logs on success, record `/readyz`'s reason as the client polls, report the gap as a failure past a
-threshold, and log each Raft group's leader changes with timestamps so the next stall
-can be laid against the elections. Until then the README says it plainly: no
-zero-downtime claim.
+**The fix** (`38fbe41`). The receiver sends a one-byte ping every quarter of an election
+timeout (`pingPeer`); the sender reads its link (`watchLink`), so a FIN or reset ends it at
+once and a silence of one election timeout ends it too, and it redials without anything
+to send. The peer magic is unchanged, so old and new nodes interoperate during an
+upgrade. The core and simulator were untouched.
+
+**Proof it holds.** The laptop test passes 13 of 13 runs. In CI, 16 repetitions of the
+fixed build over two runs: no link kept past its peer's close (against 14 of 15 before),
+0 lost, 0 duplicates, none over the bound, and the rollout no longer stalls on a
+leaderless group (one step of 10 s or more in 32, a slow container start, against 10 in
+30 before, up to 68 s).
+
+**The bound, and the number that got worse.** The Job now fails if acknowledgements stop
+for more than 20 s (`-max-gap`). One leader loss costs the client about 11 s at most:
+election timeout up to 2 s, a split vote up to 2 s more, a dead link noticed within 1 s,
+franz-go's 5 s metadata refresh floor and about 1 s of backoff. My first bound was 15 s,
+budgeting one loss. Then the fixed build's longest gap came out at 10.2 s, twice the
+unfixed build's 5.3 s. The reason is the fix itself: with no dead link holding a group
+leaderless, the rollout replaces a pod every 4 s, where a third of its steps used to take
+10 to 68 s, so two leader losses landed in one gap, and the client's dial into the first
+pod's dead address seems to have taken franz-go's full 10 s. So the bound budgets two
+losses: 11 s plus one 4.7 s step, 15.7 s, plus a quarter for the 2-CPU runner. A third
+loss in one gap (about 20.4 s), or a slower step that still chains (up to about 22 s),
+is what it does not cover; neither has happened in 16 repetitions. Restart time is
+deliberately not in the budget: the readiness gate exists so that two nodes serve
+throughout.
+
+**What I would say is still open.** The 73 s stall itself was not reproduced on
+Kubernetes; its last step rests on the mechanism observed in the other runs and on the
+laptop reproduction. Readiness still does not check that every peer can reach a restarted
+node; the fix shrinks that window to about a second, not to zero.
 
 ### 21. How was Heartwood compared with Kafka, and what does the comparison not show?
 
@@ -572,8 +618,9 @@ anyway. Root cause: unconfirmed. If it comes back, the job's output will now say
 
 - **Run only in CI:** the container image, compose file and Kubernetes manifests, four
   runs each on GitHub's runners, Kubernetes as a single-node kind cluster. One of the
-  four rolling restarts stalled for 73 s with its cause unknown (question 20), and the
-  matrix job's start-up failure is unexplained (question 22).
+  first four rolling restarts stalled for 73 s; the cause was found and fixed, but that
+  stall itself was never reproduced on Kubernetes (question 20). The matrix job's
+  start-up failure is unexplained (question 22).
 - **Not built:** compaction of replicated offsets partitions; transactions; zero-copy
   fetch; a three-node head-to-head with Kafka.
 - **Single-core core.** To scale past one CPU, the plan in `docs/DESIGN.md` 12 is to

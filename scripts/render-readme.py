@@ -190,6 +190,37 @@ values.update({
     "OTHER_GAPS": ", ".join(f"{reports[k]['rolling']['facts']['longest_gap_between_acks_ms']:,}"
                             for k in k8s_runs if k != stall),
 })
+# The stall's investigation (BUILD_NOTES 26): runs of the k8s-stall workflow, each the
+# repeated rolling restart, summarised by scripts/k8s-stall-evidence.py, before and
+# after the peer-link fix (reports/kubernetes-stall-{before,after}-<run>.json).
+for phase in ("before", "after"):
+    runs = sorted(k for k in reports if k.startswith(f"kubernetes-stall-{phase}-"))
+    assert runs, f"no reports/kubernetes-stall-{phase}-*.json"
+    ev = [reports[k]["evidence"] for k in runs]
+    P = "STALL_" + phase.upper() + "_"
+    values.update({
+        P + "RUNS": ", ".join(str(reports[k]["meta"]["analysed_ci_run"]) for k in runs),
+        P + "REPS": str(sum(e["repetitions"] for e in ev)),
+        P + "STALLED": str(sum(e["stalled"] for e in ev)),
+        P + "MAX_GAP_MS": f"{max(e['max_longest_gap_ms'] for e in ev):,}",
+        P + "KEPT": str(sum(e["reps_with_a_link_kept_over_1s_after_its_peer_closed"] for e in ev)),
+        P + "KEPT_MAX_S": f"{max(e['longest_kept_after_peer_closed_s'] for e in ev):.0f}",
+        P + "LOST": str(sum(e["acknowledged_records_lost"] for e in ev)),
+        P + "DUP": str(sum(e["duplicates"] for e in ev)),
+    })
+    # Seconds from one pod's deletion to the next (not the last pod's wait to the end).
+    steps = [x for e in ev for r in e["reps"] for x in r["seconds_between_replacements"][:2]]
+    values.update({
+        P + "STEPS": str(len(steps)),
+        P + "SLOW_STEPS": str(sum(1 for x in steps if x >= 10)),
+        P + "STEP_S": f"{max(steps):.1f}",
+    })
+    for e in ev:
+        assert e["bound_ms"] == ev[0]["bound_ms"]
+    values["GAP_BOUND_S"] = str(ev[0]["bound_ms"] // 1000)
+assert values["STALL_AFTER_STALLED"] == "0" and values["STALL_AFTER_LOST"] == "0" and values["STALL_AFTER_DUP"] == "0", \
+    "the README says the fixed build never exceeded the bound and lost nothing"
+assert all(reports[k]["ci_report"]["passed"] is True for k in reports if k.startswith("kubernetes-stall-after-"))
 
 # This milestone's scope, from the matrix definition itself.
 definition = json.loads((root / "matrix" / "matrix.json").read_text(encoding="utf-8"))

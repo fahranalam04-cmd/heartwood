@@ -447,20 +447,130 @@ leader that had not committed its first entry, or a snapshot that timed out) was
 recorded. In the three later runs the longest gaps were 37,
 50 and 1,812 ms and `rollout status` never waited for more than one pod.
 
-What cannot be concluded: why. The pods' logs are only printed when the job fails, and
-this run passed. The broker code is the same in all four runs (`git diff dcd4420
-420a2a7` is empty for `internal`, `cmd`, `deploy`, `Dockerfile` and `matrix/smoke`), so
-it is not a code change. The pace of the rollout does not explain it by itself: the third
-pod followed the second about 4 s later both in the stalled run and in run 48009512786
-(longest gap 1,812 ms), against about 11 and 12 s in the other two runs; four runs cannot
-rule the pace out either. Hypotheses, none tested: a replaced pod gets a
-new IP while the cluster DNS may still answer with the old one for a while, and a peer
-link (`internal/server/peers.go`, `peerSend`) only notices a dead connection when a
-write to it fails. The report has no time series for the consumer, so whether
-consuming stalled too is not known. Nor do I know how often this happens: once in four.
+What could not be concluded at the time: why. The pods' logs were only printed when the
+job failed, and this run passed. The broker code is the same in all four runs (`git diff
+dcd4420 420a2a7` is empty for `internal`, `cmd`, `deploy`, `Dockerfile` and
+`matrix/smoke`), so it was not a code change. The third pod followed the second about 4 s
+later both in the stalled run and in run 48009512786 (longest gap 1,812 ms), against about
+11 and 12 s in the other two, so the pace was not the whole story. Two hypotheses were
+written down untested: the cluster DNS answering with a replaced pod's old IP, and a peer
+link (`internal/server/peers.go`, `peerSend`) noticing a dead connection only when a write
+to it fails. What follows found the second at work in nearly every run, ruled out the
+first, and fixed it; how far that explains the 73 s itself is said at the end.
 
-So the test is weaker than its name: it would pass a minute-long outage. What it does
-show is that a stall of 73 s lost and duplicated nothing. The README states the stall
-among its limits and makes no zero-downtime claim. Next steps, not done: keep the pods'
-logs on success too, record `/readyz`'s reason while the client watches, add a bound on the gap (or at least report it as a failure past
-some threshold), and put a consumer time series in the report.
+*Making the run explain itself* (`99a2d9e`, no change in behaviour). The brokers log every
+peer link that comes up (with the IP the name resolved to) and goes down (with the error,
+the bytes written and the time since the last good write). `hw-smoke rolling` prints, every
+second, each broker's `/readyz` reason and what the cluster DNS answers for its name. The
+CI script keeps every pod's log whether the job passes or not (streamed, since a replaced
+pod's log is deleted with it), and once a second reads the peer-port sockets of every
+broker from inside its pod's network namespace with `ss`. A manual workflow,
+`k8s-stall.yml`, repeats the rolling restart on a fresh StatefulSet N times in one job.
+(`workflow_dispatch` only works for a file on the default branch, so the runs were
+started by a push trigger that exists only on a scratch branch.)
+
+*What the unfixed build showed* (run 48017438462, 7 repetitions,
+`reports/kubernetes-stall-before-48017438462.json`): none went over the bound (longest
+gaps 0.1 to 5.0 s), but in 6 of the 7 a node kept an outgoing link 8 to 34 s after the
+far end had closed it (`evidence.reps_with_a_link_kept_over_1s_after_its_peer_closed`,
+`evidence.reps[*].stale_links`). Repetition 1 shows the whole sequence (UTC):
+heartwood-1 (node 2) exits at 08:15:41.876; at 42.015 node 3's link to its old IP
+10.244.0.10 is in CLOSE-WAIT, so the FIN arrived and nothing read it; from 44 s the
+socket's Send-Q climbs to 82,513 bytes while the retransmission timer backs off: nothing
+acknowledged, nothing refused, the old IP is a black hole once the pod's network
+namespace is gone; at 57.102 a write has blocked for 5 s and the link goes down with
+`i/o timeout`; 0.2 s later node 3 resolves the name again and connects to the new pod at
+10.244.0.13 at once. Every other kept link ended the same way, with 69 to 106 KB unsent.
+A second run of the unfixed build (48019640942, 8 repetitions,
+`reports/kubernetes-stall-before-48019640942.json`) kept such a link in all 8, for 8 to
+67 s, and its rollout waited up to 68 s for a replaced pod to be ready
+(`evidence.reps[*].seconds_between_replacements`, `evidence.longest_seconds_between_replacements`).
+DNS was ruled out: the client saw "no such host" while no pod existed and the new IP
+within about a second of the pod running, and kind's CoreDNS does not cache
+`cluster.local` answers (the captured Corefile: `cache 30 { disable success cluster.local;
+disable denial cluster.local }`).
+
+Why repetition 1 did not stall, and how run 47996516515 did. In repetition 1 node 3 had
+just won three groups when node 2 left, so it wrote heartbeats into the dead link ten
+times a second and filled the buffer in 13 s; meanwhile the new node 2 was not ready
+(`__consumer_offsets-1 has no known leader`: its leader was node 3, which could not reach
+it), so the rollout waited until the link had been replaced. When the node holding the dead
+link leads nothing, nothing depends on that link: the new node hears from the leader and is
+ready in seconds, the rollout takes the third pod, and of the two survivors one cannot
+reach the other, so no pre-vote completes. The dead link then fills only with votes, a few
+hundred bytes a second, and lasts about a minute. That is the stalled run's shape: the
+third pod 4 s after the second, every pod unready, 70 s. This last step is inferred: the
+stalled run kept no logs, and the instrumented unfixed build did not stall in 15
+repetitions (runs 48017438462 and 48019640942).
+
+*Reproduced on the laptop.* `TestRollingRestartWhenReplacedPeersVanish`
+(`internal/server/peers_test.go`) replays the rollout with three in-process brokers and a
+TCP proxy on every link; stopping a node makes its links vanish like a deleted pod's IP:
+a FIN, resets for 300 ms, then silence ("pod-deleted"), or silence alone. After each stop
+the other two must elect and acknowledge a record, after each start all three must be
+ready, each within 8 s (40 election timeouts of the test cluster). Against the old
+transport the "silence" case failed 5 of 5 runs and "pod-deleted" 4 of 8: three times at
+the third stop, the two survivors never electing, and once at the second. (The message of
+`38fbe41` says "always" at the third stop; one of the four was not.) Two unit tests fail
+10 of 10 on the old code: an idle link must redial when its peer closes it, and when its
+peer goes silent.
+
+*The fix* (`38fbe41`, `peers.go` only; the core and the simulator are untouched and their
+golden hashes unchanged). The receiver pings the sender with one byte every quarter of an
+election timeout (`pingPeer`), and the sender reads its link (`watchLink`): a close or reset
+ends the link at once, and, from a peer that has pinged, one election timeout of silence
+does; then it redials without waiting for something to send. A node of the previous
+version neither pings nor reads, and keeps working with a new one (DESIGN 10). With the
+fix the laptop test passed 13 of 13 runs.
+
+*After* (run 48020001555, the fixed build `38fbe41`, 8 repetitions,
+`reports/kubernetes-stall-after-48020001555.json`): no link was kept past its peer's
+close (`evidence.reps_with_a_link_kept_over_1s_after_its_peer_closed` 0, against 14 of
+15 before), no record lost or duplicated, and the rollout no longer waits: every pod was
+deleted 3.6 to 4.7 s after the one before (`evidence.reps[*].seconds_between_replacements`;
+before, 10 of 30 such steps took 10 s or more, up to 68.3 s). One thing got worse, and it follows from that pace: the longest gap
+was 10.2 s (repetition 1; the others 0.1 to 6.5 s), against 5.3 s before. Its
+`broker_events_around_gap` show two leader losses in it: heartwood-1, which led all three
+`hw-rolling` partitions, exited at 08:32:23.84; node 3 had won all three by 25.43;
+heartwood-0 exited at 27.83, 4 s after the first, before the client was back; and acks
+resumed at 34.08 (`replacements_in_gap` 2). Before the fix the dead link held the rollout
+back long enough that two losses never fell into one gap. Why the client needed until
+34.08, with every partition led from 25.43, is inferred: the last moment DNS still gave
+heartwood-1's old address was 24.008, 10.07 s before, and franz-go gives up a dial after
+10 s; node 3's own dial to that address at about 24.05 failed with `i/o timeout`, so the
+address was a black hole by then. The client logs no dials, so this is a match of
+timings, not an observation. No link went down for lack of pings (`no ping from the peer`
+appears in none of the logs), so the new idle limit did not cause it.
+
+A second run of the fixed build, made after the bound below was set (run 48045460715,
+8 repetitions, `reports/kubernetes-stall-after-48045460715.json`, broker unchanged since
+`38fbe41`): 0 links kept, 0 lost, 0 duplicates, longest gaps 1.3 to 4.2 s, each holding
+one replacement (`replacements_in_gap` 1). One step took 16.8 s; its pod sat 8 s in
+Pending and 13.7 s passed before its container ran (`pods-watch.txt`), and it was ready
+1.7 s after that, so that wait was Kubernetes starting a container, not the broker.
+Over both runs: 16 repetitions, 0 over the bound, longest gap 10.2 s.
+
+*The bound.* The client now fails a run whose longest gap between acknowledgements,
+counted to the end of producing, exceeds `-max-gap`; the Job sets 20 s. One leader loss
+costs the client at most about 11 s: up to 2 s before a follower stands (the election
+timeout is drawn between 1 and 2 s), up to 2 s more for one split vote, up to 1 s for a
+link to a replaced peer to be noticed and redialled, and up to 5 s before franz-go
+refreshes metadata (`MetadataMinAge`) plus about 1 s of retry backoff; a dial into a dead
+address, 10 s, falls inside that. Since the rollout now moves every 4 s, a second loss can
+land before the client is back, which adds the time between the two losses: at most
+4.7 s in 31 of the 32 steps seen after the fix, so 15.7 s, and 20 s leaves a quarter on
+top for a 2-CPU runner. (A step longer than the client's recovery cannot chain at all.) (The first version of
+this bound, 15 s, counted only one loss; repetition 1 above showed the second.) A pod's
+restart time is deliberately not in it: the readiness gate is there so that two nodes
+serve throughout, and a gap that contains a restart is the failure the bound is meant to
+catch. What it does not cover: a step between about 5 and 11 s that still lands inside
+the first loss's gap (up to about 22 s in theory), and a third loss in the same gap,
+which needs every partition to have moved twice onto the next pod to be replaced (about
+20.4 s). Neither has happened in the 16 repetitions so far.
+
+What remains open: the 73 s stall itself was never reproduced on Kubernetes, before or
+after (0 of 15 unfixed repetitions went over 20 s, nor over 15 s), so its last step rests
+on the mechanism observed in the other runs and on the laptop test; the Kubernetes
+bound is a tripwire for that shape, and the laptop test is what fails without the fix. The readiness gate still does not check that every peer can reach a restarted node;
+with the fix a link to it is replaced within about a second, which makes that window
+small, not empty.

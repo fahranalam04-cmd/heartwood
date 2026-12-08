@@ -53,8 +53,10 @@ primary bullet, keep three bold phrases across the four.
 - **Not production Kubernetes, and not zero downtime.** The image (13.0 MB, non-root),
   the compose cluster and the rolling restart in bullet 7 ran only in GitHub Actions,
   Kubernetes as a single-node kind cluster on one 2-CPU runner, restarting the same
-  image. In one of four runs of that restart no record was acknowledged for 73 s; none
-  was lost, and the cause is unknown (`docs/BUILD_NOTES.md`, entry 26). Fair to say:
+  image. In one of its first four runs no record was acknowledged for 73 s; none was
+  lost. The cause (peer links kept open to a replaced pod's vanished IP) was traced and
+  fixed, but that stall itself was never reproduced on Kubernetes
+  (`docs/BUILD_NOTES.md`, entry 26). Fair to say:
   wrote and CI-tested a Dockerfile, compose file and StatefulSet manifests.[^k8s]
 - **Not "found by the simulator" for everything.** Two real replication bugs were found
   by reading the code after 9,000 clean seeds (`docs/BUILD_NOTES.md`, entry 18), and two

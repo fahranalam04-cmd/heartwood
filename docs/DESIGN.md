@@ -817,6 +817,22 @@ Status: implemented (M1); admin listener, console and containers in M5 (10.1, 10
   receives arrives on the links the others dialled. A link has a bounded queue and is
   best effort: a full queue or a dead connection drops messages and Raft retries. Peer
   messages are generated codecs like everything else on the wire.
+- **A link must notice a dead peer without writing to it** (`internal/server/peers.go`).
+  The only traffic back on a link is a one-byte ping from the receiver every quarter of
+  an election timeout (`pingPeer`); the sender reads it (`watchLink`), so a FIN or reset
+  ends the link at once and, once the peer has pinged, one election timeout of silence
+  does, and the sender redials (re-resolving the name) with nothing queued. Without this
+  a node that had nothing to send to a peer (a follower sends nothing to other
+  followers) kept a link to a replaced pod's vanished IP as if it were up, and its votes
+  went into a send buffer for up to a minute: the Kubernetes stall of 10.2. Alternatives
+  considered: TCP keepalive does nothing while unacknowledged data is queued, and
+  `TCP_USER_TIMEOUT` is Linux-only and still needs a write to start its clock; neither
+  sees the FIN on an idle link. A new peer protocol version was rejected because nodes
+  of the old and new versions must keep talking during a rolling upgrade: the magic is
+  unchanged, an old receiver never pings and the sender only applies the idle limit to
+  a peer that has pinged, and an old sender never reads the pings (they sit in its
+  receive buffer; if it ever fills, the receiver closes the connection and the old sender
+  redials on its next write).
 - Frames larger than `socket.request.max.bytes` close the connection before allocation.
 - A request for an API or version that is not served gets the protocol's
   `UNSUPPORTED_VERSION` answer where one exists (ApiVersions); otherwise the connection
@@ -885,14 +901,39 @@ authentication, like the peer port, and must not be reachable from outside.
   running in a pod: 5,212 records acknowledged, 0 lost, 0 duplicates
   (`reports/kubernetes-rolling-ci.json`, `rolling.facts`). That is a restart with the
   same image on one machine, not an upgrade on a real cluster.
-- **The rolling restart is not free of downtime.** The `kubernetes` job has run four
-  times, every time without loss or duplicates, but in its first run
-  (`reports/kubernetes-rolling-ci-47996516515.json`) no record was acknowledged for
-  73,211 ms (`longest_gap_between_acks_ms`), and Kubernetes reported all three pods not
-  ready for about 70 s of it, starting as the third pod was replaced. Which readiness
-  condition failed was not recorded. The cause is unknown (BUILD_NOTES 26). The readiness rule
-  above makes the rollout wait for a known leader, not for a replica that has caught up,
-  and nothing in the test bounds the gap; both are open questions, not known causes.
+- **The rolling restart stalled once; the cause is fixed, and the test is now bounded.**
+  In the `kubernetes` job's first run (`reports/kubernetes-rolling-ci-47996516515.json`)
+  no record was acknowledged for 73,211 ms (`longest_gap_between_acks_ms`) and every pod
+  was unready for about 70 s, starting as the third pod was replaced. The cause was the
+  peer link described in 10: a broker that had nothing to send to a replaced pod kept a
+  link to its vanished IP, and when the next pod went the two survivors could not complete
+  a vote over it until its send buffer filled. Repeated CI runs with diagnostics saw such
+  links in 14 of 15 repetitions of the unfixed build, for 8 to 67 s, and in 0 of
+  16 of the fixed one (`reports/kubernetes-stall-*.json`); the
+  73 s stall itself was not reproduced there, and the laptop test
+  `TestRollingRestartWhenReplacedPeersVanish` reproduces it. The whole account is
+  BUILD_NOTES 26.
+- **The gap bound.** `hw-smoke rolling -max-gap` fails a run in which acknowledgements
+  stop for longer than the bound, counted up to the end of producing; the Job sets 20 s.
+  One pod replacement takes away at most one leader while the readiness gate keeps two
+  nodes serving, and the client gets past that loss within about 11 s: up to 2 s before a
+  follower stands (the election timeout is drawn between 1 and 2 base timeouts of 1 s),
+  up to 2 s more for one split vote, up to 1 s for a link to a replaced peer to be noticed
+  (the peer idle limit), and on the client's side up to 5 s before franz-go refreshes its
+  metadata (`MetadataMinAge`) plus about 1 s of retry backoff; a client dial into the dead
+  address (franz-go gives up after 10 s) fits inside it. With the peer links fixed the
+  rollout no longer waits on a dead link (31 of 32 steps 3.6 to 4.7 s), so a second loss
+  can fall into the same gap and add the time between the two: 15.7 s, plus a quarter
+  for a 2-CPU runner. A pod's restart
+  time is deliberately left out; a gap that contains one means the gate failed, which is
+  what the bound must catch. Not covered: a step of about 5 to 11 s that still chains
+  (up to about 22 s in theory), and a third loss in the same gap (every partition moving
+  twice onto the next pod to go, about 20.4 s); neither seen in 16 repetitions. Clean
+  gaps on record run from 37 ms to 10.2 s; the longest, in a fixed-build run, held two
+  leader losses (BUILD_NOTES 26).
+- **The readiness rule** makes the rollout wait for a known leader, not for a replica that
+  has caught up, nor for every peer to have reached the restarted node. Neither caused
+  the stall; the second is now a window of about one second rather than a minute.
 
 ## 11. Failure handling summary
 
@@ -998,9 +1039,11 @@ Stated here so that nobody has to discover them:
 - The container image, the compose file and the Kubernetes manifests have run only in
   GitHub Actions (the development laptop has no Docker), Kubernetes only as a
   single-node kind cluster. Their jobs have passed in all four runs so far (10.2).
-- A rolling restart on Kubernetes stalled acknowledgements for 73 s in one of four runs,
-  with every pod failing `/readyz` for about 70 s; nothing was lost, the cause is not
-  known (10.2, BUILD_NOTES 26). No zero-downtime claim is made.
+- A rolling restart on Kubernetes stalled acknowledgements for 73 s in one of its first
+  four runs; nothing was lost. The cause, peer links that kept a replaced pod's vanished
+  IP, is fixed, the test now fails past a 20 s gap, but that stall itself was never
+  reproduced on Kubernetes (10.2, BUILD_NOTES 26). No zero-downtime claim is made: a
+  leader's pod going away still costs an election and a client metadata refresh.
 - The `matrix` job's three-broker step lost a node at start-up in three runs; the
   cause was never captured, and the port move made since is an untested guess
   (BUILD_NOTES 25).

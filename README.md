@@ -25,8 +25,8 @@ browser too. A single node has been measured against a single Apache Kafka node 
 Kafka's own performance tools. Prometheus metrics, health and readiness endpoints, a web
 console, a container image, a compose file and Kubernetes manifests, each exercised in
 Linux CI (a rolling restart on a single-node kind cluster, not a production Kubernetes
-cluster; one of its 4 runs stalled acknowledgements for over a minute: see
-[Limits](#limits-stated-plainly)). Transactions are not implemented. The broker advertises
+cluster; one of its first 4 runs stalled acknowledgements for over a minute, a
+peer-link bug since found and fixed: see [Limits](#limits-stated-plainly)). Transactions are not implemented. The broker advertises
 only what it implements, so a client finds out in the handshake.
 
 ## Live demo
@@ -153,7 +153,7 @@ down, none of them is a performance claim.
 | **Rolling restart, rehearsed (gate G5)**: three brokers on the laptop, each stopped and restarted in turn, the next only once `/readyz` says the last is ready, under the CI jobs' franz-go client (`acks=all`, idempotent, consuming in a group) | all 3 restarted; 2,509 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome, longest wait between two acknowledgements 3,916 ms; then the compose job's smoke test: 300 records produced and consumed in a group, each exactly once. Local processes, not Kubernetes: the Kubernetes version is three rows down [20] |
 | Container image (Linux CI): the `Dockerfile` built and run alone | 13.0 MB, runs as user `65532:65532` (non-root); 7 of 7 checks passed: version, user, Docker health check healthy, `/readyz`, `/healthz`, `heartwood_ready 1` in `/metrics`, the console page [23] |
 | Compose (Linux CI): three brokers from `deploy/compose.yaml`, the franz-go smoke client inside their network | 1,000 records acknowledged, 1,000 consumed in a group, 0 missing, 0 duplicates; 12 of 12 Raft groups had a leader [24] |
-| **Rolling restart on Kubernetes (Linux CI)**: the 3-replica StatefulSet of `deploy/k8s/heartwood.yaml` on a single-node kind cluster (Kubernetes v1.37.0) inside a 2-CPU CI runner; `kubectl rollout restart`, each pod replaced only once the previous one passed `/readyz`, under the same franz-go client running in a pod (`acks=all`, idempotent, consuming in a group, 100 records/s) | all 3 pods replaced; 5,212 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome, longest wait between two acknowledgements 1,812 ms. Over all 4 recorded runs of this job: 0 lost, 0 duplicates, but in one of them acknowledgements stopped for 73,211 ms while the pods were replaced (a real stall, cause unknown; see the limits) [25] |
+| **Rolling restart on Kubernetes (Linux CI)**: the 3-replica StatefulSet of `deploy/k8s/heartwood.yaml` on a single-node kind cluster (Kubernetes v1.37.0) inside a 2-CPU CI runner; `kubectl rollout restart`, each pod replaced only once the previous one passed `/readyz`, under the same franz-go client running in a pod (`acks=all`, idempotent, consuming in a group, 100 records/s) | all 3 pods replaced; 5,212 records acknowledged, 0 lost, 0 duplicates, 0 sends with unknown outcome, longest wait between two acknowledgements 1,812 ms. Over all 4 recorded runs of this job: 0 lost, 0 duplicates, but in one of them acknowledgements stopped for 73,211 ms while the pods were replaced (a real stall; its cause, peer links that kept a replaced pod's vanished address, was found and fixed: in 16 repetitions of the fixed build the longest gap was 10,227 ms, and a run now fails past 20 s; see the limits) [25] [26] |
 | **The simulator in the browser (gate G6)**: the same Go code built for WebAssembly, driven through its JavaScript API under Node | 9 of 9 scripted runs (manual crashes, partitions, stalled clocks, slow disks, a planted bug; two of them whole profile runs whose hashes were pinned before the browser build existed) give the same result for every call as the native build; 6.9 MB, 1.8 MB gzipped. On Linux in CI: 9 of 9 the same [21] |
 | The quickstart above, run by a script that takes the commands from this file | 14 commands, one node then three, all succeeded in 39 s on a fresh clone at `2d4252c`; on Linux in CI, exactly as written: 14 commands in 46 s [22] |
 
@@ -181,7 +181,8 @@ down, none of them is a performance claim.
 22. `reports/quickstart.json`: `extracted.commands`, `seconds`, `meta.git_commit` (`scripts/quickstart.sh`). On the laptop every port was moved up by 10000 (it keeps 9092 and 9093 for other work) and Kafka's tools ran through their Windows launchers (`bin/windows/*.bat`); the CI job runs the commands exactly as written. Linux: `reports/quickstart-ci.json`, `extracted.commands` and `seconds`, from the `quickstart` job of CI run 48009512786 at `420a2a7`.
 23. `reports/image-ci.json`: `image_bytes`, `image_user`, `checks` (`scripts/ci-image.sh`, the `image` job of CI run 48009512786 at `420a2a7`).
 24. `reports/compose-ci.json`: `smoke.facts` and `raft_leaders` / `raft_groups` (`scripts/ci-compose-smoke.sh`, the `compose` job of the same run).
-25. `reports/kubernetes-rolling-ci.json`, `rolling.facts` (`scripts/ci-k8s-rolling.sh`, the `kubernetes` job of the same run; the client is `hw-smoke rolling`, `matrix/smoke/main.go`, started by `deploy/k8s/rolling-test-job.yaml`). The client decides the verdict: every acknowledged record must be in the log exactly once, read back independently at the end. It does not bound the gap between acknowledgements, which is how the stalled run passed. `kubectl rollout restart` replaces the pods with the same image, so this is a restart, not a version upgrade, and kind runs every "node" in one container on one machine. The job has run 4 times, each recorded as `reports/kubernetes-rolling-ci*.json`; the stalled one is `reports/kubernetes-rolling-ci-47996516515.json` (run 47996516515 at `dcd4420`, the job's first execution): `longest_gap_between_acks_ms` 73,211, `acks_per_10s` [999, 999, 834, 0, 0, 0, 0, 0, 0, 0, 7,770], all 10,602 records eventually acknowledged. The other runs' longest gaps: 1,812, 37, 50 ms.
+25. `reports/kubernetes-rolling-ci.json`, `rolling.facts` (`scripts/ci-k8s-rolling.sh`, the `kubernetes` job of the same run; the client is `hw-smoke rolling`, `matrix/smoke/main.go`, started by `deploy/k8s/rolling-test-job.yaml`). The client decides the verdict: every acknowledged record must be in the log exactly once, read back independently at the end. These runs did not bound the gap between acknowledgements, which is how the stalled run passed; since `99a2d9e` the client fails a run whose gap exceeds `-max-gap` (20 s in the Job, derived in `docs/DESIGN.md` 10.2). `kubectl rollout restart` replaces the pods with the same image, so this is a restart, not a version upgrade, and kind runs every "node" in one container on one machine. The job has run 4 times, each recorded as `reports/kubernetes-rolling-ci*.json`; the stalled one is `reports/kubernetes-rolling-ci-47996516515.json` (run 47996516515 at `dcd4420`, the job's first execution): `longest_gap_between_acks_ms` 73,211, `acks_per_10s` [999, 999, 834, 0, 0, 0, 0, 0, 0, 0, 7,770], all 10,602 records eventually acknowledged. The other runs' longest gaps: 1,812, 37, 50 ms.
+26. The stall's investigation (`docs/BUILD_NOTES.md` 26): `reports/kubernetes-stall-before-*.json` (CI runs 48017438462, 48019640942: the unfixed broker of `99a2d9e`, which only adds diagnostics) and `reports/kubernetes-stall-after-*.json` (runs 48020001555, 48045460715: the fixed broker), each a run of `.github/workflows/k8s-stall.yml` repeating the rolling restart on fresh StatefulSets, turned into a report by `scripts/k8s-stall-report.sh`. Keys: `evidence.repetitions`, `evidence.stalled` (longest gap over `evidence.bound_ms`), `evidence.max_longest_gap_ms`, `evidence.reps_with_a_link_kept_over_1s_after_its_peer_closed`, `evidence.longest_kept_after_peer_closed_s`, `evidence.reps[*].seconds_between_replacements`. Before: 15 repetitions, 0 over the bound, longest gap 5,259 ms, and in 14 of them a broker kept a peer link up to 67 s after the far end had closed it; 10 of 30 steps of the rollout (one pod's deletion to the next) took 10 s or more, up to 68.3 s. After: 16 repetitions, 0 over the bound, longest gap 10,227 ms, 0 with such a link, 1 of 32 steps 10 s or more (16.8 s, a container that took 13.7 s to start); 0 acknowledged records lost, 0 duplicates. The laptop reproduction is `TestRollingRestartWhenReplacedPeersVanish` (`internal/server/peers_test.go`).
 
 Planted bugs: how often a checker invariant fired over the first 500 seeds of
 each profile (the same seeds the campaign uses), and which invariants. A run that only
@@ -421,15 +422,24 @@ would ask, from the code.
 ## Limits, stated plainly
 
 - No transactions.
-- **A rolling restart on Kubernetes can stall producers for over a minute.** In one of
-  the 4 recorded runs of the `kubernetes` job, no record was acknowledged for
-  73,211 ms from the moment the third pod was replaced, although the client kept sending;
-  in the job's log Kubernetes itself reports all three pods not ready (`/readyz` failing)
-  for about 70 s over the same stretch, so the brokers, not the client's bookkeeping,
-  were unavailable. Nothing was lost and nothing duplicated, and the test passed, because
-  it checks loss and duplicates and does not bound the gap. The cause is not known: the
-  pods' logs are only kept when the job fails. This is not a zero-downtime rolling
-  restart; see `docs/BUILD_NOTES.md`, entry 26 [25].
+- **A rolling restart on Kubernetes once stalled producers for over a minute; the cause is
+  fixed, and the test is now bounded.** In one of the first 4 recorded runs of the
+  `kubernetes` job, no record was acknowledged for 73,211 ms from the moment the
+  third pod was replaced, and Kubernetes reported every pod unready for about 70 s; nothing
+  was lost. The cause was a peer link that only wrote: a broker with nothing to send to a
+  replaced pod kept its link to the pod's vanished IP, and when it needed that link for its
+  votes they went into a send buffer for about a minute (`docs/BUILD_NOTES.md`, entry 26).
+  Links now read a ping from their peer and are replaced within one election timeout. That
+  73 s stall itself was never reproduced on Kubernetes: the evidence is the dead links seen
+  in 14 of 15 repetitions of the unfixed build and in
+  0 of 16 of the fixed one, and a laptop test that
+  reproduces the stall. The client now fails a run in which acknowledgements stop for more
+  than 20 s. Still no zero-downtime claim: replacing a leader's pod costs an
+  election and the client's metadata refresh, and since the fix the rollout rarely waits
+  (1 of 32 steps took 10 s or more, against
+  10 of 30 before), so two such losses can fall into one gap: the
+  longest gap in the fixed build's runs, 10,227 ms, held two, against
+  5,259 ms before the fix [25] [26].
 - The container image, compose file and Kubernetes manifests have run only in GitHub
   Actions (no Docker on the development laptop), on a single-node kind cluster for
   Kubernetes. The admin listener and console have no authentication.
