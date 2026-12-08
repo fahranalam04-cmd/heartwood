@@ -26,6 +26,10 @@ echo "== README numbers match the reports"
 PY="$(command -v python3 || command -v python)"
 "$PY" scripts/render-readme.py --check
 
+echo "== resume bullets cite report keys that exist, with the values the reports hold"
+"$PY" scripts/check-doc-numbers.py --self-test
+"$PY" scripts/check-doc-numbers.py
+
 echo "== no machine-local paths in the tree"
 # Nothing committed may say where on somebody's machine the repository lived: no home
 # directory of any user (GitHub's own runner account aside). The harnesses scrub what
