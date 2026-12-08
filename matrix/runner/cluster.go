@@ -193,7 +193,7 @@ func startHeartwoodCluster(ctx context.Context, bin, runDir string, spread bool)
 	for _, n := range c.nodes {
 		if err := n.launch(); err != nil {
 			c.stop()
-			return nil, fmt.Errorf("start heartwood node %d: %w (see %s)", n.id, err, runDir)
+			return nil, fmt.Errorf("start heartwood node %d (run directory %s): %w", n.id, runDir, err)
 		}
 	}
 	return c, nil
@@ -284,7 +284,7 @@ log.segment.bytes=1073741824
 	for _, n := range c.nodes {
 		if err := waitPort(ctx, n.proc, n.addr, 120*time.Second); err != nil {
 			c.stop()
-			return nil, fmt.Errorf("kafka node %d: %w (see %s)", n.id, err, runDir)
+			return nil, fmt.Errorf("kafka node %d (run directory %s): %w", n.id, runDir, err)
 		}
 	}
 	return c, nil

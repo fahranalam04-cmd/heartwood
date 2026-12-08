@@ -235,7 +235,7 @@ log.segment.bytes=1073741824
 	}
 	if err := launch(); err != nil {
 		b.stop()
-		return nil, fmt.Errorf("start kafka: %w (see %s)", err, filepath.Join(runDir, "kafka-stdout.log"))
+		return nil, fmt.Errorf("start kafka (run directory %s): %w", runDir, err)
 	}
 	b.restart = func() error {
 		b.proc.kill()
@@ -282,7 +282,7 @@ func startHeartwood(ctx context.Context, bin, runDir string, rec *recorder) (*br
 	}
 	if err := launch(); err != nil {
 		b.stop()
-		return nil, fmt.Errorf("start heartwood: %w (see %s)", err, filepath.Join(runDir, "heartwood.log"))
+		return nil, fmt.Errorf("start heartwood (run directory %s): %w", runDir, err)
 	}
 	b.restart = func() error {
 		b.proc.kill()

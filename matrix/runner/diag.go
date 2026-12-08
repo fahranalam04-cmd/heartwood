@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -55,6 +56,29 @@ func logTail(path string, n int, maxBytes int64) (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
+var startupProblem = regexp.MustCompile(`ERROR|FATAL|Caused by|Exception|already in use`)
+
+// logMatches returns the last n lines matching re among the file's last maxBytes.
+func logMatches(path string, re *regexp.Regexp, n int, maxBytes int64) string {
+	all, err := logTail(path, 1<<30, maxBytes)
+	if err != nil {
+		return ""
+	}
+	var hits []string
+	for _, line := range strings.Split(all, "\n") {
+		if re.MatchString(line) {
+			if len(line) > 400 {
+				line = line[:400] + "..."
+			}
+			hits = append(hits, line)
+		}
+	}
+	if len(hits) > n {
+		hits = hits[len(hits)-n:]
+	}
+	return strings.Join(hits, "\n")
+}
+
 // startupDiag describes a process that failed to start: the tail of each of its
 // logs and who holds its ports.
 func startupDiag(p *proc) string {
@@ -71,6 +95,10 @@ func startupDiag(p *proc) string {
 			fmt.Fprintf(&b, "\n---- %s: empty", path)
 		default:
 			fmt.Fprintf(&b, "\n---- last %d lines of %s:\n%s", startupTailLines, path, t)
+			// A JVM's last lines are often its shutdown, not the reason for it.
+			if m := logMatches(path, startupProblem, 20, 1<<20); m != "" {
+				fmt.Fprintf(&b, "\n---- error lines in %s (the last 20 at most):\n%s", path, m)
+			}
 		}
 	}
 	b.WriteString(portHolders(p.ports...))

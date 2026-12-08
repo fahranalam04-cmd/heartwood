@@ -54,7 +54,12 @@ func TestCheckPortsFree(t *testing.T) {
 func TestStartupExitCarriesLogTail(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "node.log")
-	os.WriteFile(logPath, []byte("starting\nlisten tcp 127.0.0.1:1: bind: address already in use\n"), 0o644)
+	var lg strings.Builder
+	lg.WriteString("starting\nERROR listen tcp 127.0.0.1:1: bind: address already in use\n")
+	for i := 0; i < 100; i++ {
+		lg.WriteString("INFO shutting down\n") // pushes the reason out of the last 40 lines
+	}
+	os.WriteFile(logPath, []byte(lg.String()), 0o644)
 	cmd := exec.Command(os.Args[0], "-test.run=^$") // exits at once
 	pr, err := startProc(cmd)
 	if err != nil {
