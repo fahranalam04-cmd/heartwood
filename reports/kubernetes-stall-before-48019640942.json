@@ -1,9 +1,9 @@
 {
   "meta": {
     "command": "scripts/k8s-stall-report.sh 48019640942 before 99a2d9e",
-    "date": "2026-12-08T08:43:46Z",
-    "git_commit": "78f8877e5388607cdacfb98dc864c6c8aad04f6d",
-    "git_dirty": false,
+    "date": "2026-12-08T11:01:09Z",
+    "git_commit": "63e07afbf9a7279f8e84eb0633e5cbb1ec6f660b",
+    "git_dirty": true,
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
     "cpus": 16,
@@ -754,7 +754,7 @@
   },
   "evidence": {
     "label": "before",
-    "bound_ms": 15000,
+    "bound_ms": 20000,
     "repetitions": 8,
     "stalled": 0,
     "longest_gaps_ms": [
@@ -772,6 +772,8 @@
     "duplicates": 0,
     "reps_with_a_link_kept_over_1s_after_its_peer_closed": 8,
     "longest_kept_after_peer_closed_s": 66.877,
+    "longest_seconds_between_replacements": 68.3,
+    "reps_with_two_or_more_replacements_in_the_longest_gap": 0,
     "reps": [
       {
         "rep": 1,
@@ -816,10 +818,6 @@
             "seconds_from_first_close_wait_sample_to_down": 10.122
           }
         ],
-        "gap": {
-          "from": "08:30:21.213",
-          "to": "08:30:26.233"
-        },
         "rollout": [
           "08:29:30.943 rollout restart",
           "08:29:31.128 waiting for statefulset rolling update to complete 0 pods at revision heartwood-566f76dfb8...",
@@ -836,6 +834,16 @@
           "08:30:22.309 Waiting for 1 pods to be ready...",
           "08:30:33.287 statefulset rolling update complete 3 pods at revision heartwood-566f76dfb8..."
         ],
+        "seconds_between_replacements": [
+          4.2,
+          46.0,
+          12.1
+        ],
+        "gap": {
+          "from": "08:30:21.213",
+          "to": "08:30:26.233"
+        },
+        "replacements_in_gap": 1,
         "pod_ips": [
           "heartwood-0 10.244.0.10",
           "heartwood-0 10.244.0.14",
@@ -999,10 +1007,6 @@
             "seconds_from_first_close_wait_sample_to_down": 15.187
           }
         ],
-        "gap": {
-          "from": "08:32:41.810",
-          "to": "08:32:46.835"
-        },
         "rollout": [
           "08:31:29.193 rollout restart",
           "08:31:29.374 waiting for statefulset rolling update to complete 0 pods at revision heartwood-68dcfd5fd6...",
@@ -1019,6 +1023,16 @@
           "08:32:42.653 Waiting for 1 pods to be ready...",
           "08:32:59.633 statefulset rolling update complete 3 pods at revision heartwood-68dcfd5fd6..."
         ],
+        "seconds_between_replacements": [
+          4.3,
+          68.3,
+          17.8
+        ],
+        "gap": {
+          "from": "08:32:41.810",
+          "to": "08:32:46.835"
+        },
+        "replacements_in_gap": 1,
         "pod_ips": [
           "heartwood-0 10.244.0.22",
           "heartwood-0 10.244.0.27",
@@ -1182,10 +1196,6 @@
             "seconds_from_first_close_wait_sample_to_down": 66.877
           }
         ],
-        "gap": {
-          "from": "08:33:54.769",
-          "to": "08:33:54.816"
-        },
         "rollout": [
           "08:33:49.605 rollout restart",
           "08:33:49.763 waiting for statefulset rolling update to complete 0 pods at revision heartwood-74ccf4d86b...",
@@ -1202,6 +1212,16 @@
           "08:34:04.883 Waiting for 1 pods to be ready...",
           "08:35:11.838 statefulset rolling update complete 3 pods at revision heartwood-74ccf4d86b..."
         ],
+        "seconds_between_replacements": [
+          4.2,
+          10.0,
+          68.0
+        ],
+        "gap": {
+          "from": "08:33:54.769",
+          "to": "08:33:54.816"
+        },
+        "replacements_in_gap": 1,
         "pod_ips": [
           "heartwood-0 10.244.0.34",
           "heartwood-0 10.244.0.40",
@@ -1366,10 +1386,6 @@
             "seconds_from_first_close_wait_sample_to_down": 11.135
           }
         ],
-        "gap": {
-          "from": "08:36:20.102",
-          "to": "08:36:25.361"
-        },
         "rollout": [
           "08:35:57.845 rollout restart",
           "08:35:58.024 waiting for statefulset rolling update to complete 0 pods at revision heartwood-6bf58c789f...",
@@ -1386,6 +1402,16 @@
           "08:36:21.170 Waiting for 1 pods to be ready...",
           "08:36:32.133 statefulset rolling update complete 3 pods at revision heartwood-6bf58c789f..."
         ],
+        "seconds_between_replacements": [
+          4.3,
+          18.0,
+          12.0
+        ],
+        "gap": {
+          "from": "08:36:20.102",
+          "to": "08:36:25.361"
+        },
+        "replacements_in_gap": 1,
         "pod_ips": [
           "heartwood-0 10.244.0.47",
           "heartwood-0 10.244.0.53",
@@ -1546,10 +1572,6 @@
             "seconds_from_first_close_wait_sample_to_down": 11.144
           }
         ],
-        "gap": {
-          "from": "08:38:02.336",
-          "to": "08:38:07.357"
-        },
         "rollout": [
           "08:37:28.112 rollout restart",
           "08:37:28.315 waiting for statefulset rolling update to complete 0 pods at revision heartwood-6c8d959595...",
@@ -1566,6 +1588,16 @@
           "08:38:03.435 Waiting for 1 pods to be ready...",
           "08:38:14.390 statefulset rolling update complete 3 pods at revision heartwood-6c8d959595..."
         ],
+        "seconds_between_replacements": [
+          4.2,
+          30.0,
+          12.0
+        ],
+        "gap": {
+          "from": "08:38:02.336",
+          "to": "08:38:07.357"
+        },
+        "replacements_in_gap": 1,
         "pod_ips": [
           "heartwood-0 10.244.0.60",
           "heartwood-0 10.244.0.66",
@@ -1712,10 +1744,6 @@
             "seconds_from_first_close_wait_sample_to_down": 11.817
           }
         ],
-        "gap": {
-          "from": "08:39:30.063",
-          "to": "08:39:30.113"
-        },
         "rollout": [
           "08:39:10.325 rollout restart",
           "08:39:10.514 waiting for statefulset rolling update to complete 0 pods at revision heartwood-6d7c8ccc74...",
@@ -1732,6 +1760,16 @@
           "08:39:29.647 Waiting for 1 pods to be ready...",
           "08:39:32.609 statefulset rolling update complete 3 pods at revision heartwood-6d7c8ccc74..."
         ],
+        "seconds_between_replacements": [
+          4.3,
+          14.0,
+          4.0
+        ],
+        "gap": {
+          "from": "08:39:30.063",
+          "to": "08:39:30.113"
+        },
+        "replacements_in_gap": 0,
         "pod_ips": [
           "heartwood-0 10.244.0.73",
           "heartwood-0 10.244.0.79",
@@ -1883,10 +1921,6 @@
             "seconds_from_first_close_wait_sample_to_down": 11.701
           }
         ],
-        "gap": {
-          "from": "08:40:37.598",
-          "to": "08:40:37.653"
-        },
         "rollout": [
           "08:40:37.539 rollout restart",
           "08:40:37.688 waiting for statefulset rolling update to complete 0 pods at revision heartwood-84c84ff549...",
@@ -1903,6 +1937,16 @@
           "08:40:51.883 Waiting for 1 pods to be ready...",
           "08:41:04.844 statefulset rolling update complete 3 pods at revision heartwood-84c84ff549..."
         ],
+        "seconds_between_replacements": [
+          3.3,
+          10.0,
+          14.0
+        ],
+        "gap": {
+          "from": "08:40:37.598",
+          "to": "08:40:37.653"
+        },
+        "replacements_in_gap": 1,
         "pod_ips": [
           "heartwood-0 10.244.0.86",
           "heartwood-0 10.244.0.92",
@@ -2024,10 +2068,6 @@
             "seconds_from_first_close_wait_sample_to_down": 11.893
           }
         ],
-        "gap": {
-          "from": "08:42:03.018",
-          "to": "08:42:04.124"
-        },
         "rollout": [
           "08:41:58.754 rollout restart",
           "08:41:58.948 waiting for statefulset rolling update to complete 0 pods at revision heartwood-78db99dbb7...",
@@ -2044,6 +2084,16 @@
           "08:42:18.097 Waiting for 1 pods to be ready...",
           "08:42:21.063 statefulset rolling update complete 3 pods at revision heartwood-78db99dbb7..."
         ],
+        "seconds_between_replacements": [
+          4.3,
+          14.0,
+          4.0
+        ],
+        "gap": {
+          "from": "08:42:03.018",
+          "to": "08:42:04.124"
+        },
+        "replacements_in_gap": 1,
         "pod_ips": [
           "heartwood-0 10.244.0.105",
           "heartwood-0 10.244.0.99",
