@@ -1,8 +1,8 @@
 # Heartwood design
 
 This document covers the whole architecture across all five milestones. It was written
-before the broker code. Sections describing later milestones are plans, and each says so;
-the "Status" line under each heading records what exists today. When the code and this
+before the broker code and kept up to date as each milestone landed; all five are now
+built, and the "Status" line under each heading records when. When the code and this
 document disagree, that is a bug in one of them and gets fixed, not explained away.
 
 ## 1. Goals and non-goals
@@ -650,9 +650,10 @@ periodic snapshot would bound it and is M4 work if start-up time needs it. In a 
 only the leader keeps the table, and builds it when it becomes leader (6.5); that is also
 the answer to truncation, since a node that truncates is a follower and holds no table.
 
-## 9. Simulator and checker (milestone 3), browser build (M5 plan)
+## 9. Simulator and checker (milestone 3), browser build (milestone 5)
 
-Status: implemented (M3). Results are in `reports/sim.json` and the README.
+Status: implemented (M3); driven by hand and built for the browser in M5 (9.1). Results
+are in `reports/sim.json`, `reports/wasm.json` and the README.
 
 `internal/sim` owns N cores, N `memfs` disks, a virtual clock and one seeded generator.
 It is itself held to the determinism rules of 2.2 (`detlint` covers it): no goroutines, no
@@ -729,6 +730,10 @@ hang or a crash of the simulator does not count:
 | `TestPlantNoDedup` | a retried idempotent batch is appended again (milestone 2) |
 | `TestPlantCommitOldTerm` | a leader counts a quorum's match as committed before its own marker is part of it |
 | `TestPlantVoteAnyLog` | a vote is granted without comparing last positions |
+| `TestPlantNoReadBarrier` | OffsetFetch is answered without confirming the coordinator still leads (6.5) |
+
+The table lives in `internal/sim/plants.go`, outside the tests, so the browser build can
+offer the same bugs.
 
 **Profiles** (the campaign reports seeds, operations, faults and violations per
 profile): a three-node cluster under crashes and torn writes; a three-node cluster under
@@ -741,12 +746,56 @@ printed into the report.
 over every event delivered and every output produced, and the same bytes on every disk.
 The planted map-order bug of milestone 1 is the negative control here as well.
 
-The browser build (M5) compiles this package with `GOOS=js GOARCH=wasm` and exposes it
-through `syscall/js`; nothing in the core or the simulator changes.
+Ten runs (five profiles, two seeds each) have their hashes pinned in
+`internal/sim/golden_test.go`, recorded before milestone 5 touched the simulator: any
+later change that alters what a run does, however slightly, fails that test.
+
+### 9.1 Driving a run by hand, and the browser build (milestone 5)
+
+**Seeing a run.** After `World.Trace()` the simulator records each delivered event with a
+description (an AppendEntries of which group, term and position; a client's request; a
+fault), each client request with its outcome (acknowledged at an offset, refused with an
+error, or no answer and so unknown), and each invariant found broken. A violation found
+when the final logs are judged points at its evidence: an acknowledged record missing
+from the final log points at the event in which the acknowledgement arrived. `Snapshot`
+and `LogOf` read every node's groups (role, leader, term, log start and end, synced
+offset, high watermark), the cut links and the messages in flight. None of this draws
+from the generator, schedules an event or writes to the hash, so a traced run is the same
+run; the golden runs above are replayed with tracing on (`web/test/scenarios.json`) and
+match.
+
+**Driving a run.** `Step`, `RunFor`, `Crash` (power loss, torn write, or every unsynced
+write lost), `Restart`, `Partition`, `Heal`, `SlowDisk`, `StallClock`, `SetNetwork`
+and `Finish`, which is the end of `RunToEnd` (heal, converge, read back, judge) split out
+so a person can call it. Each is an input to the run. The determinism contract is:
+*a session is a pure function of its seed, profile, planted bug and input log*, where the
+log holds the calls that change the run, in order, and every call is applied between two
+events. `RunFor(d)` delivers every event due up to `now + d` and then sets the clock
+there; since no event is scheduled except while one is handled or by an input, where the
+clock stopped between two inputs cannot matter, which is why one script cut into slices
+of 7, 50 or 500 ms gives one hash (`internal/simapi` tests this, and the browser check
+repeats it). Calls that only read change nothing; a test makes every read call between
+every input and compares hashes.
+
+**`internal/simapi`** wraps a world in a `Session` that answers calls named by a string
+with JSON arguments and a JSON result, records the input log, and can replay one.
+`cmd/simwasm` is that dispatch compiled for `GOOS=js GOARCH=wasm` behind one JavaScript
+object (`create`, `call`, `close`, `profiles`, `plants`, `exit`); seeds and hashes cross
+as strings because a JavaScript number cannot hold 64 bits. Nothing in the core or the
+simulator knows it is in a browser. `web/API.md` lists every call and its cost;
+`web/index.html` is the test page, with the seed in the URL.
+
+**Proving the two builds agree.** `cmd/simreplay` plays the scenarios natively and writes
+every input with the result it got; Node loads the WebAssembly build (driven by our own
+script, because Go's `wasm_exec_node.js` treats a program waiting for calls as
+deadlocked) and must get the same result for every call and the same verdict.
+`scripts/wasm.sh` does both; it is part of `scripts/test.sh` and has a CI job, and it fails
+rather than skips when Node is missing. The build is about 6.9 MB (1.8 MB gzipped), most
+of it the generated codec and `fmt`.
 
 ## 10. The real server
 
-Status: implemented (M1).
+Status: implemented (M1); admin listener, console and containers in M5 (10.1, 10.2).
 
 - One loop goroutine owns the core. Each connection has a reader goroutine (frame,
   decode, post event) and a writer goroutine (encode, write).
@@ -767,7 +816,64 @@ Status: implemented (M1).
   `UNSUPPORTED_VERSION` answer where one exists (ApiVersions); otherwise the connection
   is closed, because a response cannot be encoded for a version the broker does not know.
 - Configuration by flags, environment (`HEARTWOOD_*`) and an optional file. Structured
-  logs. Metrics, health endpoints and the console are M5.
+  logs through `log/slog`, as text or JSON (`--log-format`), at a chosen level
+  (`--log-level`), every line carrying the node id.
+
+### 10.1 Admin listener and console (milestone 5)
+
+`--admin host:port` starts a plain HTTP listener (`internal/server/admin.go`). It has no
+authentication, like the peer port, and must not be reachable from outside.
+
+- **Reading the core without breaking its rules.** HTTP handlers run on their own
+  goroutines, and the core belongs to the loop goroutine. A handler posts a closure to the
+  loop's event channel (`inspectReq`), the loop runs it between two events and hands the
+  copy back. The core gains read-only accessors (`ConsumerGroups`, `Voters`, `Groups`,
+  `Stats`) and no locks.
+- **`/metrics`**: Prometheus text format, written by hand (the broker has no
+  dependencies): requests and a latency histogram per API key, measured from the moment
+  the request's last byte was read to the moment its answer was handed to the
+  connection's writer; client and peer bytes in and out; connections; the core's
+  counters (batches appended and replicated, syncs, truncations, parked fetches, retention);
+  per Raft group and node: log size, segments, start, end, synced offset, high watermark,
+  term, leader, leadership and readiness; per consumer group: members, generation,
+  committed offsets and lag. A test parses the whole output with a strict format checker.
+- **`/healthz`** answers 200 while the loop answers: the process is alive and not wedged.
+  **`/readyz`** answers 200 when every Raft group on the node has a known leader, none has
+  failed, and any group this node leads has committed its first entry. A restarted node
+  is therefore not ready until it has heard from the leaders, which is what a rolling
+  restart must wait for before taking down the next node.
+- **The console** (`internal/server/console/`, embedded with `go:embed`, plain HTML and
+  JavaScript, no build step): brokers, topics, every partition's leader, replicas, log
+  start and high watermark, consumer groups with members and lag, the node's own Raft
+  groups, a live tail of a partition and a produce form. It gets its data through the
+  Kafka protocol from the node itself (`internal/kclient`), so it sees exactly what a
+  client would; only the Raft details come from the core. The produce form writes with
+  `acks=all` to the partition's leader.
+
+### 10.2 Containers and Kubernetes (milestone 5)
+
+- **Image** (`Dockerfile`): a static build copied onto `distroless/static-debian13:nonroot`,
+  running as user 65532, with no shell. Health checks therefore use the binary itself:
+  `heartwood probe URL` exits 0 on a 200. A second target holds `hw-smoke`, the franz-go
+  test client of the CI jobs (`matrix/smoke`).
+- **Identity.** `--node-id auto` takes the number after the last `-` of the host name plus
+  one, so pod `heartwood-0` of a StatefulSet is node 1. In a cluster an empty
+  `--advertise` means "my entry in `--cluster`", so every node can listen on `0.0.0.0` and
+  advertise its stable DNS name (`heartwood-0.heartwood`).
+- **StatefulSet** (`deploy/k8s/heartwood.yaml`): three pods with a volume each, a headless
+  service that publishes not-ready addresses (peers must reach each other before any of
+  them can be ready, since readiness needs a quorum), `Parallel` pod management (one pod
+  alone can never become ready, so ordered start-up would wait forever), a startup probe
+  so a long recovery is not killed by the liveness probe, readiness on `/readyz`, and a
+  PodDisruptionBudget of one. A rolling update still replaces one pod at a time and waits
+  for it to be ready.
+- **Compose** (`deploy/compose.yaml`): the same three nodes on one Docker network, each
+  console published on the host.
+- **Evidence.** None of these files has been run on the development laptop, which has no
+  Docker. CI runs them on every push (`image`, `compose`, `kubernetes` jobs); until a run
+  of those jobs is recorded, the only evidence of the rolling restart is its rehearsal on
+  three local processes (`scripts/rolling-local.sh`, `reports/rolling-local.json`), with
+  plain process kills in place of Kubernetes.
 
 ## 11. Failure handling summary
 
@@ -866,9 +972,19 @@ more. A fair summary is that a single-threaded, single-file-per-partition broker
 is in the same league as Kafka at small scale and far lighter to start and to keep
 running; it is not evidence about large clusters.
 
-## 14. Known limits of the current build (milestone 4)
+## 14. Known limits of the current build (milestone 5)
 
 Stated here so that nobody has to discover them:
+
+- The container image, the compose file, the Kubernetes manifests and the CI jobs that
+  use them had not run anywhere when milestone 5 was finished: the development laptop has
+  no Docker, and their first execution is the first CI run after the push. The rolling
+  restart has been rehearsed with three local processes only (10.2).
+- The admin listener and the console have no authentication; the console's produce form
+  writes to any topic. Bind `--admin` to a private address.
+- The StatefulSet's cluster list names three pods: changing `replicas` is not supported.
+- The browser build of the simulator is about 6.9 MB (1.8 MB gzipped), and its calls are
+  synchronous: a long `run` holds the page's thread.
 
 - No transactions; their API keys are not advertised.
 - Cluster membership is static and every node replicates every partition (6.1): no
