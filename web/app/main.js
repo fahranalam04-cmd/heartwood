@@ -131,6 +131,7 @@ async function startRun({ seed, profile, plant, inputs = [], autoplay = true, sc
   hideVerdict();
   endPeek(false);
   setPlaying(false);
+  scene.hintUntil = 0;
   await idle();
   app.scenario = scenario ? { def: scenario, step: 0, mem: {}, done: false } : null;
   app.run = { seed: String(seed), profile, plant: plant || "", runSum: 0, finished: false, n: 0, flags: new Set(), verdict: null };
