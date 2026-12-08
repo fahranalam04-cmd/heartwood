@@ -41,6 +41,9 @@ type testCluster struct {
 	ports []int // client ports, then peer ports
 	nodes []*Server
 	admin bool // give each node an admin listener on a free port
+	// peerAddr, if set, is the address node from (0-based) dials to reach node to;
+	// by default it is to's own peer port.
+	peerAddr func(from, to int) string
 }
 
 func (c *testCluster) start(i int) {
@@ -51,9 +54,13 @@ func (c *testCluster) start(i int) {
 	cc.ElectionTimeoutMs, cc.HeartbeatMs = 200, 40
 	cc.OffsetsPartitions, cc.GroupInitialRebalanceDelayMs = 2, 0
 	peers := map[int32]string{}
+	listen := fmt.Sprintf("127.0.0.1:%d", c.ports[n+i])
 	for j := 0; j < n; j++ {
 		cc.Peers = append(cc.Peers, core.Peer{ID: int32(j + 1), Host: "127.0.0.1", Port: int32(c.ports[j])})
 		peers[int32(j+1)] = fmt.Sprintf("127.0.0.1:%d", c.ports[n+j])
+		if c.peerAddr != nil && j != i {
+			peers[int32(j+1)] = c.peerAddr(i, j)
+		}
 	}
 	cc.AdvertisedHost, cc.AdvertisedPort = "127.0.0.1", int32(c.ports[i])
 	admin := ""
@@ -61,7 +68,7 @@ func (c *testCluster) start(i int) {
 		admin = "127.0.0.1:0"
 	}
 	srv, err := Start(Config{Listen: fmt.Sprintf("127.0.0.1:%d", c.ports[i]), DataDir: c.dirs[i], Core: cc, MaxRequestBytes: 4 << 20,
-		PeerListen: peers[cc.NodeID], PeerAddrs: peers, Logger: testLogger(), AdminListen: admin, Version: "test"})
+		PeerListen: listen, PeerAddrs: peers, Logger: testLogger(), AdminListen: admin, Version: "test"})
 	if err != nil {
 		c.t.Fatalf("starting node %d: %v", i+1, err)
 	}
