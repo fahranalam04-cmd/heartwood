@@ -286,8 +286,9 @@ So the fault that matters is a clock that cannot be trusted, which is precisely 
 assumption a read barrier exists to avoid. The simulator now has one: a node's clock
 stands still for a while (as a suspended virtual machine's does) while the node keeps
 handling requests. In a profile built around it (`clocks-3`: frequent partitions, long
-stalls) the planted bug is caught in about a quarter of the seeds, always by invariant
-4 and always by the hunter: "node 2 answered a read with committed offset 41, but 46 was
+stalls) the planted bug is caught in about a fifth of the seeds (97 of 500, 19.4%, in the
+committed `reports/sim.json`; while the fault was being built, a smaller run was noted here
+as "about a quarter"), always by invariant 4 and always by the hunter: "node 2 answered a read with committed offset 41, but 46 was
 acknowledged before the read was sent". The unmodified broker passes the same profile.
 
 **21. Stalled clocks: nine failing seeds, six of them the simulator's fault and three the broker's.**
@@ -315,7 +316,12 @@ and a real consumer would have reset its position. Twice an idempotent producer 
 told `OUT_OF_ORDER_SEQUENCE_NUMBER` by a leader that simply lacked its latest batches;
 a real producer treats that as fatal. Both verdicts now wait for a quorum to confirm the
 leadership, like OffsetFetch does, and answer `NOT_LEADER_OR_FOLLOWER` otherwise. The
-nine seeds are kept as a regression test.
+nine seeds, with seed 6256 of entry 19, are kept as `TestSeedsThatOnceFailed`
+(`internal/sim/debug_test.go`), each labelled with what it exposed. The broker's three are
+clocks-3 seeds 9119 (`OFFSET_OUT_OF_RANGE`), 9300 and 9851 (`OUT_OF_ORDER_SEQUENCE_NUMBER`):
+with the fix of `af00e5e` reverted in a scratch copy of that commit, exactly those three
+fail again, with those errors, and the four simulator seeds of that commit do not
+(checked on 2026-12-08).
 
 The design document's list of limits used to say a stale leader's answers are "stale but never wrong". That was
 written from the armchair. It took a fault that breaks the clock, and a checker that
@@ -373,7 +379,9 @@ occurred on this machine before the change either, it does not show the race is 
 Only CI runs over time can, and the log evidence is there for the day one does not.
 Since the change the cell has passed against Kafka in three Linux CI runs out of three
 (47563567289, 47565453524 and 47567416770, all at commit 62e33e3). That is three runs,
-not a proof.
+not a proof. (Later: as of run 48057278539 on 2026-12-08, the six `acks=0` cells had
+passed against Kafka in all twelve CI runs since the change, per each run's
+`matrix-report` artifact; still not a proof.)
 
 **24. The benchmark was polite to its own numbers and rude to everyone else.**
 The first head-to-head session that ran while the laptop was busy (95% CPU load from
@@ -416,15 +424,18 @@ but still the old ports), and runs 48006616289 and 48009512786 at `420a2a7` (new
 The pass on the old ports is the awkward part: it means the failure was intermittent
 before the move too, so three green runs cannot show the move fixed anything. The root
 cause is unconfirmed. What has changed is that a recurrence will now name its own
-cause in the job's output.
+cause in the job's output. (Later: as of run 48057278539 on 2026-12-08, the step had also
+passed in 48014953942, 48053726547 and 48057278539; in 48049307889 it did not run, because
+the step before it failed, entry 27.)
 
 **26. The rolling restart on Kubernetes passed while producers waited 73 seconds.**
 The `kubernetes` job (`scripts/ci-k8s-rolling.sh`) replaces the three pods of the
 StatefulSet on a single-node kind cluster, one at a time and each only after the
 previous one passes `/readyz`, while `hw-smoke rolling` (`matrix/smoke/main.go`)
 produces at 100 records/s with `acks=all` and consumes in a group. It passes when every
-acknowledged record is in the log exactly once. It has run four times and passed four
-times, 0 lost and 0 duplicates each time (`reports/kubernetes-rolling-ci*.json`). In
+acknowledged record is in the log exactly once. (This entry was written after the job's
+first four runs; every later run is listed in the README's footnote 25.) It had run four
+times and passed four times, 0 lost and 0 duplicates each time (`reports/kubernetes-rolling-ci*.json`). In
 its first run (47996516515 at `dcd4420`) the acknowledgements per 10 seconds were
 `[999, 999, 834, 0, 0, 0, 0, 0, 0, 0, 7770]`, and `longest_gap_between_acks_ms` was
 73,211 (`reports/kubernetes-rolling-ci-47996516515.json`).
@@ -476,7 +487,7 @@ far end had closed it (`evidence.reps_with_a_link_kept_over_1s_after_its_peer_cl
 `evidence.reps[*].stale_links`). Repetition 1 shows the whole sequence (UTC):
 heartwood-1 (node 2) exits at 08:15:41.876; at 42.015 node 3's link to its old IP
 10.244.0.10 is in CLOSE-WAIT, so the FIN arrived and nothing read it; from 44 s the
-socket's Send-Q climbs to 82,513 bytes while the retransmission timer backs off: nothing
+socket's Send-Q climbs to 82,514 bytes (`evidence.reps[0].stale_links[0].max_send_q`) while the retransmission timer backs off: nothing
 acknowledged, nothing refused, the old IP is a black hole once the pod's network
 namespace is gone; at 57.102 a write has blocked for 5 s and the link goes down with
 `i/o timeout`; 0.2 s later node 3 resolves the name again and connects to the new pod at
@@ -629,3 +640,56 @@ cells either create topics through `ref.createTopic`, which already waits until 
 topic is writable (entry 23), or already poll (the DeleteTopics step and `topic-delete`
 cell). The benchmark and the `kafka-dump-log` check create topics and then produce with
 clients that retry an unknown topic, so they do not have this race.
+
+**28. Refreshing the evidence after the peer-link fix: one client crash, and what it was.**
+An independent audit of `e0cdf09` re-ran everything it could from a fresh clone and
+reproduced it, but pointed out that the reports of real processes (the client matrix,
+the failover cells and the hard-kill test, the local rolling restart, the quickstart,
+and every CI report) had all been made before `38fbe41` changed the peer transport. They
+were made again at `7f23655`: the CI reports by workflow run 48057278539 (every job
+green), and the laptop ones from a fresh clone of that commit, with the options the
+earlier reports record. The benchmark was not re-run: the laptop was busy, and a single
+node never opens a peer link (the README says what else changed since it was measured).
+The core, codec, storage and simulator reports were not re-run either; none of them runs
+`internal/server/peers.go`.
+
+The Kafka leg of the matrix passed every cell. The Heartwood leg failed one:
+`heartwood kafka-python fetch-latest fail 6.1s driver failed (exit status 0xc0000409)`.
+The driver's last output was a traceback ending in kafka-python's own
+`kafka/cluster.py`, line 103, `close`, at `self._wakeup.notify()`, with Windows'
+"An operation was attempted on something that is not a socket", followed by
+`Fatal Python error: _enter_buffered_busy: could not acquire lock for <_io.BufferedWriter
+name='<stderr>'> at interpreter shutdown, possibly due to daemon threads`. 0xc0000409 is
+the status of a process that aborted itself. So the client process died while closing,
+inside the library's wakeup socket and the interpreter's shutdown, and the harness
+counts a driver that does not exit cleanly as a failed cell; whether the records had
+been read before the crash is not recorded.
+
+To see whether the broker had a part in it, the same cell was run on its own, against
+the same build on the same laptop, into a scratch report that was not committed: 20 of
+20 passed against Heartwood and 10 of 10 against Kafka. Counting the two full legs as
+well, that cell failed once in 22 runs against Heartwood at this commit and never in 11
+against Kafka. The crash was in the client's own teardown (interpreter shutdown, and the
+socket by which the client wakes its own event loop, not one to a broker), so it is
+classed as the client's; that is an inference, not a reproduction. The whole Heartwood
+leg was then run again, every one of its 99 cells passed, and that second run is what
+`reports/matrix.json` holds; the README's footnote 1 says the leg was run twice.
+Nothing in the harness was changed to make the cell pass.
+
+The three-process run (`scripts/cluster.sh`, 30 hard kills as before) passed: 30 kills,
+43,958 records acknowledged, 0 lost, 0 duplicates, and the six failover cells passed
+(`reports/matrix.json`, `legs.heartwood.extras.chaos`; it was 43,954 at the earlier
+commit). The rehearsed rolling restart (`scripts/rolling-local.sh`) passed: 2,821
+acknowledged, 0 lost, 0 duplicates, longest gap between acknowledgements 923 ms
+(`reports/rolling-local.json`; earlier 2,509 and 3,916 ms).
+
+The quickstart from the clean clone failed on its first attempt, three seconds in, at its
+first Kafka command: `kafka-topics.bat` stopped with "The input line is too long", the
+limit of Windows' command interpreter, which Kafka's launcher reaches when it builds a
+class path from 110 jar files under a long directory. Run on its own, the launcher fails
+the same way from `$HEARTWOOD_DATA/kafka_2.13-4.4.0` and works from a copy of the same
+Kafka 4.4.0 at a path seven characters shorter. `scripts/quickstart.sh` has
+`QUICKSTART_KAFKA_HOME` for exactly this; with it set to the shorter copy, all 14
+commands succeeded in 24 s (`reports/quickstart.json`; earlier 39 s at `2d4252c`). No
+Heartwood command was involved in the failure, and on Linux in CI the commands run as
+written (`reports/quickstart-ci.json`).

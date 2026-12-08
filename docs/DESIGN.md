@@ -892,13 +892,14 @@ authentication, like the peer port, and must not be reachable from outside.
 - **Compose** (`deploy/compose.yaml`): the same three nodes on one Docker network, each
   console published on the host.
 - **Evidence.** None of these files has been run on the development laptop, which has no
-  Docker; CI runs them on every push. In run 48009512786 (`420a2a7`): the image is
+  Docker; CI runs them on every push. In run 48057278539 (`7f23655`): the image is
   13.0 MB and runs as user 65532 (`reports/image-ci.json`, `image_bytes`, `image_user`);
   compose's three nodes served the smoke client 1,000 records, each consumed once
   (`reports/compose-ci.json`, `smoke.facts`); and the `kubernetes` job replaced the three
   pods of the StatefulSet on a single-node kind cluster inside the CI runner, each after
   the previous one passed `/readyz`, under an `acks=all` producer and a group consumer
-  running in a pod: 5,212 records acknowledged, 0 lost, 0 duplicates
+  running in a pod: 5,315 records acknowledged, 0 lost, 0 duplicates, the longest gap
+  between acknowledgements 5,531 ms against the 20 s bound
   (`reports/kubernetes-rolling-ci.json`, `rolling.facts`). That is a restart with the
   same image on one machine, not an upgrade on a real cluster.
 - **The rolling restart stalled once; the cause is fixed, and the test is now bounded.**
@@ -1039,15 +1040,18 @@ Stated here so that nobody has to discover them:
 
 - The container image, the compose file and the Kubernetes manifests have run only in
   GitHub Actions (the development laptop has no Docker), Kubernetes only as a
-  single-node kind cluster. Their jobs have passed in all four runs so far (10.2).
-- A rolling restart on Kubernetes stalled acknowledgements for 73 s in one of its first
-  four runs; nothing was lost. The cause, peer links that kept a replaced pod's vanished
+  single-node kind cluster. As of run 48057278539 (2026-12-08) their jobs had passed in
+  every run since they were added, eight runs (README footnote 25 lists them; 10.2).
+- A rolling restart on Kubernetes stalled acknowledgements for 73 s in the job's first
+  run; nothing was lost. The cause, peer links that kept a replaced pod's vanished
   IP, is fixed, the test now fails past a 20 s gap, but that stall itself was never
   reproduced on Kubernetes (10.2, BUILD_NOTES 26). No zero-downtime claim is made: a
   leader's pod going away still costs an election and a client metadata refresh.
 - The `matrix` job's three-broker step lost a node at start-up in three runs; the
-  cause was never captured, and the port move made since is an untested guess
-  (BUILD_NOTES 25).
+  cause was never captured, and the port move made since is an untested guess. As of
+  run 48057278539 (2026-12-08) the step had passed in every run since (48003645539,
+  48006616289, 48009512786, 48014953942, 48053726547, 48057278539; in 48049307889 it did
+  not run), the first of them still on the old ports, so that is no proof (BUILD_NOTES 25).
 - The admin listener and the console have no authentication; the console's produce form
   writes to any topic. Bind `--admin` to a private address.
 - The StatefulSet's cluster list names three pods: changing `replicas` is not supported.
@@ -1072,8 +1076,10 @@ Stated here so that nobody has to discover them:
   be reachable by anything but the cluster.
 - The chaos test on the development machine kills processes. The variant with network
   partitions between real processes (`scripts/chaos-partitions.sh`, iptables on Linux)
-  can only run in CI, on request; it has run twice and passed twice, and the later run is
-  committed (`reports/chaos-partitions-ci.json`).
+  can only run in CI, on request. Every run of it is committed
+  (`reports/chaos-partitions-ci*.json`, the latest without a run number), and the README's
+  footnote 19 lists them, derived from those files: as of run 48057278539, five runs, all
+  passed.
   Everything else known about partitions comes from the simulator.
 - Consumer groups: the classic protocol only; no static-membership semantics, no expiry
   of old offsets, no DeleteGroups (section 7).

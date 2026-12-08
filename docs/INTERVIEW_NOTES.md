@@ -7,7 +7,12 @@ where the stories from `docs/BUILD_NOTES.md` (cited as "entry N") come in. Where
 file, a comment and the code disagree, the code is right; file and function names are
 given so that every claim can be checked.
 
-Numbers are the ones in the README, each traceable there to a key in `reports/*.json`.
+Where the numbers come from. Results (what the project measured: matrix cells, simulator
+seeds, crash trials, benchmark figures, CI runs) are the README's, each traceable there to a
+key in `reports/*.json`. The numbers inside the stories of what broke (how many trials
+failed before a fix, how long a test took, what a probe saw, a timestamp from a CI log,
+the arithmetic of a bound) come from the build log, `docs/BUILD_NOTES.md`, cited as
+"entry N" beside them; they were recorded when they happened and are not in a report.
 
 ## Architecture and determinism
 
@@ -49,8 +54,11 @@ up as a hash mismatch, but only if the workload reaches it; the static check rul
 the constructs that would let the dynamic test pass by luck. Each has a negative control:
 the test-only `core.Config` flag `TestPlantMapOrder` makes a handler range over a map,
 and the test must notice
-(`TestDeterminismCheckCatchesMapOrder`; 20 of 20 seeds single-node, 400 of 400 runs in
-the cluster simulator).
+(`TestDeterminismCheckCatchesMapOrder`). In the committed reports it was noticed in 20 of
+20 seeds single-node and 400 of 400 pairs in the cluster simulator, but that is the luck
+of one run: the planted dependence rests on Go's random map order, so a given seed may
+happen to iterate in the harmless order, and the tests only require at least one
+detection.
 
 **Where it broke.** The first version of the determinism test passed while doing almost
 nothing (entry 6): its script marked a connection busy until a response arrived at the
@@ -132,7 +140,7 @@ checks that need no table and then rebuilds it from the batch headers (`Log.load
 damages it five ways). And recovery once spent its time clearing memory (entry 8): every
 scan allocated a 1 MiB buffer whatever the segment's size; a CPU profile showed
 `memclrNoHeapPointers` on top, and sizing the buffer to the segment took the test from
-16.7 s to 0.44 s.
+16.7 s to 0.44 s (entry 8).
 
 ### 6. How do you test crash safety without pulling the power?
 
@@ -153,7 +161,7 @@ new log's own directory but never its parent, so on a real disk a crash could re
 freshly created partition directory together with segments that had been synced and
 acknowledged. No test could see it, because MemFS treated directories as durable the
 moment they were made. The model was fixed first, and 1,046 of 2,000 storage crash trials
-failed at once; then the code (sync the parent on create, sync the root after creating
+failed at once (entry 9); then the code (sync the parent on create, sync the root after creating
 `topics/`), and both went back to zero. The lesson: a simulated disk only finds the bugs
 it is honest enough to model.
 
@@ -169,8 +177,8 @@ announced (`finishTruncation`) before it trusts any segment.
 of the steps is safe by itself; a redo marker makes the operation all-or-nothing.
 
 **Where it broke.** Entry 15. `Log.TruncateTo` had existed since milestone 1 for Raft and
-nothing had ever called it. Before writing replication I wrote the test the compaction
-code already had: stop the simulated disk after every single operation, crash, reopen
+nothing had ever called it. Before any replication code existed, truncation got the test
+the compaction code already had: stop the simulated disk after every single operation, crash, reopen
 (`TestTruncationInterruptedAtEveryStep`, `internal/storage/position_test.go`). The third
 stopping point would not reopen: the removed segments came back (not yet durable) and
 the cut segment was left at an arbitrary length, so recovery saw damage in a segment that
@@ -191,12 +199,12 @@ looked at a file is wrong, so this is not a test problem. `retryTransient`
 (`internal/storage/osfs_windows.go`, the host side, never the core) retries a rename or
 removal for at most two seconds and only for the two error codes a foreign handle
 causes, which is what Go's own toolchain does. `TestRenameWaitsOutABriefForeignHandle`
-holds the destination open for 150 ms and requires success, then holds it for good and
+holds the destination open for 150 ms (the test's own constant) and requires success, then holds it for good and
 requires an error after the bound; it failed before the fix.
 
 **How sure.** The suite then ran 12 times in a row clean, where before it failed 2 runs
-in 8. If nothing had changed, 12 clean runs would have had about a 3% chance. That is
-strong evidence, not proof.
+in 8 (entry 12). If nothing had changed, 12 clean runs would have had about a 3% chance.
+That is strong evidence, not proof.
 
 ## Replication
 
@@ -272,7 +280,12 @@ shorter log, false of the partition) and twice told an idempotent producer
 `OUT_OF_ORDER_SEQUENCE_NUMBER`, which a real producer treats as fatal. Both verdicts now
 wait for the barrier and answer `NOT_LEADER_OR_FOLLOWER` otherwise. The design document
 had said a stale leader's answers are "stale but never wrong"; that was written from the
-armchair. Third, entry 18 above. The nine seeds are kept as `TestSeedsThatOnceFailed`.
+armchair. Third, entry 18 above. The seeds that once failed are kept in `TestSeedsThatOnceFailed`
+(`internal/sim/debug_test.go`), each labelled with what it exposed: the three broker bugs
+(clocks-3 seed 9119, `OFFSET_OUT_OF_RANGE`; seeds 9300 and 9851,
+`OUT_OF_ORDER_SEQUENCE_NUMBER`), the six simulator inbox-ordering faults of entry 21, and
+entry 19's admin-client seed, ten in all. With the broker fix reverted, the three broker
+seeds fail again and the others do not.
 
 ## Consumer groups and producers
 
@@ -371,8 +384,8 @@ right: without a crash an unsynced acknowledgement is harmless).
 
 **The rows that are low, and why they stay.** `commit-old-term` is caught in 0 of 2,000:
 a new leader's marker always travels in the same message as the older entries it
-protects, so the rule the flag removes never decides anything in this design; I tried
-smaller messages and it still did not bite (entry 17). `no-term-check` is caught in
+protects, so the rule the flag removes never decides anything in this design; the build
+tried sending entries in smaller messages and it still did not bite (entry 17). `no-term-check` is caught in
 6.1%: a leader without a quorum steps down within two election timeouts, so a stale
 leader rarely lives long enough to be believed. `no-read-barrier` is 5.2%, nearly all in
 `clocks-3`. A table in which every planted bug scores 100% would say more about the
@@ -396,8 +409,9 @@ into slices of 7, 50 or 500 virtual ms gives the same hash.
 **Why these choices.** Seeds are decimal strings and hashes hex strings because a
 JavaScript number cannot hold 64 bits exactly. The tracing added for the page never draws
 from the world's random source, never schedules an event and never writes to the hash;
-`TestGoldenRuns` (`internal/sim/golden_test.go`) pins the hashes recorded at the commit
-the campaign report describes, so any instrumentation that changed a run would fail it.
+`TestGoldenRuns` (`internal/sim/golden_test.go`) pins hashes recorded at `ee3399a`, whose
+simulator and core are byte-identical to those of `a1444f0`, where the campaign report was
+made, so any instrumentation that changed a run would fail it.
 `scripts/wasm.sh` plays `web/test/scenarios.json` natively (`cmd/simreplay`), then Node
 replays every input through the API (`web/test/determinism.mjs`) and compares every
 result: 9 of 9 identical.
@@ -447,7 +461,7 @@ shell (`reports/image-ci.json`). `compose` (`scripts/ci-compose-smoke.sh`) start
 three nodes of `deploy/compose.yaml` and runs `hw-smoke smoke` inside their network:
 1,000 records produced and consumed in a group, none missing or duplicated, 12 of 12
 Raft groups with a leader (`reports/compose-ci.json`). `quickstart` runs the README's
-commands as written (14 commands, 46 s, `reports/quickstart-ci.json`).
+commands as written (14 commands, 51 s in run 48057278539, `reports/quickstart-ci.json`).
 
 **The Kubernetes test, exactly.** `scripts/ci-k8s-rolling.sh` creates a kind cluster: one
 Docker container on the CI runner playing a single Kubernetes node. It applies
@@ -458,9 +472,10 @@ with `acks=all` and consume in a group for 20 s, then runs `kubectl rollout rest
 The StatefulSet replaces pods one at a time, highest ordinal first, each only once the
 previous one passes the `/readyz` readiness probe. The client watches each broker's
 `heartwood_start_time_seconds` until all three have changed and are ready, then reads the
-topic back independently. In run 48009512786: 3 pods replaced, 5,212 records
-acknowledged, 0 lost, 0 duplicates, longest gap between acknowledgements 1,812 ms
-(`reports/kubernetes-rolling-ci.json`).
+topic back independently. In run 48057278539 (at `7f23655`, with the fixed peer links):
+3 pods replaced, 5,315 records acknowledged, 0 lost, 0 duplicates, longest gap between
+acknowledgements 5,531 ms (`reports/kubernetes-rolling-ci.json`). Every recorded run of the
+job is committed as a report, and the README's footnote 25 lists them with their gaps.
 
 **What it is not.** Not a production cluster: one machine, two CPUs, no real network
 between nodes. Not an upgrade: `rollout restart` brings back the same image. Until
@@ -495,9 +510,11 @@ votes, and the votes went into a send buffer that took about a minute to fill be
 2. Repeat the rollout in CI (`k8s-stall.yml`). The unfixed build did not stall in
    15 repetitions, but in 14 of them a node kept a link to a
    replaced pod's old IP for 8 to 67 s, and the rollout waited up to 68 s for a pod
-   (`reports/kubernetes-stall-before-*.json`, `evidence.reps[*].stale_links`). One trace:
+   (`reports/kubernetes-stall-before-*.json`, `evidence.reps[*].stale_links`). One trace
+   (entry 26; the Send-Q peak is `evidence.reps[0].stale_links[0].max_send_q` of
+   `reports/kubernetes-stall-before-48017438462.json`):
    at 41.876 s heartwood-1 exits; at 42.0 node 3's link to its old IP is CLOSE-WAIT; Send-Q
-   climbs to 82,513 bytes with retransmissions backing off; at 57.1 the write deadline
+   climbs to 82,514 bytes with retransmissions backing off; at 57.1 the write deadline
    fires (`i/o timeout`); 0.2 s later the redial gets the new IP.
 3. Rule out DNS: the client's lookups gave "no such host" while no pod existed and the
    new IP within about a second; kind's CoreDNS disables caching for `cluster.local`.
@@ -506,7 +523,7 @@ votes, and the votes went into a send buffer that took about a minute to fill be
    cannot reach it), so the rollout waits. If it leads nothing, the new node is ready at
    once, the third pod goes, and the survivors cannot vote. That step is inferred: the
    stalled run kept no logs.
-5. Reproduce it on the laptop: `TestRollingRestartWhenReplacedPeersVanish` puts a TCP
+5. Reproduce it on the laptop (entry 26): `TestRollingRestartWhenReplacedPeersVanish` puts a TCP
    proxy on every link that makes a stopped node's links vanish like a deleted pod's IP.
    On the old code it fails (silence 5 of 5; FIN-then-silence 4 of 8, mostly at the third
    stop, the survivors never electing).
@@ -517,7 +534,7 @@ once and a silence of one election timeout ends it too, and it redials without a
 to send. The peer magic is unchanged, so old and new nodes interoperate during an
 upgrade. The core and simulator were untouched.
 
-**Proof it holds.** The laptop test passes 13 of 13 runs. In CI, 16 repetitions of the
+**Evidence it holds.** The laptop test passed 13 of 13 runs (entry 26). In CI, 16 repetitions of the
 fixed build over two runs: no link kept past its peer's close (against 14 of 15 before),
 0 lost, 0 duplicates, none over the bound, and the rollout no longer stalls on a
 leaderless group (one step of 10 s or more in 32, a slow container start, against 10 in
@@ -526,10 +543,10 @@ leaderless group (one step of 10 s or more in 32, a slow container start, agains
 **The bound, and the number that got worse.** The Job now fails if acknowledgements stop
 for more than 20 s (`-max-gap`). One leader loss costs the client about 11 s at most:
 election timeout up to 2 s, a split vote up to 2 s more, a dead link noticed within 1 s,
-franz-go's 5 s metadata refresh floor and about 1 s of backoff. My first bound was 15 s,
+franz-go's 5 s metadata refresh floor and about 1 s of backoff. The first bound was 15 s,
 budgeting one loss. Then the fixed build's longest gap came out at 10.2 s, twice the
-unfixed build's 5.3 s. I first read it as two leader losses, since two pods were replaced
-inside it; the elections say otherwise: the produce partitions lost their leader once and
+unfixed build's 5.3 s. It was first read as two leader losses, since two pods were
+replaced inside it (the message of `b1ebefc` says so); the elections say otherwise: the produce partitions lost their leader once and
 had a new one within 1.6 s, and the client stayed stuck 8.7 s more. The timing matches
 franz-go's 10 s default dial timeout against the replaced pod's address, which had become
 a black hole; the client logs no dials, so that is inference. It is not caused by the fix,
@@ -538,11 +555,13 @@ the 10 s dial uses almost all of one loss's 11 s, and most rollout steps take ab
 so a second loss could land in the same gap. So the bound budgets two losses, derived, not
 observed: 11 s plus one 4.7 s step, 15.7 s, plus a quarter for the 2-CPU runner. A third
 loss in one gap (about 20.4 s), or a slower step that still chains (up to about 22 s),
-is what it does not cover; neither has happened in 16 repetitions. Restart time is
+is what it does not cover; neither has happened in 16 repetitions. (The 1.6, 8.7, 15.7,
+20.4 and 22 s figures are entry 26's: times read from the broker events around the gap,
+and the bound's arithmetic.) Restart time is
 deliberately not in the budget: the readiness gate exists so that two nodes serve
 throughout.
 
-**What I would say is still open.** The 73 s stall itself was not reproduced on
+**What is still open.** The 73 s stall itself was not reproduced on
 Kubernetes; its last step rests on the mechanism observed in the other runs and on the
 laptop reproduction. Readiness still does not check that every peer can reach a restarted
 node; the fix shrinks that window to about a second, not to zero.
@@ -595,15 +614,16 @@ lookups worked either way, so no test of Heartwood's own could have seen it. Ent
 dated 2023 made Kafka's retention delete a segment, which on Windows shuts Kafka down;
 kafka-python needs each group member polled on its own thread.
 
-**The one I could not reproduce (entry 23).** A Sarama `acks=0` cell lost all 500
+**The one that could not be reproduced (entry 23).** A Sarama `acks=0` cell lost all 500
 records once against Kafka in CI. From Kafka 4.4.0's source: `BrokerMetadataPublisher`
 publishes the new topic's metadata before creating the partition, and in that window a
 produce with `acks=0` makes `KafkaApis` close the connection silently. The harness now
 waits until every partition answers an offset lookup (`waitWritable`,
 `matrix/runner/ref.go`). 240 attempts on the laptop never reproduced the failure, so the
-cause is argued from the source and the shape of the failure, not shown; 48 of 48 local
-runs and three CI runs since are evidence the wait does no harm, not proof the race is
-gone.
+cause is argued from the source and the shape of the failure, not shown. 48 of 48 local
+runs (entry 23), and every CI run since the fix (as of run 48057278539 on 2026-12-08, the
+six `acks=0` cells passed against Kafka in all twelve, 47563567289 to 48057278539), are
+evidence the wait does no harm, not proof the race is gone.
 
 **The one that is still open (entry 25).** The three-broker step of the `matrix` job then
 failed in three runs (47573844850, and 47996516515 twice): Kafka's node 2 each time, and
@@ -612,17 +632,19 @@ directory, so the dead broker's log was gone and the cause was never captured. T
 changes followed: start-up failures now quote the broker's own log and the job uploads
 the run directory on failure (`22c8f29`, `bfe2f9e`); and every fixed port moved from 39xxx
 to 29xxx (`c49fc1c`), out of Linux's ephemeral range, on the guess that the kernel had
-handed node 2's even-numbered port to an outgoing connection. Three runs have passed
-since, but the first of them still had the old ports, so the failure was intermittent
+handed node 2's even-numbered port to an outgoing connection. As of run 48057278539
+(2026-12-08) the step has passed in every run since (48003645539, 48006616289,
+48009512786, 48014953942, 48053726547, 48057278539; in 48049307889 it did not run, see
+entry 27), but the first of them still had the old ports, so the failure was intermittent
 anyway. Root cause: unconfirmed. If it comes back, the job's output will now say why.
 
 ## Looking back
 
 ### 23. What is missing, and what would you do differently?
 
-- **Run only in CI:** the container image, compose file and Kubernetes manifests, four
-  runs each on GitHub's runners, Kubernetes as a single-node kind cluster. One of the
-  first four rolling restarts stalled for 73 s; the cause was found and fixed, but that
+- **Run only in CI:** the container image, compose file and Kubernetes manifests, eight
+  runs each on GitHub's runners as of run 48057278539 (README footnote 25 lists them),
+  Kubernetes as a single-node kind cluster. The first rolling restart stalled for 73 s; the cause was found and fixed, but that
   stall itself was never reproduced on Kubernetes (question 20). The matrix job's
   start-up failure is unexplained (question 22).
 - **Not built:** compaction of replicated offsets partitions; transactions; zero-copy
