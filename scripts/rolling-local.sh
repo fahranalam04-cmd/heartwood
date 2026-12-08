@@ -57,11 +57,10 @@ tail -5 "$RUN/rolling.err"
 echo "rolling: exit $status"
 "$RUN/bin/hw-smoke$EXE" smoke -bootstrap "$BOOT" -report "$RUN/smoke.json" || status=1
 if [ -n "$REPORT" ]; then
+  passed=false; [ "$status" = 0 ] && passed=true
   PY="$(command -v python3 || command -v python)"
-  "$PY" - "$RUN/rolling.json" "$RUN/smoke.json" "$REPORT" <<'EOF'
-import json, sys
-out = {"rolling": json.load(open(sys.argv[1])), "smoke": json.load(open(sys.argv[2]))}
-json.dump(out, open(sys.argv[3], "w"), indent=2)
-EOF
+  "$PY" scripts/report.py "$REPORT" "scripts/rolling-local.sh -report reports/rolling-local.json" \
+    rolling="$RUN/rolling.json" smoke="$RUN/smoke.json" passed:="$passed" \
+    "meta.setup=three heartwood processes on one machine; each in turn killed (on Windows: terminated without a clean shutdown), restarted and waited for until ready"
 fi
 exit "$status"
