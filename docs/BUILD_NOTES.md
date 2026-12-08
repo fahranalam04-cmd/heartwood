@@ -599,10 +599,14 @@ event waits in `deferredEventQueue`, lines 862 and 1000). The broker's metadata 
 fed by a separate listener that applies the same record a moment later, and a Metadata
 request in between is told the topic does not exist. This one did reproduce on the
 laptop, though only after the fix: in the first of two sweeps against Kafka with it,
-the reader saw `hw-sweep-...-CreateTopics-v5` only on its second poll, one 100 ms wait after
-the first. That is 1 of 10 creations there. In CI it was 1 failure in 15 runs of the Kafka-leg sweep (every `ci`
-run since the sweep landed, except one cancelled before it started), each run creating
-five topics this way (CreateTopics v3 to v7), so 1 in 75 creations.
+the reader saw `hw-sweep-...-CreateTopics-v5` only on its second poll, one 100 ms wait
+after the first; the old single read would have failed there. That is 1 of 10 creations
+on the laptop. In CI it was 1 failure in the 15 `ci` runs whose logs show a Kafka-leg
+sweep result (the two others are 46766076666, whose CI did not run the sweep yet, and
+47573080112, cancelled before its Kafka-leg sweep finished). Each of the 15 created five topics
+this way (CreateTopics v3 to v7, the range Heartwood advertises), so 1 in 75 creations.
+Kafka's own log from the CI run was not examined, so that failure is matched to this
+cause by its shape, not observed directly.
 
 The fix makes the reader wait for the topic, with a bound, and nothing else.
 `ref.waitCreated` polls every 100 ms while the topic is absent, for at most 15 s
