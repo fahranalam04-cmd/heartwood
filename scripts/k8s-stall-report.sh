@@ -25,10 +25,13 @@ fi
 "$PY" scripts/k8s-stall-evidence.py "$DIR/ev/evidence" "$DIR/summary.json" --label "$PHASE"
 CI="$DIR/reports/kubernetes-stall-ci.json"
 SHA="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["meta"]["ci_sha"])' "$CI")"
-"$PY" scripts/report.py "reports/kubernetes-stall-$PHASE-$RUN.json" \
+# Written outside the tree first, so that reports made one after another each record a
+# clean tree in their meta block.
+"$PY" scripts/report.py "$DIR/report.json" \
   "scripts/k8s-stall-report.sh $RUN $PHASE $BUILD" \
   phase:="\"$PHASE\"" ci_report="$CI" evidence="$DIR/summary.json" \
   "meta.analysed_ci_run=$RUN" "meta.analysed_ci_sha=$SHA" \
   "meta.analysed_workflow=.github/workflows/k8s-stall.yml" \
   "meta.build_on_main=$(git rev-parse "$BUILD")"
+cp "$DIR/report.json" "reports/kubernetes-stall-$PHASE-$RUN.json"
 echo "wrote reports/kubernetes-stall-$PHASE-$RUN.json"
