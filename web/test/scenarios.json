@@ -1,0 +1,285 @@
+[
+  {
+    "name": "calm-3 seed 1, the profile's whole run",
+    "seed": "1",
+    "profile": "calm-3",
+    "run_to_end": true,
+    "expect_hash": "38fd2f9f19323ed9"
+  },
+  {
+    "name": "everything-5 seed 2, the profile's whole run",
+    "seed": "2",
+    "profile": "everything-5",
+    "run_to_end": true,
+    "expect_hash": "698753fc16cc9d01"
+  },
+  {
+    "name": "manual-3 seed 7, every kind of fault by hand",
+    "seed": "7",
+    "profile": "manual-3",
+    "slices_ms": [
+      50,
+      500,
+      7
+    ],
+    "end_ms": 3500,
+    "script": [
+      {
+        "at_ms": 300,
+        "op": "crash",
+        "args": {
+          "node": 2,
+          "mode": "torn"
+        }
+      },
+      {
+        "at_ms": 600,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            1
+          ]
+        }
+      },
+      {
+        "at_ms": 700,
+        "op": "stall_clock",
+        "args": {
+          "node": 3,
+          "ms": 700
+        }
+      },
+      {
+        "at_ms": 900,
+        "op": "slow_disk",
+        "args": {
+          "node": 1,
+          "ms": 250
+        }
+      },
+      {
+        "at_ms": 1100,
+        "op": "heal"
+      },
+      {
+        "at_ms": 1200,
+        "op": "restart",
+        "args": {
+          "node": 2
+        }
+      },
+      {
+        "at_ms": 1500,
+        "op": "crash",
+        "args": {
+          "node": 3,
+          "mode": "lose-unsynced"
+        }
+      },
+      {
+        "at_ms": 1800,
+        "op": "restart",
+        "args": {
+          "node": 3
+        }
+      },
+      {
+        "at_ms": 1900,
+        "op": "network",
+        "args": {
+          "drop_pct": 5,
+          "dup_pct": 5,
+          "max_delay_ms": 20
+        }
+      },
+      {
+        "at_ms": 2100,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            2
+          ],
+          "one_way": true
+        }
+      },
+      {
+        "at_ms": 2400,
+        "op": "heal"
+      },
+      {
+        "at_ms": 2600,
+        "op": "network",
+        "args": {
+          "drop_pct": 0,
+          "dup_pct": 0,
+          "max_delay_ms": 5
+        }
+      },
+      {
+        "at_ms": 2700,
+        "op": "crash",
+        "args": {
+          "node": 1,
+          "mode": "power"
+        }
+      },
+      {
+        "at_ms": 2900,
+        "op": "restart",
+        "args": {
+          "node": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "manual-3 seed 1, each node cut off in turn, a clock stall and a crash",
+    "seed": "1",
+    "profile": "manual-3",
+    "end_ms": 3000,
+    "slices_ms": [
+      100,
+      1000
+    ],
+    "script": [
+      {
+        "at_ms": 500,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            1
+          ]
+        }
+      },
+      {
+        "at_ms": 800,
+        "op": "heal"
+      },
+      {
+        "at_ms": 1100,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            2
+          ]
+        }
+      },
+      {
+        "at_ms": 1200,
+        "op": "stall_clock",
+        "args": {
+          "node": 2,
+          "ms": 500
+        }
+      },
+      {
+        "at_ms": 1400,
+        "op": "heal"
+      },
+      {
+        "at_ms": 1700,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            3
+          ]
+        }
+      },
+      {
+        "at_ms": 2000,
+        "op": "heal"
+      },
+      {
+        "at_ms": 2200,
+        "op": "crash",
+        "args": {
+          "node": 3,
+          "mode": "power"
+        }
+      },
+      {
+        "at_ms": 2500,
+        "op": "restart",
+        "args": {
+          "node": 3
+        }
+      }
+    ]
+  },
+  {
+    "name": "the same with the planted bug ack-before-quorum",
+    "seed": "1",
+    "profile": "manual-3",
+    "plant": "ack-before-quorum",
+    "end_ms": 3000,
+    "slices_ms": [
+      100,
+      1000
+    ],
+    "script": [
+      {
+        "at_ms": 500,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            1
+          ]
+        }
+      },
+      {
+        "at_ms": 800,
+        "op": "heal"
+      },
+      {
+        "at_ms": 1100,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            2
+          ]
+        }
+      },
+      {
+        "at_ms": 1200,
+        "op": "stall_clock",
+        "args": {
+          "node": 2,
+          "ms": 500
+        }
+      },
+      {
+        "at_ms": 1400,
+        "op": "heal"
+      },
+      {
+        "at_ms": 1700,
+        "op": "partition",
+        "args": {
+          "nodes": [
+            3
+          ]
+        }
+      },
+      {
+        "at_ms": 2000,
+        "op": "heal"
+      },
+      {
+        "at_ms": 2200,
+        "op": "crash",
+        "args": {
+          "node": 3,
+          "mode": "power"
+        }
+      },
+      {
+        "at_ms": 2500,
+        "op": "restart",
+        "args": {
+          "node": 3
+        }
+      }
+    ],
+    "expect_invariant": "1"
+  }
+]
