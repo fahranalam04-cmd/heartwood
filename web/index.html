@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Heartwood: break a Raft cluster in your browser</title>
-<meta name="description" content="Heartwood is a Kafka-compatible broker written in Go. This page runs its deterministic cluster simulator, compiled to WebAssembly: crash brokers, cut the network, plant a bug and watch the checker catch it.">
+<meta name="description" content="Heartwood is a message broker in Go that speaks the core of Kafka's wire protocol (produce, fetch, consumer groups, topic admin). This page runs its deterministic cluster simulator, compiled to WebAssembly: crash brokers, cut the network, plant a bug and watch the checker catch it.">
 <meta name="theme-color" content="#f3ece0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15100c" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="app/icon.svg" type="image/svg+xml">
@@ -29,7 +29,7 @@
     </svg>
     <h1>Heart<em>wood</em></h1>
   </a>
-  <p class="tagline">A Kafka-compatible broker in Go. Below, its real cluster simulator runs in your browser: <b>break it</b> and see if the checker can be fooled.</p>
+  <p class="tagline">A broker in Go that speaks Kafka's protocol for produce, fetch, groups and topic admin. Below, its real cluster simulator runs in your browser: <b>break it</b> and see if the checker can be fooled.</p>
   <span class="spacer"></span>
   <nav>
     <a class="chipbtn" href="#about"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor"/><path d="M8 7v4M8 5v.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>What is this</span></a>
@@ -139,8 +139,8 @@
 <section class="about" id="about">
   <div>
     <h2>What you are <em>looking at</em></h2>
-    <p><b>Heartwood</b> is a message broker written from scratch in Go that speaks Kafka's wire protocol: unmodified Kafka clients and Apache Kafka's own command-line tools talk to it. Every partition and the cluster's metadata are replicated with Raft, and a produce with <code>acks=all</code> is answered only once a quorum holds it durably.</p>
-    <p>Its core is a deterministic state machine: no clocks, sockets, goroutines or map-order dependence. That is what lets a <b>simulator</b> run whole clusters, simulated clients and simulated disks under injected faults, from one seed, and a <b>checker</b> judge every run against seven invariants. This page runs that same simulator code, compiled to <b>WebAssembly</b>, in a Web Worker. Nothing here is a recording or a mock: every ring, message and verdict comes from the simulator as you drive it.</p>
+    <p><b>Heartwood</b> is a message broker written from scratch in Go that speaks Kafka's wire protocol: unmodified Kafka clients and Apache Kafka's own command-line tools talk to it. It serves 22 of Kafka's APIs (produce, fetch, classic consumer groups, topic administration); no transactions, no fetch sessions. Every partition and the cluster's metadata are replicated with Raft, and a produce with <code>acks=all</code> is answered only once a quorum holds it durably.</p>
+    <p>Its core is a deterministic state machine: no clocks, sockets, goroutines or map-order dependence. That is what lets a <b>simulator</b> run whole clusters, simulated clients and simulated disks under injected faults, from one seed, and a <b>checker</b> judge every run against seven invariants, plus an eighth that flags a node failing one of its own internal checks (the one that catches the planted <code>no-term-check</code> bug most often). This page runs that same simulator code, compiled to <b>WebAssembly</b>, in a Web Worker. Nothing here is a recording or a mock: every ring, message and verdict comes from the simulator as you drive it.</p>
     <p>A run is a pure function of its seed, cluster profile, planted bug and the inputs you give it. The link this page makes carries all four, and the hash it shows is the same one the native Go build computes for the same inputs (<code>cmd/simreplay</code>); the page's own end-to-end test replays its runs natively and requires identical hashes and verdicts.</p>
     <p><b>How it was built.</b> Heartwood was built by its owner directing AI coding agents (Anthropic's Claude, through Claude Code; the commits say so); the code was not typed by hand. What stands behind it is outside verification: real Kafka clients, Kafka's own tools, recorded traffic, and checkers that are each shown catching a deliberately broken variant, like the bugs you can plant here.</p>
     <div class="links">
