@@ -47,7 +47,8 @@ output and every byte on disk; the cluster simulator does the same for whole clu
 **Why both.** Go randomises map iteration per run, so hidden map-order dependence shows
 up as a hash mismatch, but only if the workload reaches it; the static check rules out
 the constructs that would let the dynamic test pass by luck. Each has a negative control:
-`TestPlantMapOrder` makes a handler range over a map, and the test must notice
+the test-only `core.Config` flag `TestPlantMapOrder` makes a handler range over a map,
+and the test must notice
 (`TestDeterminismCheckCatchesMapOrder`; 20 of 20 seeds single-node, 400 of 400 runs in
 the cluster simulator).
 
@@ -256,9 +257,11 @@ answers to reads by round number. It guards OffsetFetch (`handleOffsetFetch`,
 with an offset older than one already acknowledged by its successor.
 
 **Where it broke, three times.** First, the planted bug that removes it
-(`TestPlantNoReadBarrier`) was caught in no run: with working clocks a cut-off
-coordinator steps down after two election timeouts, before its successor can even be
-elected and acknowledge anything, so there is nothing stale to read (entry 20). The
+(the `core.Config` flag `TestPlantNoReadBarrier`) was caught in no run: with working
+clocks a cut-off coordinator steps down after two election timeouts, while its successor
+needs at least one election timeout to be elected and then has to commit its marker and
+load the groups before it acknowledges anything, so the old one is gone before there is
+anything newer than what it remembers (entry 20). The
 simulator gained a fault in which a node's clock stands still while it keeps handling
 messages (`World.nodeTime`, `World.StallClock`, profile `clocks-3`), plus a client that
 reads from every node (`hunter`, `internal/sim/clients.go`). The bug is now caught in 97
@@ -291,8 +294,10 @@ still the older one, judged the new record stale and dropped it, a moment before
 acknowledged. The rule now in the code: compaction only judges records below the high
 watermark, using only committed knowledge (`if offset >= p.hw` in `compactOffsets`).
 
-**Limit.** Compaction of replicated offsets partitions is not enabled (`DESIGN.md` 6.6);
-in a cluster those logs grow until it is.
+**Limit.** The design for compacting replicated offsets partitions is written
+(`DESIGN.md` 6.6) but not switched on: until the simulator campaign is green with it,
+compaction runs only in single-voter groups (`compactOffsets` skips the others), so in a
+cluster the offsets log grows (`DESIGN.md` 14).
 
 ### 13. How does the idempotent producer give exactly-once appends?
 
@@ -305,8 +310,9 @@ rebuilt from the batch headers on restart (`partition.rebuildProducers`;
 come in blocks allocated through the metadata log (`Node.handleInitProducerId`).
 
 **Evidence.** 300 single-node trials with crashes: every sequence in the log exactly once
-and in order; with deduplication switched off (`TestPlantNoDedup`) the same checker fails
-in 100 of 100. In the cluster simulator `no-dedup` is caught in 1,940 of 2,000 runs. A
+and in order; with deduplication switched off (the test-only `core.Config` flag
+`TestPlantNoDedup`) the same checker fails
+in 100 of 100. In the cluster simulator `no-dedup` (the same flag) is caught in 1,940 of 2,000 runs. A
 franz-go idempotent producer stays connected through a hard kill of the broker with every
 record exactly once, on Kafka and on Heartwood.
 
@@ -340,7 +346,7 @@ the same instant, then calls `EndBatch`, so both small and large batches are exe
 Faults are drawn from the seed (`World.scheduleFault`): crashes with lost or torn
 writes, partitions, loss, duplication and delay of messages, slow disks, stalled clocks.
 After the fault phase `World.Finish` heals everything, waits for convergence and judges
-eight invariants (`checker.go`: `World.judge`, `World.finalReads`,
+seven invariants, plus an eighth catch-all for a node that failed an internal check (`checker.go`: `World.judge`, `World.finalReads`,
 `World.checkPrefixes`; leaders per term and crash forgetting are checked as they happen).
 
 **Result.** 40,000 seeds over four profiles, about 39.6 million client operations and 32.4
@@ -426,8 +432,8 @@ pod's ordinal.
 three local processes on the laptop, each hard-killed and restarted only after `/readyz`
 said the last was ready, under a franz-go producer and group consumer: 2,509 records
 acknowledged, none lost or duplicated. The Dockerfile, the compose file, the Kubernetes
-manifests and the four CI jobs that use them (`scripts/ci-*.sh`) are written and have
-never run anywhere.
+manifests and the three CI jobs that use them (image, compose and kubernetes,
+`scripts/ci-*.sh`) are written and have never run anywhere.
 
 ### 19. How was Heartwood compared with Kafka, and what does the comparison not show?
 

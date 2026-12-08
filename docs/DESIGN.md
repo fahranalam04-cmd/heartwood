@@ -63,7 +63,7 @@ The four things a broker normally reaches out to the world for are behind interf
 
 A host is a small loop around this. The real server (`internal/server`) is: read events
 from a channel, call `Handle` for everything that is waiting, call `EndBatch` once, then
-dispatch the outputs. The simulator will be: pop the next event from a priority queue
+dispatch the outputs. The simulator (section 9) is: pop the next event from a priority queue
 ordered by (virtual time, sequence number), deliver it to its node, push the outputs back
 as future events.
 
