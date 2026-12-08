@@ -1,0 +1,61 @@
+# The live demo (web/index.html) on GitHub Pages: build the simulator for the browser,
+# assemble the static site and upload it as the Pages artifact. The site is only
+# deployed while the repository is public (Pages needs that on a free plan); while it
+# is private the build job still runs, so the site is known to build, and the deploy
+# job is skipped.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Versions
+        run: |
+          go version
+          node --version
+      - name: Build the simulator for WebAssembly (and check it against the native build)
+        run: scripts/wasm.sh
+      - name: Check the page's facts against reports/*.json
+        run: node web/tools/facts.mjs --check
+      - name: Assemble the site
+        run: web/tools/assemble.sh _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -28,6 +28,33 @@ the last three run in CI and had not produced a result when this was written (se
 [Operating it](#operating-it)). Transactions are not implemented. The broker advertises
 only what it implements, so a client finds out in the handshake.
 
+## Live demo
+
+**[fahranalam04-cmd.github.io/heartwood](https://fahranalam04-cmd.github.io/heartwood/)**
+runs the cluster simulator in your browser: the same Go code as `internal/sim`, built for
+WebAssembly and run in a Web Worker, not a recording. The link only works once the
+repository is public; until then `.github/workflows/pages.yml` builds the site but has
+nothing to deploy it to. Locally, after `scripts/wasm.sh`:
+`web/tools/assemble.sh .data/site && node web/test/serve.mjs .data/site`, then open
+`http://127.0.0.1:8137/heartwood/` (the server mimics Pages, prefix included).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/demo-desktop-dark.jpg">
+  <img alt="The demo page: three brokers drawn as tree cross-sections, with messages in flight between them, a timeline and the fault controls" src="docs/img/demo-desktop-light.jpg" width="720">
+</picture>
+
+Pull a broker's plug, drag a broker away to cut its links, stall a clock, slow a disk, or
+add loss, duplicates and delay; plant one of the simulator's bugs and press **Finish and
+judge**. Four guided scenarios each plant a bug (or none) and break the cluster at set
+moments, and the verdict links every flag to its moment on the timeline. The address bar
+carries the seed, the planted bug and every input, so a copied link replays the same run,
+and the hash shown is the one `cmd/simreplay` prints for the same inputs natively.
+`scripts/web-e2e.sh` checks that in a headless browser: it plays each scenario and a
+script of manual clicks through the page, replays each exported run natively, and
+requires the same hash and verdict (`reports/web-e2e.json`).
+
+<img alt="A caught violation: the planted ack-before-quorum bug breaks three invariants, and each flag has a button that rewinds the cluster to that moment" src="docs/img/demo-caught.jpg" width="720">
+
 ## Quickstart (about a minute)
 
 Needs Go 1.27 or newer. Nothing else: the broker has no dependencies outside the standard
@@ -330,8 +357,9 @@ from the handler table.
   laptop has no Docker, and the first push is their first execution. What exists so far
   is the local rehearsal in the table above [20].
 - **The simulator in the browser**: `scripts/wasm.sh` builds it into `web/dist`, then
-  serve `web/` (`python -m http.server -d web 8000`) and open
-  `http://localhost:8000/?seed=7&profile=manual-3`. Step or run virtual time, crash nodes
+  serve `web/` (`python -m http.server -d web 8000`) and open the plain test page,
+  `http://localhost:8000/lab.html?seed=7&profile=manual-3` (the [live demo](#live-demo)
+  page is assembled and served as that section says). Step or run virtual time, crash nodes
   (losing or tearing unsynced writes), cut the network, stall a clock, slow a disk, switch
   on a planted bug, and ask for the verdict, which names the broken invariant and the
   events that led to it. The API is in [`web/API.md`](web/API.md).

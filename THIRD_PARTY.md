@@ -26,6 +26,8 @@ library. The items below are inputs, test tools and test clients.
 | `gcr.io/distroless/static-debian13:nonroot` container image | as published | Apache-2.0 (distroless); Debian packages under their own licences | base of both final images: CA certificates, time-zone data and a non-root user, no shell |
 | franz-go (in `hw-smoke`, the CI test client image) | see `matrix/go.mod` | BSD-3-Clause | the `smoke` target of the `Dockerfile` (`matrix/smoke`) |
 | kind, kubectl, Docker, Docker Compose | as installed on GitHub's `ubuntu-24.04` runner | Apache-2.0 | the CI jobs only |
+| Fraunces and JetBrains Mono fonts, from Google Fonts | as served by `fonts.googleapis.com` | SIL Open Font License 1.1 | the demo page (`web/index.html`) loads them when it is viewed; nothing is copied into the repository, and the page falls back to system fonts without them |
+| Playwright and its Chromium headless shell | 1.57.0 | Apache-2.0 (Chromium: BSD-3-Clause and the licences of its components) | `scripts/web-e2e.sh` only, installed under `$HEARTWOOD_DATA`, never in the repository |
 
 No code was copied from another Kafka-protocol implementation. Design influences are
 cited where they apply in `docs/DESIGN.md`.
