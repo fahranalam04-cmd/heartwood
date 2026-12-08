@@ -688,7 +688,7 @@ first Kafka command: `kafka-topics.bat` stopped with "The input line is too long
 limit of Windows' command interpreter, which Kafka's launcher reaches when it builds a
 class path from 110 jar files under a long directory. Run on its own, the launcher fails
 the same way from `$HEARTWOOD_DATA/kafka_2.13-4.4.0` and works from a copy of the same
-Kafka 4.4.0 at a path seven characters shorter. `scripts/quickstart.sh` has
+Kafka 4.4.0 at a shorter path. `scripts/quickstart.sh` has
 `QUICKSTART_KAFKA_HOME` for exactly this; with it set to the shorter copy, all 14
 commands succeeded in 24 s (`reports/quickstart.json`; earlier 39 s at `2d4252c`). No
 Heartwood command was involved in the failure, and on Linux in CI the commands run as

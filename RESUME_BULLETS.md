@@ -25,27 +25,27 @@ or a number in a bullet is not in its footnote.
    on both: **1.77x** its producer throughput, start-up in 29 ms vs 3.8 s and 8 vs 346 MiB
    idle memory; with an fsync per batch, Heartwood is slower.[^bench]
 
-4. Added a stalled-clock fault to the simulator after a planted read-barrier bug went
+4. Added a stalled-clock fault to the simulator after an injected read-barrier bug went
    unseen; it then exposed that bug in **97 of 500** seeds and **3 stale-leader errors** in
    the broker, fixed by waiting for a quorum to confirm leadership.[^clocks]
 
 ## Alternates
 
 5. Designed a crash-safe log engine in Kafka's on-disk format, exercised on a simulated
-   disk that tears unsynced writes: 60,000 damage-and-recover trials recovered all
+   disk that tears unsynced writes: 60,000 randomised damage trials recovered all
    **1,358,020** synced batches; Kafka's dump tool validates the files.[^storage]
 
 6. Diagnosed the fsync-per-batch slowdown as the server serialising each producer's
    requests and let consecutive produces share one fsync, preserving Kafka's ordering:
    33,700 to 76,640 records/s (**2.27x**) at fsync=always.[^pipelining]
 
-7. Hardened failover with hard-kill tests: 30 kills of 3 local brokers under an idempotent
-   producer lost **0 of 43,958** acknowledged records, as did a /readyz-gated rolling
-   restart of a 3-pod StatefulSet on kind in CI (0 of 5,315).[^chaos]
+7. Hardened failover against abrupt process death: 30 kills of 3 local brokers under an
+   idempotent producer lost **0 of 43,958** acknowledged records, as did a /readyz-gated
+   rolling restart of a 3-pod StatefulSet on kind in CI (0 of 5,315).[^chaos]
 
 8. Compiled the cluster simulator to WebAssembly for a live browser demo of crashes,
-   partitions and clock stalls; native runs replayed under Node matched **9 of 9** call by
-   call, and so did 6 of 6 runs driven through headless Chromium.[^wasm]
+   partitions and frozen clocks; native runs replayed under Node matched **9 of 9** call by
+   call, and 6 of 6 headless-Chromium runs agreed.[^wasm]
 
 ## What these bullets must not be stretched into
 
