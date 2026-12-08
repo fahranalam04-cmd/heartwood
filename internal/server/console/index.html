@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heartwood console</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Heartwood</h1>
+  <div id="node" class="muted">connecting…</div>
+  <div id="ready" class="pill">…</div>
+</header>
+<main>
+  <p id="errors" class="error" hidden></p>
+
+  <section>
+    <h2>Brokers</h2>
+    <table id="brokers"><thead><tr><th>Node</th><th>Address</th><th>Role</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Topics and partitions</h2>
+    <label class="inline"><input type="checkbox" id="show-internal"> show internal topics</label>
+    <table id="topics"><thead><tr><th>Topic</th><th>Partition</th><th>Leader</th><th>Leader epoch</th><th>Replicas</th><th>In sync</th><th>Log start</th><th>High watermark</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Consumer groups</h2>
+    <table id="groups"><thead><tr><th>Group</th><th>State</th><th>Coordinator</th><th>Members</th><th>Partition</th><th>Committed</th><th>High watermark</th><th>Lag</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Live tail</h2>
+      <form id="tail-form">
+        <select id="tail-topic" aria-label="topic"></select>
+        <input id="tail-partition" type="number" min="0" value="0" aria-label="partition">
+        <button type="submit" id="tail-button">Start</button>
+      </form>
+      <p id="tail-status" class="muted">Pick a topic and partition. The tail starts ten records before the end.</p>
+      <ol id="tail" class="records"></ol>
+    </div>
+    <div>
+      <h2>Produce a test message</h2>
+      <form id="produce-form">
+        <select id="produce-topic" aria-label="topic"></select>
+        <input id="produce-partition" type="number" min="0" value="0" aria-label="partition">
+        <input id="produce-key" placeholder="key (optional)" aria-label="key">
+        <textarea id="produce-value" rows="3" placeholder="value" aria-label="value">hello from the console</textarea>
+        <button type="submit">Send with acks=all</button>
+      </form>
+      <p id="produce-status" class="muted"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Raft groups on this node</h2>
+    <table id="local"><thead><tr><th>Group</th><th>Role</th><th>Term</th><th>Leader</th><th>High watermark</th><th>Log end</th><th>Size</th><th>Segments</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<footer class="muted">
+  Served by the broker from files embedded in its binary. <a href="/metrics">/metrics</a> · <a href="/readyz">/readyz</a> · <a href="/healthz">/healthz</a> · <a href="/api/overview">/api/overview</a>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

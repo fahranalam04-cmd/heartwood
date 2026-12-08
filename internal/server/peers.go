@@ -68,6 +68,7 @@ func (s *Server) sendPeer(o core.Output) {
 	select {
 	case l.out <- core.EncodePeer(o.Body):
 	default:
+		s.metrics.peerDrops.Add(1)
 	}
 }
 
@@ -101,7 +102,9 @@ func (s *Server) peerSend(l *peerLink) {
 		for err == nil {
 			select {
 			case payload := <-l.out:
-				err = writeFrame(nc, payload)
+				if err = writeFrame(nc, payload); err == nil {
+					s.metrics.peerBytesOut.Add(uint64(4 + len(payload)))
+				}
 			case <-s.quit:
 				nc.Close()
 				return
@@ -114,6 +117,7 @@ func (s *Server) peerSend(l *peerLink) {
 		for drained := false; !drained; {
 			select {
 			case <-l.out:
+				s.metrics.peerDrops.Add(1)
 			default:
 				drained = true
 			}
@@ -157,6 +161,7 @@ func (s *Server) peerReceive(nc net.Conn) {
 		}
 		frame := make([]byte, n)
 		_, err := io.ReadFull(nc, frame)
+		s.metrics.peerBytesIn.Add(uint64(4 + n))
 		return frame, err
 	}
 	hello, err := read()

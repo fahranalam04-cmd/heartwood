@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/fahranalam04-cmd/heartwood/internal/storage"
 	"github.com/fahranalam04-cmd/heartwood/kmsg"
@@ -49,6 +50,64 @@ func (n *Node) Groups() []GroupInfo {
 	}
 	return out
 }
+
+// GroupView is a read-only view of one consumer group this node coordinates, for
+// the metrics endpoint and the console. Nothing in it feeds back into the node.
+type GroupView struct {
+	ID           string
+	State        string
+	ProtocolType string
+	Protocol     string
+	Generation   int32
+	Leader       string
+	Members      []MemberView // in joining order
+	Offsets      []OffsetView // in (topic, partition) order
+}
+
+// MemberView is one member of a consumer group.
+type MemberView struct {
+	ID, ClientID string
+}
+
+// OffsetView is one committed offset of a consumer group.
+type OffsetView struct {
+	Topic     string
+	Partition int32
+	Offset    int64
+}
+
+// ConsumerGroups lists the consumer groups this node coordinates (the groups of
+// the offsets partitions it leads, once they are loaded), sorted by id. Another
+// node of a cluster coordinates the rest.
+func (n *Node) ConsumerGroups() []GroupView {
+	ids := make([]string, 0, len(n.coord.groups))
+	for id := range n.coord.groups { // detlint:ordered sorted below
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make([]GroupView, 0, len(ids))
+	for _, id := range ids {
+		g := n.coord.groups[id]
+		if n.coordinatorCheck(id) != errNone {
+			continue
+		}
+		v := GroupView{ID: id, State: g.state.String(), ProtocolType: g.protocolType, Protocol: g.protocol,
+			Generation: g.generation, Leader: g.leader}
+		for _, mid := range g.order {
+			if m := g.members[mid]; m != nil {
+				v.Members = append(v.Members, MemberView{ID: m.id, ClientID: m.clientID})
+			}
+		}
+		for _, tp := range g.sortedOffsets() {
+			v.Offsets = append(v.Offsets, OffsetView{Topic: tp.topic, Partition: tp.partition, Offset: g.offsets[tp].offset})
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// Voters lists the ids of every node of the cluster, sorted (one id on a single node).
+func (n *Node) Voters() []int32 { return append([]int32(nil), n.voters...) }
 
 // Peer message kinds on the wire between nodes: one byte in front of the encoded
 // message (version 0 of each; they are Heartwood's own definitions).

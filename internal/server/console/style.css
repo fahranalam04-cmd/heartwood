@@ -1,0 +1,37 @@
+:root {
+  --bg: #fbfaf7; --fg: #1f2420; --muted: #6b716c; --line: #e2e0d9; --accent: #2f6b4f;
+  --bad: #a3322a; --good: #2f6b4f; --card: #ffffff; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161a17; --fg: #e6e8e3; --muted: #9aa39c; --line: #2c332e; --accent: #79c29b; --bad: #f08a7e; --good: #79c29b; --card: #1d221f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+header h1 { margin: 0; font-size: 18px; color: var(--accent); }
+main { padding: 8px 20px 20px; max-width: 1200px; }
+section { margin: 18px 0; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+table { width: 100%; border-collapse: collapse; background: var(--card); }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: 12px; color: var(--muted); }
+td.num { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.error { color: var(--bad); white-space: pre-wrap; }
+.pill { padding: 1px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 12px; }
+.pill.ok { color: var(--good); border-color: var(--good); }
+.pill.bad { color: var(--bad); border-color: var(--bad); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 800px) { .two { grid-template-columns: 1fr; } table { font-size: 12px; } }
+form { display: flex; flex-wrap: wrap; gap: 6px; }
+input, select, textarea, button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+textarea { width: 100%; font-family: var(--mono); }
+input[type=number] { width: 80px; }
+button { cursor: pointer; border-color: var(--accent); color: var(--accent); }
+.inline { display: inline-block; margin-bottom: 6px; color: var(--muted); }
+.records { list-style: none; margin: 8px 0 0; padding: 0; max-height: 360px; overflow: auto; border: 1px solid var(--line); background: var(--card); font-family: var(--mono); font-size: 12px; }
+.records li { padding: 3px 8px; border-bottom: 1px solid var(--line); word-break: break-all; }
+.records .off { color: var(--muted); margin-right: 8px; }
+.records .key { color: var(--accent); margin-right: 8px; }
+footer { padding: 14px 20px; border-top: 1px solid var(--line); }
+a { color: var(--accent); }

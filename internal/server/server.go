@@ -14,11 +14,13 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/fahranalam04-cmd/heartwood/internal/core"
+	"github.com/fahranalam04-cmd/heartwood/internal/kclient"
 	"github.com/fahranalam04-cmd/heartwood/internal/storage"
 	"github.com/fahranalam04-cmd/heartwood/kmsg"
 )
@@ -38,6 +40,11 @@ type Config struct {
 	// It lets a firewall rule tell one node's traffic from another's when several
 	// nodes share a machine (the network-partition test relies on that).
 	PeerBind string
+	// AdminListen, if set, is where the admin HTTP listener serves metrics, health,
+	// readiness and the web console (admin.go, console.go).
+	AdminListen string
+	// Version is the build's version, for the metrics endpoint.
+	Version string
 }
 
 // Server is a running broker.
@@ -60,6 +67,12 @@ type Server struct {
 
 	peerLn net.Listener
 	links  map[int32]*peerLink // outgoing links, by node id; read-only after Start
+
+	metrics     *metrics
+	admin       *http.Server
+	adminLn     net.Listener
+	console     *kclient.Client // the console's client connections to the brokers
+	consoleOnce sync.Once
 }
 
 // conn is one client connection. Clients pipeline requests. Kafka promises that the
@@ -81,15 +94,24 @@ type conn struct {
 	// Owned by the loop: requests read but not yet handed to the core, the
 	// requests in flight (oldest first), and their answers that are ready but
 	// must wait for an older one.
-	queued  []*core.Request
+	queued  []incoming
 	waiting []inFlight
+}
+
+// incoming is a request as the reader hands it to the loop, with the time its
+// last byte arrived (for the latency metrics).
+type incoming struct {
+	req *core.Request
+	at  time.Time
 }
 
 type inFlight struct {
 	corr    int32
+	key     int16
 	produce bool
 	ready   bool
 	out     core.Output
+	at      time.Time
 }
 
 // maxInFlight bounds a connection's pipelined requests. Kafka's Java producer
@@ -128,7 +150,7 @@ func Start(cfg Config) (*Server, error) {
 	}
 	s := &Server{cfg: cfg, log: cfg.Logger, lock: lock, start: time.Now(),
 		events: make(chan any, 1024), quit: make(chan struct{}), done: make(chan struct{}),
-		conns: map[core.ConnID]*conn{}}
+		conns: map[core.ConnID]*conn{}, metrics: newMetrics()}
 	if cfg.Core.Seed == 0 {
 		cfg.Core.Seed = seedFromOS()
 	}
@@ -158,6 +180,13 @@ func Start(cfg Config) (*Server, error) {
 		"cluster_id", s.node.ClusterID(), "node_id", cfg.Core.NodeID, "nodes", max(len(cfg.Core.Peers), 1),
 		"recovery_ms", time.Since(began).Milliseconds())
 	go s.loop()
+	if cfg.AdminListen != "" {
+		if err := s.startAdmin(); err != nil {
+			s.Close()
+			return nil, fmt.Errorf("admin listener: %w", err)
+		}
+		s.log.Info("admin listener started", "admin", s.adminLn.Addr().String())
+	}
 	s.wg.Add(1)
 	go s.accept()
 	return s, nil
@@ -172,6 +201,14 @@ func (s *Server) now() core.Time {
 
 // Close stops the server and closes every log cleanly.
 func (s *Server) Close() error {
+	if s.admin != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		s.admin.Shutdown(ctx)
+		cancel()
+		if s.console != nil {
+			s.console.Close()
+		}
+	}
 	s.ln.Close()
 	if s.peerLn != nil {
 		s.peerLn.Close()
@@ -197,6 +234,7 @@ func (s *Server) accept() {
 		if tc, ok := nc.(*net.TCPConn); ok {
 			tc.SetNoDelay(true)
 		}
+		s.metrics.connsOpened.Add(1)
 		c := &conn{id: core.ConnID(s.nextID.Add(1)), nc: nc, out: make(chan core.Output, maxInFlight+1),
 			tokens: make(chan struct{}, maxInFlight), dead: make(chan struct{})}
 		if !s.post(connOpened{c}) {
@@ -240,6 +278,8 @@ func (s *Server) read(c *conn) {
 		if _, err := io.ReadFull(c.nc, frame); err != nil {
 			return
 		}
+		at := time.Now()
+		s.metrics.bytesIn.Add(uint64(4 + n))
 		req, err := core.ParseRequest(c.id, frame)
 		if err != nil {
 			level := slog.LevelWarn
@@ -256,7 +296,7 @@ func (s *Server) read(c *conn) {
 		case <-c.dead:
 			return
 		}
-		if !s.post(req) {
+		if !s.post(incoming{req, at}) {
 			return
 		}
 	}
@@ -270,10 +310,12 @@ func (s *Server) write(c *conn) {
 		case o := <-c.out:
 			switch o.Kind {
 			case core.Respond:
-				if _, err := c.nc.Write(core.EncodeResponse(o)); err != nil {
+				frame := core.EncodeResponse(o)
+				if _, err := c.nc.Write(frame); err != nil {
 					c.close()
 					return
 				}
+				s.metrics.bytesOut.Add(uint64(len(frame)))
 			case core.Close:
 				c.close()
 				return
@@ -349,13 +391,16 @@ func (s *Server) handle(ev any) {
 	case connGone:
 		delete(s.conns, e.c.id)
 		s.node.Handle(s.now(), core.ConnClosed{Conn: e.c.id})
-	case *core.Request:
-		if c := s.conns[e.Conn]; c != nil {
+	case incoming:
+		if c := s.conns[e.req.Conn]; c != nil {
 			c.queued = append(c.queued, e)
 			s.pump(c)
 		}
 	case *core.PeerMessage:
 		s.node.Handle(s.now(), e)
+	case inspectReq:
+		e.fn()
+		close(e.done)
 	}
 }
 
@@ -382,6 +427,7 @@ func (s *Server) deliver(c *conn, o core.Output) {
 		case c.out <- c.waiting[0].out:
 		case <-c.dead:
 		}
+		s.metrics.observe(c.waiting[0].key, time.Since(c.waiting[0].at))
 		c.waiting = c.waiting[1:]
 	}
 	if len(c.queued) > 0 && s.pump(c) {
@@ -396,13 +442,13 @@ func (s *Server) deliver(c *conn, o core.Output) {
 func (s *Server) pump(c *conn) bool {
 	handed := false
 	for len(c.queued) > 0 {
-		req := c.queued[0]
+		req, at := c.queued[0].req, c.queued[0].at
 		produce := req.Key == kmsg.KeyProduce
 		if len(c.waiting) > 0 && !(produce && c.waiting[len(c.waiting)-1].produce) {
 			break
 		}
 		c.queued = c.queued[1:]
-		c.waiting = append(c.waiting, inFlight{corr: req.CorrelationID, produce: produce})
+		c.waiting = append(c.waiting, inFlight{corr: req.CorrelationID, key: req.Key, produce: produce, at: at})
 		s.node.Handle(s.now(), req)
 		handed = true
 	}

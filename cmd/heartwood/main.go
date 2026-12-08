@@ -12,8 +12,10 @@ import (
 	"bufio"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"runtime/pprof"
@@ -51,6 +53,16 @@ func main() {
 		}
 	case "version", "--version":
 		fmt.Println("heartwood", version)
+	case "probe":
+		// A health check for images without a shell: exit 0 if the URL answers 200.
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: heartwood probe http://host:port/readyz")
+			os.Exit(2)
+		}
+		if err := probe(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "heartwood probe:", err)
+			os.Exit(1)
+		}
 	default:
 		usage()
 		os.Exit(2)
@@ -60,8 +72,9 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   heartwood start [--listen host:port] [--advertise host:port] [--data dir] [--fsync always|interval=<ms>|never] [--config file]
-                  [--node-id n --cluster "1=host:port/host:port,2=...,3=..."]
+                  [--admin host:port] [--node-id n|auto --cluster "1=host:port/host:port,2=...,3=..."]
   heartwood api-versions [--markdown]
+  heartwood probe <url>
   heartwood version
 
 Run "heartwood start --help" for every option.`)
@@ -76,7 +89,8 @@ var options = []option{
 	{"listen", "127.0.0.1:9092", "address to listen on"},
 	{"advertise", "", "address clients are told to connect to (default: the listen address)"},
 	{"data", "heartwood-data", "data directory"},
-	{"node-id", "1", "this node's id"},
+	{"node-id", "1", "this node's id, or auto: one more than the number after the last '-' of the host name (heartwood-0 is node 1, as in a Kubernetes StatefulSet)"},
+	{"admin", "", "address for the admin HTTP listener: /metrics, /healthz, /readyz and the web console at / (empty: none). It has no authentication"},
 	{"fsync", "always", "when appended records are synced to disk: always (before acknowledging; group commit), interval=<ms> (on a timer; acknowledgements do not wait, as in Kafka's default), or never"},
 	{"segment-bytes", "268435456", "size at which a log segment is sealed and a new one started"},
 	{"retention-ms", "604800000", "default topic retention by time; -1 keeps everything"},
@@ -92,6 +106,19 @@ var options = []option{
 	{"election-timeout-ms", "1000", "base Raft election timeout; each timeout is drawn between one and two times this"},
 	{"heartbeat-ms", "100", "how often a leader contacts its followers"},
 	{"log-format", "text", "log output format: text or json"},
+	{"log-level", "info", "least severe log level written: debug, info, warn or error"},
+}
+
+// nodeIDFromHost derives a node id from a host name ending in -<n>: n+1. It is
+// how a StatefulSet's pods, named <set>-0, <set>-1, ..., get ids 1, 2, ....
+func nodeIDFromHost(host string) (int64, error) {
+	host, _, _ = strings.Cut(host, ".")
+	i := strings.LastIndexByte(host, '-')
+	n, err := strconv.ParseInt(host[i+1:], 10, 32)
+	if i < 0 || err != nil || n < 0 {
+		return 0, fmt.Errorf("--node-id auto: host name %q does not end in -<number>", host)
+	}
+	return n + 1, nil
 }
 
 // clusterNodes parses --cluster into the nodes' client addresses (for the core)
@@ -182,7 +209,15 @@ func coreConfig(values map[string]string) (core.Config, error) {
 		}
 		return v
 	}
-	cc.NodeID = int32(num("node-id"))
+	if values["node-id"] == "auto" {
+		id, herr := nodeIDFromHost(values["hostname"])
+		if herr != nil {
+			return cc, herr
+		}
+		cc.NodeID = int32(id)
+	} else {
+		cc.NodeID = int32(num("node-id"))
+	}
 	cc.Log.SegmentBytes = num("segment-bytes")
 	cc.Log.RetentionMs = num("retention-ms")
 	cc.Log.RetentionBytes = num("retention-bytes")
@@ -215,6 +250,13 @@ func coreConfig(values map[string]string) (core.Config, error) {
 	advertise := values["advertise"]
 	if advertise == "" {
 		advertise = values["listen"]
+		// In a cluster the address clients are told is this node's entry in the
+		// shared list, so a node may listen on every interface without --advertise.
+		for _, p := range cc.Peers {
+			if p.ID == cc.NodeID {
+				advertise = net.JoinHostPort(p.Host, strconv.Itoa(int(p.Port)))
+			}
+		}
 	}
 	host, portText, err := net.SplitHostPort(advertise)
 	if err != nil {
@@ -252,15 +294,25 @@ func start(args []string) error {
 	if err != nil {
 		return err
 	}
+	values["hostname"], _ = os.Hostname()
 	cc, err := coreConfig(values)
 	if err != nil {
 		return err
 	}
-	var handler slog.Handler = slog.NewTextHandler(os.Stderr, nil)
-	if values["log-format"] == "json" {
-		handler = slog.NewJSONHandler(os.Stderr, nil)
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(values["log-level"])); err != nil {
+		return fmt.Errorf("--log-level: %v", err)
 	}
-	logger := slog.New(handler)
+	opts := &slog.HandlerOptions{Level: level}
+	var handler slog.Handler = slog.NewTextHandler(os.Stderr, opts)
+	switch values["log-format"] {
+	case "json":
+		handler = slog.NewJSONHandler(os.Stderr, opts)
+	case "text":
+	default:
+		return fmt.Errorf("--log-format: %q is not text or json", values["log-format"])
+	}
+	logger := slog.New(handler).With("node", cc.NodeID)
 	_, peerAddrs, _ := clusterNodes(values["cluster"])
 	peerListen := values["peer-listen"]
 	if peerListen == "" {
@@ -269,7 +321,7 @@ func start(args []string) error {
 	stopProfile := startProfile(logger)
 	defer stopProfile()
 	srv, err := server.Start(server.Config{Listen: values["listen"], DataDir: values["data"], Core: cc, Logger: logger,
-		PeerListen: peerListen, PeerAddrs: peerAddrs, PeerBind: values["peer-bind"]})
+		PeerListen: peerListen, PeerAddrs: peerAddrs, PeerBind: values["peer-bind"], AdminListen: values["admin"], Version: version})
 	if err != nil {
 		return err
 	}
@@ -277,6 +329,21 @@ func start(args []string) error {
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 	return srv.Close()
+}
+
+// probe fetches url and succeeds only on a 200 answer.
+func probe(url string) error {
+	cl := http.Client{Timeout: 3 * time.Second}
+	resp, err := cl.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s answered %s: %s", url, resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
 }
 
 // startProfile writes a CPU profile when HEARTWOOD_CPUPROFILE names a file: for

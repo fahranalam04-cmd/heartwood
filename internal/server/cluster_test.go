@@ -40,6 +40,7 @@ type testCluster struct {
 	dirs  []string
 	ports []int // client ports, then peer ports
 	nodes []*Server
+	admin bool // give each node an admin listener on a free port
 }
 
 func (c *testCluster) start(i int) {
@@ -55,8 +56,12 @@ func (c *testCluster) start(i int) {
 		peers[int32(j+1)] = fmt.Sprintf("127.0.0.1:%d", c.ports[n+j])
 	}
 	cc.AdvertisedHost, cc.AdvertisedPort = "127.0.0.1", int32(c.ports[i])
+	admin := ""
+	if c.admin {
+		admin = "127.0.0.1:0"
+	}
 	srv, err := Start(Config{Listen: fmt.Sprintf("127.0.0.1:%d", c.ports[i]), DataDir: c.dirs[i], Core: cc, MaxRequestBytes: 4 << 20,
-		PeerListen: peers[cc.NodeID], PeerAddrs: peers, Logger: testLogger()})
+		PeerListen: peers[cc.NodeID], PeerAddrs: peers, Logger: testLogger(), AdminListen: admin, Version: "test"})
 	if err != nil {
 		c.t.Fatalf("starting node %d: %v", i+1, err)
 	}

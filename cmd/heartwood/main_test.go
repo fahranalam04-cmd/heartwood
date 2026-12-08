@@ -58,3 +58,33 @@ func TestSettingsRejectNonsense(t *testing.T) {
 		}
 	}
 }
+
+// A StatefulSet's pods are named <set>-<ordinal>, and a cluster member listens on
+// every interface, telling clients the address the shared list gives it.
+func TestContainerSettings(t *testing.T) {
+	for host, want := range map[string]int64{"heartwood-0": 1, "heartwood-2.heartwood.default.svc.cluster.local": 3, "my-set-10": 11} {
+		if got, err := nodeIDFromHost(host); err != nil || got != want {
+			t.Errorf("%s: node %d, %v; want %d", host, got, err, want)
+		}
+	}
+	for _, host := range []string{"heartwood", "laptop-", "x-1a", ""} {
+		if _, err := nodeIDFromHost(host); err == nil {
+			t.Errorf("%q was given a node id", host)
+		}
+	}
+	none := func(string) (string, bool) { return "", false }
+	cluster := "1=heartwood-0.heartwood:9092/heartwood-0.heartwood:9192,2=heartwood-1.heartwood:9092/heartwood-1.heartwood:9192"
+	v, err := settings([]string{"--listen", "0.0.0.0:9092", "--node-id", "auto", "--cluster", cluster}, none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v["hostname"] = "heartwood-1"
+	cc, err := coreConfig(v)
+	if err != nil || cc.NodeID != 2 || cc.AdvertisedHost != "heartwood-1.heartwood" || cc.AdvertisedPort != 9092 {
+		t.Fatalf("core config: %+v, %v", cc, err)
+	}
+	v["hostname"] = "heartwood-7" // not in the list
+	if _, err := coreConfig(v); err == nil {
+		t.Error("a node missing from --cluster was accepted")
+	}
+}
