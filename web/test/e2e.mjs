@@ -181,7 +181,11 @@ try {
   await nodeMenu(page, 2, '[data-crash="torn"]');
   await playUntil(page, 700);
   await nodeMenu(page, 4, '[data-stall="800"]');
-  // pull node 1 away from the others: the drag cuts it off
+  // pull node 1 away from the others: the drag cuts it off. A retried Playwright click
+  // (the menu is still animating in) can leave the page scrolled, so scroll back first:
+  // the drag is made with the mouse at coordinates, which must be on screen.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
   const box = await page.locator('#hits button[data-node="1"]').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

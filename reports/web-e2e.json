@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "command": "scripts/web-e2e.sh -report reports/web-e2e.json",
+    "date": "2026-12-08T06:42:19Z",
+    "git_commit": "bfe2f9ebb4e81ecb02edee866c6585a50eb26b5d",
+    "git_dirty": true,
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "cpus": 16,
+    "os": "windows/amd64",
+    "ci_run": "",
+    "ci_sha": "",
+    "written_by": "scripts/report.py",
+    "node": "v24.12.0",
+    "playwright": "1.57.0"
+  },
+  "e2e": {
+    "browser": "Chromium 143.0.7499.4 (Playwright's headless shell)",
+    "playwright": "1.57.0",
+    "served_under": "/heartwood/",
+    "viewport": "1440x900",
+    "web_fonts": "answered with an empty stylesheet (no request leaves the machine)",
+    "runs": [
+      {
+        "name": "scenario: Kill the leader mid-write",
+        "seed": "4",
+        "profile": "manual-3",
+        "plant": "",
+        "inputs": 111,
+        "events": 8227,
+        "page_hash_on_screen": "b291d2ea7719b09a",
+        "page_hash_exported": "b291d2ea7719b09a",
+        "native_hash": "b291d2ea7719b09a",
+        "page_passed": true,
+        "native_passed": true,
+        "page_invariants_broken": [],
+        "native_invariants_broken": [],
+        "verdict_identical": true,
+        "native_inputs": 2603,
+        "native_slice_ms": 1,
+        "inputs_identical_after_adding_up_runs": true,
+        "simreplay_exit": 0,
+        "hash_same": true,
+        "expected": {
+          "passed": true
+        }
+      },
+      {
+        "name": "scenario: Ack before quorum",
+        "seed": "1",
+        "profile": "manual-3",
+        "plant": "ack-before-quorum",
+        "inputs": 102,
+        "events": 9239,
+        "page_hash_on_screen": "5685749f9227e698",
+        "page_hash_exported": "5685749f9227e698",
+        "native_hash": "5685749f9227e698",
+        "page_passed": false,
+        "native_passed": false,
+        "page_invariants_broken": [
+          "1",
+          "2",
+          "3"
+        ],
+        "native_invariants_broken": [
+          "1",
+          "2",
+          "3"
+        ],
+        "verdict_identical": true,
+        "native_inputs": 2403,
+        "native_slice_ms": 1,
+        "inputs_identical_after_adding_up_runs": true,
+        "simreplay_exit": 0,
+        "hash_same": true,
+        "expected": {
+          "passed": false,
+          "invariant": "1"
+        }
+      },
+      {
+        "name": "scenario: Cut off a leader with a stalled clock",
+        "seed": "1",
+        "profile": "manual-3",
+        "plant": "no-read-barrier",
+        "inputs": 117,
+        "events": 8945,
+        "page_hash_on_screen": "3fb4e42761e9e8ac",
+        "page_hash_exported": "3fb4e42761e9e8ac",
+        "native_hash": "3fb4e42761e9e8ac",
+        "page_passed": false,
+        "native_passed": false,
+        "page_invariants_broken": [
+          "4"
+        ],
+        "native_invariants_broken": [
+          "4"
+        ],
+        "verdict_identical": true,
+        "native_inputs": 2804,
+        "native_slice_ms": 1,
+        "inputs_identical_after_adding_up_runs": true,
+        "simreplay_exit": 0,
+        "hash_same": true,
+        "expected": {
+          "passed": false,
+          "invariant": "4"
+        }
+      },
+      {
+        "name": "scenario: A follower that lies about fsync",
+        "seed": "1",
+        "profile": "manual-3",
+        "plant": "ack-before-sync",
+        "inputs": 111,
+        "events": 7140,
+        "page_hash_on_screen": "1df761ec7a7cd48a",
+        "page_hash_exported": "1df761ec7a7cd48a",
+        "native_hash": "1df761ec7a7cd48a",
+        "page_passed": false,
+        "native_passed": false,
+        "page_invariants_broken": [
+          "7"
+        ],
+        "native_invariants_broken": [
+          "7"
+        ],
+        "verdict_identical": true,
+        "native_inputs": 2605,
+        "native_slice_ms": 1,
+        "inputs_identical_after_adding_up_runs": true,
+        "simreplay_exit": 0,
+        "hash_same": true,
+        "expected": {
+          "passed": false,
+          "invariant": "7"
+        }
+      },
+      {
+        "name": "manual: five brokers, a torn write, a stalled clock, a drag, loss, steps, a restart",
+        "seed": "11",
+        "profile": "manual-5",
+        "plant": "",
+        "inputs": 114,
+        "events": 7432,
+        "page_hash_on_screen": "a3c58f30177ff4e9",
+        "page_hash_exported": "a3c58f30177ff4e9",
+        "native_hash": "a3c58f30177ff4e9",
+        "page_passed": true,
+        "native_passed": true,
+        "page_invariants_broken": [],
+        "native_invariants_broken": [],
+        "verdict_identical": true,
+        "native_inputs": 2011,
+        "native_slice_ms": 1,
+        "inputs_identical_after_adding_up_runs": true,
+        "simreplay_exit": 0,
+        "hash_same": true
+      },
+      {
+        "name": "shared link of the manual run, fresh browser context",
+        "url_length": 134,
+        "hash": "a3c58f30177ff4e9",
+        "original_hash": "a3c58f30177ff4e9",
+        "hash_same": true
+      }
+    ],
+    "runs_same": 6,
+    "runs_total": 6,
+    "console_errors": [],
+    "failures": [],
+    "passed": true
+  }
+}
