@@ -1,0 +1,2267 @@
+{
+  "meta": {
+    "command": "scripts/k8s-stall-report.sh 48045460715 after b1ebefc",
+    "date": "2026-12-08T11:14:37Z",
+    "git_commit": "48af07bdc1ffa018efb9cfbf374b9db3965f24a1",
+    "git_dirty": false,
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "cpus": 16,
+    "os": "windows/amd64",
+    "ci_run": "",
+    "ci_sha": "",
+    "written_by": "scripts/report.py",
+    "analysed_ci_run": "48045460715",
+    "analysed_ci_sha": "283206e88cd3743fc82ebfebba4bb4748edb5927",
+    "analysed_workflow": ".github/workflows/k8s-stall.yml",
+    "build_on_main": "b1ebefc8290cfa199dc9fb4104b3acac858d1ea6"
+  },
+  "phase": "after",
+  "ci_report": {
+    "meta": {
+      "command": "scripts/ci-k8s-rolling.sh -reps 8",
+      "date": "2026-12-08T11:13:55Z",
+      "git_commit": "283206e88cd3743fc82ebfebba4bb4748edb5927",
+      "git_dirty": false,
+      "go": "go1.27.4",
+      "machine": "AMD EPYC 9V74 80-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
+      "cpus": 2,
+      "os": "linux/x86_64",
+      "ci_run": "48045460715",
+      "ci_sha": "283206e88cd3743fc82ebfebba4bb4748edb5927",
+      "written_by": "scripts/report.py",
+      "kind": "kind v0.33.0 go1.26.7 linux/amd64",
+      "kubernetes": "v1.37.0"
+    },
+    "passed": true,
+    "last_step": "done",
+    "job": "succeeded",
+    "rolling": {
+      "mode": "rolling",
+      "status": "pass",
+      "started": "2026-12-08T11:12:51.054512974Z",
+      "seconds": 57.872507869,
+      "facts": {
+        "acknowledged_records_lost": 0,
+        "acknowledged_records_not_consumed_by_group": 0,
+        "acks_per_10s": [
+          997,
+          1000,
+          481,
+          1506,
+          999,
+          178
+        ],
+        "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+        "brokers": [
+          {
+            "url": "http://heartwood-0.heartwood:9644",
+            "start_times_seen": [
+              1796728366.149,
+              1796728406.645
+            ],
+            "restarted": true,
+            "ready_at_end": true,
+            "polls_unreachable": 2
+          },
+          {
+            "url": "http://heartwood-1.heartwood:9644",
+            "start_times_seen": [
+              1796728366.278,
+              1796728402.52
+            ],
+            "restarted": true,
+            "ready_at_end": true,
+            "polls_unreachable": 1
+          },
+          {
+            "url": "http://heartwood-2.heartwood:9644",
+            "start_times_seen": [
+              1796728367.106,
+              1796728398.517
+            ],
+            "restarted": true,
+            "ready_at_end": true,
+            "polls_unreachable": 1
+          }
+        ],
+        "consumed_per_10s": [
+          997,
+          1000,
+          481,
+          1506,
+          999,
+          178
+        ],
+        "duplicates": 0,
+        "longest_gap_between_acks_ms": 2607,
+        "longest_gap_from": "2026-12-08T11:13:24.874615729Z",
+        "longest_gap_to": "2026-12-08T11:13:27.482100218Z",
+        "max_gap_ms": 20000,
+        "produce_seconds": 51.762151512,
+        "records_acknowledged": 5161,
+        "records_in_topic": 5161,
+        "records_sent": 5161,
+        "sends_with_unknown_outcome": 0,
+        "topic": "hw-rolling"
+      }
+    },
+    "reps": 8,
+    "repetitions": [
+      {
+        "rep": 1,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:03:24.110057063Z",
+          "seconds": 57.619564692,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              998,
+              1001,
+              993,
+              994,
+              999,
+              153
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796727799.482,
+                  1796727839.432
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796727800.396,
+                  1796727835.413
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796727799.541,
+                  1796727831.575
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              }
+            ],
+            "consumed_per_10s": [
+              998,
+              1001,
+              993,
+              994,
+              999,
+              153
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 1301,
+            "longest_gap_from": "2026-12-08T11:03:57.71190767Z",
+            "longest_gap_to": "2026-12-08T11:03:59.012909014Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 51.52760126,
+            "records_acknowledged": 5138,
+            "records_in_topic": 5138,
+            "records_sent": 5138,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      },
+      {
+        "rep": 2,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:04:43.276211107Z",
+          "seconds": 71.140537863,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              997,
+              1000,
+              697,
+              1216,
+              1070,
+              999,
+              505
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796727879.291,
+                  1796727931.808
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796727878.515,
+                  1796727927.788
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796727878.401,
+                  1796727923.724
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 14
+              }
+            ],
+            "consumed_per_10s": [
+              997,
+              1000,
+              697,
+              1216,
+              1070,
+              999,
+              505
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 1744,
+            "longest_gap_from": "2026-12-08T11:05:30.07235061Z",
+            "longest_gap_to": "2026-12-08T11:05:31.81700497Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 65.047772213,
+            "records_acknowledged": 6484,
+            "records_in_topic": 6484,
+            "records_sent": 6484,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      },
+      {
+        "rep": 3,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:06:15.613011151Z",
+          "seconds": 57.613600566,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              998,
+              1000,
+              477,
+              1513,
+              1000,
+              154
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796727971.747,
+                  1796728011.033
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796727971.824,
+                  1796728007.029
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796727971.744,
+                  1796728003.005
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              }
+            ],
+            "consumed_per_10s": [
+              998,
+              1000,
+              477,
+              1513,
+              1000,
+              154
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 2686,
+            "longest_gap_from": "2026-12-08T11:06:49.34915252Z",
+            "longest_gap_to": "2026-12-08T11:06:52.035693871Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 51.526460041,
+            "records_acknowledged": 5142,
+            "records_in_topic": 5142,
+            "records_sent": 5142,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      },
+      {
+        "rep": 4,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:07:34.903944456Z",
+          "seconds": 57.778819463,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              998,
+              1000,
+              712,
+              1256,
+              1000,
+              171
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796728049.894,
+                  1796728090.346
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796728050.051,
+                  1796728086.331
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796728050.912,
+                  1796728082.322
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              }
+            ],
+            "consumed_per_10s": [
+              998,
+              1000,
+              712,
+              1256,
+              1000,
+              171
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 4157,
+            "longest_gap_from": "2026-12-08T11:08:08.663279562Z",
+            "longest_gap_to": "2026-12-08T11:08:12.820451558Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 51.695027921,
+            "records_acknowledged": 5137,
+            "records_in_topic": 5137,
+            "records_sent": 5137,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      },
+      {
+        "rep": 5,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:08:54.086948671Z",
+          "seconds": 57.767864681,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              998,
+              1000,
+              481,
+              1497,
+              999,
+              168
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796728129.296,
+                  1796728169.654
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796728130.333,
+                  1796728165.61
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796728129.448,
+                  1796728162.056
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              }
+            ],
+            "consumed_per_10s": [
+              998,
+              1000,
+              481,
+              1497,
+              999,
+              168
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 2507,
+            "longest_gap_from": "2026-12-08T11:09:28.000890317Z",
+            "longest_gap_to": "2026-12-08T11:09:30.508017113Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 51.66582017,
+            "records_acknowledged": 5143,
+            "records_in_topic": 5143,
+            "records_sent": 5143,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      },
+      {
+        "rep": 6,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:10:13.458081957Z",
+          "seconds": 57.488607248,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              998,
+              1000,
+              735,
+              1255,
+              1001,
+              142
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796728209.385,
+                  1796728248.985
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796728209.573,
+                  1796728244.911
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796728208.49,
+                  1796728240.92
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              }
+            ],
+            "consumed_per_10s": [
+              998,
+              1000,
+              734,
+              1256,
+              1001,
+              142
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 2051,
+            "longest_gap_from": "2026-12-08T11:10:47.267754219Z",
+            "longest_gap_to": "2026-12-08T11:10:49.319158072Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 51.410823282,
+            "records_acknowledged": 5131,
+            "records_in_topic": 5131,
+            "records_sent": 5131,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      },
+      {
+        "rep": 7,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:11:31.842038541Z",
+          "seconds": 57.504717305,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              998,
+              1000,
+              854,
+              1132,
+              1000,
+              143
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796728288.618,
+                  1796728327.306
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796728287.957,
+                  1796728323.206
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796728287.841,
+                  1796728319.24
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              }
+            ],
+            "consumed_per_10s": [
+              998,
+              1000,
+              470,
+              1516,
+              1000,
+              143
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 2766,
+            "longest_gap_from": "2026-12-08T11:12:05.569590374Z",
+            "longest_gap_to": "2026-12-08T11:12:08.335711159Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 51.417889577,
+            "records_acknowledged": 5127,
+            "records_in_topic": 5127,
+            "records_sent": 5127,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      },
+      {
+        "rep": 8,
+        "job": "succeeded",
+        "passed": true,
+        "rolling": {
+          "mode": "rolling",
+          "status": "pass",
+          "started": "2026-12-08T11:12:51.054512974Z",
+          "seconds": 57.872507869,
+          "facts": {
+            "acknowledged_records_lost": 0,
+            "acknowledged_records_not_consumed_by_group": 0,
+            "acks_per_10s": [
+              997,
+              1000,
+              481,
+              1506,
+              999,
+              178
+            ],
+            "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+            "brokers": [
+              {
+                "url": "http://heartwood-0.heartwood:9644",
+                "start_times_seen": [
+                  1796728366.149,
+                  1796728406.645
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 2
+              },
+              {
+                "url": "http://heartwood-1.heartwood:9644",
+                "start_times_seen": [
+                  1796728366.278,
+                  1796728402.52
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              },
+              {
+                "url": "http://heartwood-2.heartwood:9644",
+                "start_times_seen": [
+                  1796728367.106,
+                  1796728398.517
+                ],
+                "restarted": true,
+                "ready_at_end": true,
+                "polls_unreachable": 1
+              }
+            ],
+            "consumed_per_10s": [
+              997,
+              1000,
+              481,
+              1506,
+              999,
+              178
+            ],
+            "duplicates": 0,
+            "longest_gap_between_acks_ms": 2607,
+            "longest_gap_from": "2026-12-08T11:13:24.874615729Z",
+            "longest_gap_to": "2026-12-08T11:13:27.482100218Z",
+            "max_gap_ms": 20000,
+            "produce_seconds": 51.762151512,
+            "records_acknowledged": 5161,
+            "records_in_topic": 5161,
+            "records_sent": 5161,
+            "sends_with_unknown_outcome": 0,
+            "topic": "hw-rolling"
+          }
+        }
+      }
+    ]
+  },
+  "evidence": {
+    "label": "after",
+    "bound_ms": 20000,
+    "repetitions": 8,
+    "stalled": 0,
+    "longest_gaps_ms": [
+      1301,
+      1744,
+      2686,
+      4157,
+      2507,
+      2051,
+      2766,
+      2607
+    ],
+    "max_longest_gap_ms": 4157,
+    "acknowledged_records_lost": 0,
+    "duplicates": 0,
+    "reps_with_a_link_kept_over_1s_after_its_peer_closed": 0,
+    "longest_kept_after_peer_closed_s": 0,
+    "longest_seconds_between_replacements": 16.8,
+    "reps_with_two_or_more_replacements_in_the_longest_gap": 0,
+    "reps": [
+      {
+        "rep": 1,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 5138,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 1301,
+        "acks_per_10s": [
+          998,
+          1001,
+          993,
+          994,
+          999,
+          153
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:03:50.080 rollout restart",
+          "11:03:50.396 waiting for statefulset rolling update to complete 0 pods at revision heartwood-6848cfcff...",
+          "11:03:50.618 Waiting for 1 pods to be ready...",
+          "11:03:51.001 Waiting for 1 pods to be ready...",
+          "11:03:51.036 Waiting for 1 pods to be ready...",
+          "11:03:53.722 waiting for statefulset rolling update to complete 1 pods at revision heartwood-6848cfcff...",
+          "11:03:53.985 Waiting for 1 pods to be ready...",
+          "11:03:54.730 Waiting for 1 pods to be ready...",
+          "11:03:54.759 Waiting for 1 pods to be ready...",
+          "11:03:57.741 waiting for statefulset rolling update to complete 2 pods at revision heartwood-6848cfcff...",
+          "11:03:57.907 Waiting for 1 pods to be ready...",
+          "11:03:58.759 Waiting for 1 pods to be ready...",
+          "11:03:58.824 Waiting for 1 pods to be ready...",
+          "11:04:01.723 statefulset rolling update complete 3 pods at revision heartwood-6848cfcff..."
+        ],
+        "seconds_between_replacements": [
+          3.6,
+          4.0,
+          4.0
+        ],
+        "gap": {
+          "from": "11:03:57.711",
+          "to": "11:03:59.012"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.14",
+          "heartwood-0 10.244.0.8",
+          "heartwood-1 10.244.0.10",
+          "heartwood-1 10.244.0.13",
+          "heartwood-2 10.244.0.12",
+          "heartwood-2 10.244.0.9"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:03:52.826",
+              "11:03:56.969",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:03:58.015",
+              "11:03:59.069",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:04:00.097",
+              "11:04:00.097",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:03:52.826",
+              "11:03:52.826",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:03:53.877",
+              "11:03:53.877",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp 10.244.0.10:9644: connect: connection refused"
+            ],
+            [
+              "11:03:54.903",
+              "11:03:54.903",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:03:55.954",
+              "11:04:00.097",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:03:52.826",
+              "11:04:00.097",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:03:52.826",
+              "11:03:56.969",
+              "dns 10.244.0.8 / pod 10.244.0.8"
+            ],
+            [
+              "11:03:58.015",
+              "11:03:59.069",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.8"
+            ],
+            [
+              "11:04:00.097",
+              "11:04:00.097",
+              "dns 10.244.0.14 / pod 10.244.0.14"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:03:52.826",
+              "11:03:53.877",
+              "dns 10.244.0.10 / pod 10.244.0.10"
+            ],
+            [
+              "11:03:54.903",
+              "11:03:54.903",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.10"
+            ],
+            [
+              "11:03:55.954",
+              "11:04:00.097",
+              "dns 10.244.0.13 / pod 10.244.0.13"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:03:52.826",
+              "11:04:00.097",
+              "dns 10.244.0.12 / pod 10.244.0.12"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:03:50.225 heartwood-0 node 1: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.9:9192\",\"local\":\"10.244.0.8:41114\",\"error\":\"the peer closed the link\",\"up_ms\":30475,\"bytes_written\":227645,\"ms_since_last_good_write\":16}",
+          "11:03:50.236 heartwood-1 node 2: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.9:9192\",\"local\":\"10.244.0.10:39396\",\"error\":\"the peer closed the link\",\"up_ms\":29819,\"bytes_written\":417213,\"ms_since_last_good_write\":25}",
+          "11:03:50.430 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.9:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:03:50.441 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.9:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:03:51.602 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"lkbKCj0jQAGz_Zre1pJSJg\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":26}",
+          "11:03:51.606 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.10:9192\",\"local\":\"10.244.0.12:38466\",\"failed_dials\":0}",
+          "11:03:51.610 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.8:9192\",\"local\":\"10.244.0.12:60530\",\"failed_dials\":0}",
+          "11:03:51.677 heartwood-1 node 2: __consumer_offsets-1: leader for term 2 from offset 0 {}",
+          "11:03:51.711 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.12:9192\",\"local\":\"10.244.0.10:43146\",\"failed_dials\":6}",
+          "11:03:51.718 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.12:9192\",\"local\":\"10.244.0.8:58746\",\"failed_dials\":6}",
+          "11:03:51.759 heartwood-0 node 1: __consumer_offsets-4: leader for term 2 from offset 13 {}",
+          "11:03:51.787 heartwood-1 node 2: metadata: leader for term 2 from offset 4 {}",
+          "11:03:53.701 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.10:9192\",\"local\":\"10.244.0.12:38466\",\"error\":\"the peer closed the link\",\"up_ms\":2092,\"bytes_written\":19865,\"ms_since_last_good_write\":8}",
+          "11:03:53.701 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.10:9192\",\"local\":\"10.244.0.8:52692\",\"error\":\"the peer closed the link\",\"up_ms\":33118,\"bytes_written\":446098,\"ms_since_last_good_write\":5}",
+          "11:03:53.907 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.10:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:03:53.911 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.10:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:03:54.783 heartwood-0 node 1: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:03:54.796 heartwood-2 node 3: hw-rolling-2: leader for term 2 from offset 814 {}",
+          "11:03:54.830 heartwood-2 node 3: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:03:55.025 heartwood-2 node 3: __consumer_offsets-1: leader for term 3 from offset 0 {}",
+          "11:03:55.032 heartwood-2 node 3: hw-rolling-0: leader for term 2 from offset 815 {}",
+          "11:03:55.053 heartwood-2 node 3: __consumer_offsets-7: leader for term 2 from offset 0 {}",
+          "11:03:55.151 heartwood-2 node 3: metadata: leader for term 3 from offset 4 {}",
+          "11:03:55.334 heartwood-2 node 3: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:03:55.427 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"lkbKCj0jQAGz_Zre1pJSJg\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":13}",
+          "11:03:55.430 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.8:9192\",\"local\":\"10.244.0.13:59346\",\"failed_dials\":0}",
+          "11:03:55.433 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.12:9192\",\"local\":\"10.244.0.13:38498\",\"failed_dials\":0}",
+          "11:03:55.607 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.13:9192\",\"local\":\"10.244.0.8:50906\",\"failed_dials\":8}",
+          "11:03:55.611 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.13:9192\",\"local\":\"10.244.0.12:37372\",\"failed_dials\":8}",
+          "11:03:57.711 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.8:9192\",\"local\":\"10.244.0.13:59346\",\"error\":\"the peer closed the link\",\"up_ms\":2280,\"bytes_written\":11628,\"ms_since_last_good_write\":8}",
+          "11:03:57.714 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.8:9192\",\"local\":\"10.244.0.12:60530\",\"error\":\"read tcp 10.244.0.12:60530->10.244.0.8:9192: read: connection reset by peer\",\"up_ms\":6103,\"bytes_written\":44375,\"ms_since_last_good_write\":2}",
+          "11:03:57.956 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:03:57.956 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:03:58.775 heartwood-1 node 2: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:03:58.814 heartwood-2 node 3: hw-rolling-1: leader for term 2 from offset 948 {}",
+          "11:03:58.882 heartwood-2 node 3: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:03:59.299 heartwood-2 node 3: __consumer_offsets-3: leader for term 3 from offset 0 {}",
+          "11:03:59.322 heartwood-1 node 2: __consumer_offsets-4: leader for term 3 from offset 13 {}",
+          "11:03:59.458 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"lkbKCj0jQAGz_Zre1pJSJg\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":24}",
+          "11:03:59.470 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.12:9192\",\"local\":\"10.244.0.14:46438\",\"failed_dials\":0}",
+          "11:03:59.475 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.13:9192\",\"local\":\"10.244.0.14:44456\",\"failed_dials\":0}",
+          "11:03:59.489 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.14:9192\",\"local\":\"10.244.0.13:58284\",\"failed_dials\":7}",
+          "11:03:59.511 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.14:9192\",\"local\":\"10.244.0.12:43434\",\"failed_dials\":7}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      },
+      {
+        "rep": 2,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 6484,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 1744,
+        "acks_per_10s": [
+          997,
+          1000,
+          697,
+          1216,
+          1070,
+          999,
+          505
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:05:09.241 rollout restart",
+          "11:05:09.513 waiting for statefulset rolling update to complete 0 pods at revision heartwood-7d9c88b547...",
+          "11:05:09.752 Waiting for 1 pods to be ready...",
+          "11:05:10.032 Waiting for 1 pods to be ready...",
+          "11:05:10.082 Waiting for 1 pods to be ready...",
+          "11:05:26.065 waiting for statefulset rolling update to complete 1 pods at revision heartwood-7d9c88b547...",
+          "11:05:26.303 Waiting for 1 pods to be ready...",
+          "11:05:27.140 Waiting for 1 pods to be ready...",
+          "11:05:27.185 Waiting for 1 pods to be ready...",
+          "11:05:30.083 waiting for statefulset rolling update to complete 2 pods at revision heartwood-7d9c88b547...",
+          "11:05:30.260 Waiting for 1 pods to be ready...",
+          "11:05:31.150 Waiting for 1 pods to be ready...",
+          "11:05:31.173 Waiting for 1 pods to be ready...",
+          "11:05:34.056 statefulset rolling update complete 3 pods at revision heartwood-7d9c88b547..."
+        ],
+        "seconds_between_replacements": [
+          16.8,
+          4.0,
+          4.0
+        ],
+        "gap": {
+          "from": "11:05:30.072",
+          "to": "11:05:31.817"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.23",
+          "heartwood-0 10.244.0.27",
+          "heartwood-1 10.244.0.22",
+          "heartwood-1 10.244.0.26",
+          "heartwood-2 10.244.0.21",
+          "heartwood-2 10.244.0.25"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:05:25.441",
+              "11:05:29.586",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:05:30.611",
+              "11:05:31.690",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:05:32.722",
+              "11:05:33.763",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:05:25.441",
+              "11:05:25.441",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:05:26.488",
+              "11:05:27.536",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:05:28.559",
+              "11:05:33.763",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:05:25.441",
+              "11:05:33.763",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:05:25.441",
+              "11:05:29.586",
+              "dns 10.244.0.23 / pod 10.244.0.23"
+            ],
+            [
+              "11:05:30.611",
+              "11:05:31.690",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.23"
+            ],
+            [
+              "11:05:32.722",
+              "11:05:33.763",
+              "dns 10.244.0.27 / pod 10.244.0.27"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:05:25.441",
+              "11:05:25.441",
+              "dns 10.244.0.22 / pod 10.244.0.22"
+            ],
+            [
+              "11:05:26.488",
+              "11:05:27.536",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.22"
+            ],
+            [
+              "11:05:28.559",
+              "11:05:33.763",
+              "dns 10.244.0.26 / pod 10.244.0.26"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:05:25.441",
+              "11:05:33.763",
+              "dns 10.244.0.25 / pod 10.244.0.25"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:05:19.993 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-2.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":50}",
+          "11:05:20.069 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-2.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":50}",
+          "11:05:23.746 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"tbEnuFzCSbeb4zh9sAENtw\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":21}",
+          "11:05:23.755 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.23:9192\",\"local\":\"10.244.0.25:48084\",\"failed_dials\":0}",
+          "11:05:23.764 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.22:9192\",\"local\":\"10.244.0.25:41818\",\"failed_dials\":0}",
+          "11:05:23.910 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.25:9192\",\"local\":\"10.244.0.22:36402\",\"failed_dials\":69}",
+          "11:05:23.976 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.25:9192\",\"local\":\"10.244.0.23:34806\",\"failed_dials\":69}",
+          "11:05:26.071 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.22:9192\",\"local\":\"10.244.0.25:41818\",\"error\":\"the peer closed the link\",\"up_ms\":2306,\"bytes_written\":13056,\"ms_since_last_good_write\":10}",
+          "11:05:26.076 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.22:9192\",\"local\":\"10.244.0.23:48340\",\"error\":\"the peer closed the link\",\"up_ms\":46773,\"bytes_written\":645705,\"ms_since_last_good_write\":17}",
+          "11:05:27.024 heartwood-2 node 3: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:05:27.056 heartwood-2 node 3: __consumer_offsets-4: leader for term 3 from offset 22 {}",
+          "11:05:27.131 heartwood-2 node 3: hw-rolling-0: leader for term 2 from offset 1255 {}",
+          "11:05:27.203 heartwood-2 node 3: __consumer_offsets-1: leader for term 3 from offset 0 {}",
+          "11:05:27.276 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.22:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:05:27.279 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.22:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:05:27.302 heartwood-0 node 1: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:05:27.321 heartwood-2 node 3: metadata: leader for term 2 from offset 4 {}",
+          "11:05:27.805 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"tbEnuFzCSbeb4zh9sAENtw\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":15}",
+          "11:05:27.808 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.23:9192\",\"local\":\"10.244.0.26:39756\",\"failed_dials\":0}",
+          "11:05:27.810 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.25:9192\",\"local\":\"10.244.0.26:33392\",\"failed_dials\":0}",
+          "11:05:27.914 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.26:9192\",\"local\":\"10.244.0.25:58836\",\"failed_dials\":3}",
+          "11:05:27.917 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.26:9192\",\"local\":\"10.244.0.23:55386\",\"failed_dials\":3}",
+          "11:05:30.052 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.23:9192\",\"local\":\"10.244.0.25:48084\",\"error\":\"the peer closed the link\",\"up_ms\":6299,\"bytes_written\":66093,\"ms_since_last_good_write\":2}",
+          "11:05:30.054 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.23:9192\",\"local\":\"10.244.0.26:39756\",\"error\":\"the peer closed the link\",\"up_ms\":2245,\"bytes_written\":20196,\"ms_since_last_good_write\":4}",
+          "11:05:30.306 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:05:30.308 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:05:31.077 heartwood-2 node 3: __consumer_offsets-3: leader for term 3 from offset 0 {}",
+          "11:05:31.265 heartwood-1 node 2: hw-rolling-1: leader for term 3 from offset 1386 {}",
+          "11:05:31.306 heartwood-2 node 3: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:05:31.369 heartwood-2 node 3: __consumer_offsets-7: leader for term 3 from offset 0 {}",
+          "11:05:31.456 heartwood-1 node 2: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:05:31.515 heartwood-1 node 2: hw-rolling-2: leader for term 2 from offset 1385 {}",
+          "11:05:31.596 heartwood-1 node 2: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:05:31.830 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"tbEnuFzCSbeb4zh9sAENtw\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":21}",
+          "11:05:31.836 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.25:9192\",\"local\":\"10.244.0.27:42294\",\"failed_dials\":0}",
+          "11:05:31.839 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.26:9192\",\"local\":\"10.244.0.27:48696\",\"failed_dials\":0}",
+          "11:05:32.001 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.27:9192\",\"local\":\"10.244.0.25:43108\",\"failed_dials\":8}",
+          "11:05:32.007 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.27:9192\",\"local\":\"10.244.0.26:56434\",\"failed_dials\":8}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      },
+      {
+        "rep": 3,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 5142,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 2686,
+        "acks_per_10s": [
+          998,
+          1000,
+          477,
+          1513,
+          1000,
+          154
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:06:41.628 rollout restart",
+          "11:06:41.861 waiting for statefulset rolling update to complete 0 pods at revision heartwood-7999b65576...",
+          "11:06:42.042 Waiting for 1 pods to be ready...",
+          "11:06:42.379 Waiting for 1 pods to be ready...",
+          "11:06:42.399 Waiting for 1 pods to be ready...",
+          "11:06:45.395 waiting for statefulset rolling update to complete 1 pods at revision heartwood-7999b65576...",
+          "11:06:45.652 Waiting for 1 pods to be ready...",
+          "11:06:46.391 Waiting for 1 pods to be ready...",
+          "11:06:46.457 Waiting for 1 pods to be ready...",
+          "11:06:49.384 waiting for statefulset rolling update to complete 2 pods at revision heartwood-7999b65576...",
+          "11:06:49.555 Waiting for 1 pods to be ready...",
+          "11:06:50.408 Waiting for 1 pods to be ready...",
+          "11:06:50.423 Waiting for 1 pods to be ready...",
+          "11:06:53.356 statefulset rolling update complete 3 pods at revision heartwood-7999b65576..."
+        ],
+        "seconds_between_replacements": [
+          3.8,
+          4.0,
+          4.0
+        ],
+        "gap": {
+          "from": "11:06:49.349",
+          "to": "11:06:52.035"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.34",
+          "heartwood-0 10.244.0.40",
+          "heartwood-1 10.244.0.36",
+          "heartwood-1 10.244.0.39",
+          "heartwood-2 10.244.0.35",
+          "heartwood-2 10.244.0.38"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:06:45.452",
+              "11:06:48.630",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:06:49.650",
+              "11:06:50.668",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:06:51.686",
+              "11:06:53.722",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:06:45.452",
+              "11:06:45.452",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp 10.244.0.36:9644: connect: connection refused"
+            ],
+            [
+              "11:06:46.553",
+              "11:06:46.553",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:06:47.599",
+              "11:06:53.722",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:06:45.452",
+              "11:06:53.722",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:06:45.452",
+              "11:06:48.630",
+              "dns 10.244.0.34 / pod 10.244.0.34"
+            ],
+            [
+              "11:06:49.650",
+              "11:06:50.668",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.34"
+            ],
+            [
+              "11:06:51.686",
+              "11:06:53.722",
+              "dns 10.244.0.40 / pod 10.244.0.40"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:06:45.452",
+              "11:06:45.452",
+              "dns 10.244.0.36 / pod 10.244.0.36"
+            ],
+            [
+              "11:06:46.553",
+              "11:06:46.553",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.36"
+            ],
+            [
+              "11:06:47.599",
+              "11:06:53.722",
+              "dns 10.244.0.39 / pod 10.244.0.39"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:06:45.452",
+              "11:06:53.722",
+              "dns 10.244.0.38 / pod 10.244.0.38"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:06:41.754 heartwood-1 node 2: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.35:9192\",\"local\":\"10.244.0.36:57420\",\"error\":\"write tcp 10.244.0.36:57420->10.244.0.35:9192: write: broken pipe\",\"up_ms\":29914,\"bytes_written\":307305,\"ms_since_last_good_write\":8}",
+          "11:06:41.759 heartwood-0 node 1: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.35:9192\",\"local\":\"10.244.0.34:38368\",\"error\":\"the peer closed the link\",\"up_ms\":29739,\"bytes_written\":310656,\"ms_since_last_good_write\":0}",
+          "11:06:41.959 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.35:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:06:41.963 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.35:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:06:42.946 heartwood-0 node 1: metadata: leader for term 2 from offset 4 {}",
+          "11:06:43.031 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"GmdXTUA1QOmxBhJyd9aKKw\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":23}",
+          "11:06:43.036 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.34:9192\",\"local\":\"10.244.0.38:45494\",\"failed_dials\":0}",
+          "11:06:43.042 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.36:9192\",\"local\":\"10.244.0.38:56786\",\"failed_dials\":0}",
+          "11:06:43.059 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.38:9192\",\"local\":\"10.244.0.36:56126\",\"failed_dials\":5}",
+          "11:06:43.062 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.38:9192\",\"local\":\"10.244.0.34:55952\",\"failed_dials\":5}",
+          "11:06:43.077 heartwood-0 node 1: hw-rolling-0: leader for term 2 from offset 703 {}",
+          "11:06:45.361 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.36:9192\",\"local\":\"10.244.0.38:56786\",\"error\":\"the peer closed the link\",\"up_ms\":2321,\"bytes_written\":12801,\"ms_since_last_good_write\":9}",
+          "11:06:45.368 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.36:9192\",\"local\":\"10.244.0.34:43190\",\"error\":\"write tcp 10.244.0.34:43190->10.244.0.36:9192: write: broken pipe\",\"up_ms\":33367,\"bytes_written\":397385,\"ms_since_last_good_write\":15}",
+          "11:06:45.572 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.36:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:06:45.572 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.36:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:06:46.595 heartwood-0 node 1: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:06:46.636 heartwood-0 node 1: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:06:46.786 heartwood-2 node 3: hw-rolling-2: leader for term 2 from offset 821 {}",
+          "11:06:46.792 heartwood-0 node 1: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:06:46.841 heartwood-0 node 1: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:06:47.073 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"GmdXTUA1QOmxBhJyd9aKKw\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":44}",
+          "11:06:47.088 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.38:9192\",\"local\":\"10.244.0.39:34134\",\"failed_dials\":0}",
+          "11:06:47.090 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.34:9192\",\"local\":\"10.244.0.39:56164\",\"failed_dials\":0}",
+          "11:06:47.254 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.39:9192\",\"local\":\"10.244.0.34:44692\",\"failed_dials\":8}",
+          "11:06:47.259 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.39:9192\",\"local\":\"10.244.0.38:40138\",\"failed_dials\":8}",
+          "11:06:49.356 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.34:9192\",\"local\":\"10.244.0.39:56164\",\"error\":\"the peer closed the link\",\"up_ms\":2266,\"bytes_written\":18513,\"ms_since_last_good_write\":3}",
+          "11:06:49.356 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.34:9192\",\"local\":\"10.244.0.38:45494\",\"error\":\"the peer closed the link\",\"up_ms\":6320,\"bytes_written\":48576,\"ms_since_last_good_write\":8}",
+          "11:06:49.601 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:06:49.601 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:06:50.396 heartwood-1 node 2: __consumer_offsets-0: leader for term 3 from offset 0 {}",
+          "11:06:50.414 heartwood-2 node 3: hw-rolling-0: leader for term 3 from offset 703 {}",
+          "11:06:50.517 heartwood-1 node 2: __consumer_offsets-5: leader for term 3 from offset 0 {}",
+          "11:06:50.575 heartwood-2 node 3: __consumer_offsets-7: leader for term 2 from offset 0 {}",
+          "11:06:50.658 heartwood-1 node 2: __consumer_offsets-4: leader for term 2 from offset 16 {}",
+          "11:06:50.765 heartwood-2 node 3: __consumer_offsets-2: leader for term 3 from offset 0 {}",
+          "11:06:50.789 heartwood-1 node 2: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:06:50.883 heartwood-2 node 3: __consumer_offsets-6: leader for term 3 from offset 0 {}",
+          "11:06:50.919 heartwood-1 node 2: hw-rolling-1: leader for term 2 from offset 953 {}",
+          "11:06:50.934 heartwood-2 node 3: metadata: leader for term 3 from offset 4 {}",
+          "11:06:50.981 heartwood-2 node 3: __consumer_offsets-1: leader for term 2 from offset 0 {}",
+          "11:06:51.100 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"GmdXTUA1QOmxBhJyd9aKKw\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":64}",
+          "11:06:51.113 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.38:9192\",\"local\":\"10.244.0.40:43758\",\"failed_dials\":0}",
+          "11:06:51.118 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.39:9192\",\"local\":\"10.244.0.40:40542\",\"failed_dials\":0}",
+          "11:06:51.296 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.40:9192\",\"local\":\"10.244.0.38:33868\",\"failed_dials\":8}",
+          "11:06:51.312 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.40:9192\",\"local\":\"10.244.0.39:53674\",\"failed_dials\":8}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      },
+      {
+        "rep": 4,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 5137,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 4157,
+        "acks_per_10s": [
+          998,
+          1000,
+          712,
+          1256,
+          1000,
+          171
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:08:00.799 rollout restart",
+          "11:08:01.126 waiting for statefulset rolling update to complete 0 pods at revision heartwood-79f46f7665...",
+          "11:08:01.277 Waiting for 1 pods to be ready...",
+          "11:08:01.657 Waiting for 1 pods to be ready...",
+          "11:08:01.683 Waiting for 1 pods to be ready...",
+          "11:08:04.793 waiting for statefulset rolling update to complete 1 pods at revision heartwood-79f46f7665...",
+          "11:08:04.991 Waiting for 1 pods to be ready...",
+          "11:08:05.675 Waiting for 1 pods to be ready...",
+          "11:08:05.690 Waiting for 1 pods to be ready...",
+          "11:08:08.673 waiting for statefulset rolling update to complete 2 pods at revision heartwood-79f46f7665...",
+          "11:08:08.854 Waiting for 1 pods to be ready...",
+          "11:08:09.681 Waiting for 1 pods to be ready...",
+          "11:08:09.698 Waiting for 1 pods to be ready...",
+          "11:08:12.645 statefulset rolling update complete 3 pods at revision heartwood-79f46f7665..."
+        ],
+        "seconds_between_replacements": [
+          4.0,
+          3.9,
+          4.0
+        ],
+        "gap": {
+          "from": "11:08:08.663",
+          "to": "11:08:12.820"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.47",
+          "heartwood-0 10.244.0.53",
+          "heartwood-1 10.244.0.48",
+          "heartwood-1 10.244.0.52",
+          "heartwood-2 10.244.0.49",
+          "heartwood-2 10.244.0.51"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:08:04.886",
+              "11:08:04.886",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:08:05.910",
+              "11:08:05.910",
+              "not ready: __consumer_offsets-2: this node leads it and has not yet committed its first entry"
+            ],
+            [
+              "11:08:06.990",
+              "11:08:08.039",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:08:09.055",
+              "11:08:10.105",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:08:11.121",
+              "11:08:14.187",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:08:04.886",
+              "11:08:04.886",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp 10.244.0.48:9644: connect: connection refused"
+            ],
+            [
+              "11:08:05.910",
+              "11:08:05.910",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:08:06.990",
+              "11:08:14.187",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:08:04.886",
+              "11:08:14.187",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:08:04.886",
+              "11:08:08.039",
+              "dns 10.244.0.47 / pod 10.244.0.47"
+            ],
+            [
+              "11:08:09.055",
+              "11:08:10.105",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.47"
+            ],
+            [
+              "11:08:11.121",
+              "11:08:14.187",
+              "dns 10.244.0.53 / pod 10.244.0.53"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:08:04.886",
+              "11:08:04.886",
+              "dns 10.244.0.48 / pod 10.244.0.48"
+            ],
+            [
+              "11:08:05.910",
+              "11:08:05.910",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.48"
+            ],
+            [
+              "11:08:06.990",
+              "11:08:14.187",
+              "dns 10.244.0.52 / pod 10.244.0.52"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:08:04.886",
+              "11:08:14.187",
+              "dns 10.244.0.51 / pod 10.244.0.51"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:08:00.938 heartwood-0 node 1: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.49:9192\",\"local\":\"10.244.0.47:36756\",\"error\":\"the peer closed the link\",\"up_ms\":29930,\"bytes_written\":323583,\"ms_since_last_good_write\":10}",
+          "11:08:00.944 heartwood-1 node 2: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.49:9192\",\"local\":\"10.244.0.48:38510\",\"error\":\"read tcp 10.244.0.48:38510->10.244.0.49:9192: read: connection reset by peer\",\"up_ms\":29803,\"bytes_written\":304387,\"ms_since_last_good_write\":1}",
+          "11:08:01.156 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.49:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:08:01.160 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.49:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:08:02.063 heartwood-1 node 2: __consumer_offsets-1: leader for term 2 from offset 0 {}",
+          "11:08:02.243 heartwood-1 node 2: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:08:02.301 heartwood-0 node 1: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:08:02.337 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"VYAPxa1ASu-kCvuVBr21JA\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":14}",
+          "11:08:02.342 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.48:9192\",\"local\":\"10.244.0.51:43102\",\"failed_dials\":0}",
+          "11:08:02.346 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.47:9192\",\"local\":\"10.244.0.51:49094\",\"failed_dials\":0}",
+          "11:08:02.469 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.51:9192\",\"local\":\"10.244.0.48:48466\",\"failed_dials\":6}",
+          "11:08:02.476 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.51:9192\",\"local\":\"10.244.0.47:50644\",\"failed_dials\":6}",
+          "11:08:02.614 heartwood-0 node 1: hw-rolling-1: leader for term 2 from offset 698 {}",
+          "11:08:04.702 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.48:9192\",\"local\":\"10.244.0.47:34556\",\"error\":\"the peer closed the link\",\"up_ms\":34535,\"bytes_written\":377555,\"ms_since_last_good_write\":6}",
+          "11:08:04.706 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.48:9192\",\"local\":\"10.244.0.51:43102\",\"error\":\"the peer closed the link\",\"up_ms\":2361,\"bytes_written\":12189,\"ms_since_last_good_write\":47}",
+          "11:08:04.905 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.48:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:08:04.908 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.48:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:08:05.894 heartwood-0 node 1: __consumer_offsets-2: leader for term 3 from offset 0 {}",
+          "11:08:05.996 heartwood-0 node 1: __consumer_offsets-1: leader for term 3 from offset 0 {}",
+          "11:08:06.151 heartwood-0 node 1: __consumer_offsets-4: leader for term 2 from offset 13 {}",
+          "11:08:06.347 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"VYAPxa1ASu-kCvuVBr21JA\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":14}",
+          "11:08:06.354 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.47:9192\",\"local\":\"10.244.0.52:34516\",\"failed_dials\":0}",
+          "11:08:06.354 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.51:9192\",\"local\":\"10.244.0.52:44080\",\"failed_dials\":0}",
+          "11:08:06.377 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.52:9192\",\"local\":\"10.244.0.47:40430\",\"failed_dials\":7}",
+          "11:08:06.386 heartwood-0 node 1: hw-rolling-0: leader for term 2 from offset 818 {}",
+          "11:08:06.400 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.52:9192\",\"local\":\"10.244.0.51:47928\",\"failed_dials\":7}",
+          "11:08:06.436 heartwood-2 node 3: metadata: leader for term 2 from offset 4 {}",
+          "11:08:08.666 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.47:9192\",\"local\":\"10.244.0.52:34516\",\"error\":\"the peer closed the link\",\"up_ms\":2315,\"bytes_written\":26788,\"ms_since_last_good_write\":3}",
+          "11:08:08.667 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.47:9192\",\"local\":\"10.244.0.51:49094\",\"error\":\"the peer closed the link\",\"up_ms\":6323,\"bytes_written\":54475,\"ms_since_last_good_write\":3}",
+          "11:08:08.900 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:08:08.901 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:08:09.677 heartwood-1 node 2: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:08:09.817 heartwood-2 node 3: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:08:09.868 heartwood-2 node 3: __consumer_offsets-1: leader for term 4 from offset 0 {}",
+          "11:08:09.878 heartwood-2 node 3: __consumer_offsets-7: leader for term 2 from offset 0 {}",
+          "11:08:09.939 heartwood-1 node 2: hw-rolling-1: leader for term 3 from offset 946 {}",
+          "11:08:10.110 heartwood-2 node 3: __consumer_offsets-5: leader for term 3 from offset 0 {}",
+          "11:08:10.196 heartwood-1 node 2: hw-rolling-2: leader for term 2 from offset 946 {}",
+          "11:08:10.208 heartwood-1 node 2: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:08:10.271 heartwood-1 node 2: __consumer_offsets-4: leader for term 3 from offset 16 {}",
+          "11:08:10.286 heartwood-2 node 3: __consumer_offsets-2: leader for term 4 from offset 0 {}",
+          "11:08:10.363 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"VYAPxa1ASu-kCvuVBr21JA\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":16}",
+          "11:08:10.368 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.51:9192\",\"local\":\"10.244.0.53:55136\",\"failed_dials\":0}",
+          "11:08:10.370 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.52:9192\",\"local\":\"10.244.0.53:33578\",\"failed_dials\":0}",
+          "11:08:10.463 heartwood-2 node 3: hw-rolling-0: leader for term 3 from offset 818 {}",
+          "11:08:10.568 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.53:9192\",\"local\":\"10.244.0.52:50164\",\"failed_dials\":8}",
+          "11:08:10.568 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.53:9192\",\"local\":\"10.244.0.51:33220\",\"failed_dials\":8}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      },
+      {
+        "rep": 5,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 5143,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 2507,
+        "acks_per_10s": [
+          998,
+          1000,
+          481,
+          1497,
+          999,
+          168
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:09:20.079 rollout restart",
+          "11:09:20.369 waiting for statefulset rolling update to complete 0 pods at revision heartwood-869667454b...",
+          "11:09:20.545 Waiting for 1 pods to be ready...",
+          "11:09:21.048 Waiting for 1 pods to be ready...",
+          "11:09:21.090 Waiting for 1 pods to be ready...",
+          "11:09:24.021 waiting for statefulset rolling update to complete 1 pods at revision heartwood-869667454b...",
+          "11:09:24.264 Waiting for 1 pods to be ready...",
+          "11:09:24.980 Waiting for 1 pods to be ready...",
+          "11:09:25.021 Waiting for 1 pods to be ready...",
+          "11:09:28.000 waiting for statefulset rolling update to complete 2 pods at revision heartwood-869667454b...",
+          "11:09:28.189 Waiting for 1 pods to be ready...",
+          "11:09:29.011 Waiting for 1 pods to be ready...",
+          "11:09:29.029 Waiting for 1 pods to be ready...",
+          "11:09:31.970 statefulset rolling update complete 3 pods at revision heartwood-869667454b..."
+        ],
+        "seconds_between_replacements": [
+          3.9,
+          4.0,
+          4.0
+        ],
+        "gap": {
+          "from": "11:09:28.000",
+          "to": "11:09:30.508"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.60",
+          "heartwood-0 10.244.0.66",
+          "heartwood-1 10.244.0.62",
+          "heartwood-1 10.244.0.65",
+          "heartwood-2 10.244.0.61",
+          "heartwood-2 10.244.0.64"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:09:23.049",
+              "11:09:27.203",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:09:28.235",
+              "11:09:29.258",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:09:30.277",
+              "11:09:32.327",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:09:23.049",
+              "11:09:23.049",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:09:24.102",
+              "11:09:24.102",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp 10.244.0.62:9644: connect: connection refused"
+            ],
+            [
+              "11:09:25.129",
+              "11:09:25.129",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:09:26.185",
+              "11:09:32.327",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:09:23.049",
+              "11:09:32.327",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:09:23.049",
+              "11:09:27.203",
+              "dns 10.244.0.60 / pod 10.244.0.60"
+            ],
+            [
+              "11:09:28.235",
+              "11:09:29.258",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.60"
+            ],
+            [
+              "11:09:30.277",
+              "11:09:32.327",
+              "dns 10.244.0.66 / pod 10.244.0.66"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:09:23.049",
+              "11:09:24.102",
+              "dns 10.244.0.62 / pod 10.244.0.62"
+            ],
+            [
+              "11:09:25.129",
+              "11:09:25.129",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.62"
+            ],
+            [
+              "11:09:26.185",
+              "11:09:32.327",
+              "dns 10.244.0.65 / pod 10.244.0.65"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:09:23.049",
+              "11:09:32.327",
+              "dns 10.244.0.64 / pod 10.244.0.64"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:09:20.228 heartwood-0 node 1: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.61:9192\",\"local\":\"10.244.0.60:43366\",\"error\":\"the peer closed the link\",\"up_ms\":30657,\"bytes_written\":319373,\"ms_since_last_good_write\":7}",
+          "11:09:20.229 heartwood-1 node 2: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.61:9192\",\"local\":\"10.244.0.62:54266\",\"error\":\"the peer closed the link\",\"up_ms\":29881,\"bytes_written\":313010,\"ms_since_last_good_write\":5}",
+          "11:09:20.428 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.61:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:09:20.432 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.61:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:09:21.421 heartwood-0 node 1: hw-rolling-1: leader for term 2 from offset 702 {}",
+          "11:09:21.614 heartwood-0 node 1: __consumer_offsets-4: leader for term 2 from offset 13 {}",
+          "11:09:21.677 heartwood-1 node 2: __consumer_offsets-7: leader for term 2 from offset 0 {}",
+          "11:09:21.918 heartwood-1 node 2: __consumer_offsets-1: leader for term 2 from offset 0 {}",
+          "11:09:22.072 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"wJQX3ZEaSOegSfJmzLF_Bg\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":14}",
+          "11:09:22.076 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.62:9192\",\"local\":\"10.244.0.64:35594\",\"failed_dials\":0}",
+          "11:09:22.085 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.60:9192\",\"local\":\"10.244.0.64:55662\",\"failed_dials\":0}",
+          "11:09:22.185 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.64:9192\",\"local\":\"10.244.0.62:45640\",\"failed_dials\":8}",
+          "11:09:22.191 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.64:9192\",\"local\":\"10.244.0.60:55880\",\"failed_dials\":8}",
+          "11:09:24.003 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.62:9192\",\"local\":\"10.244.0.60:35050\",\"error\":\"the peer closed the link\",\"up_ms\":33615,\"bytes_written\":378577,\"ms_since_last_good_write\":2}",
+          "11:09:24.005 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.62:9192\",\"local\":\"10.244.0.64:35594\",\"error\":\"the peer closed the link\",\"up_ms\":1928,\"bytes_written\":11067,\"ms_since_last_good_write\":11}",
+          "11:09:24.206 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.62:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:09:24.209 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.62:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:09:25.015 heartwood-2 node 3: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:09:25.190 heartwood-2 node 3: __consumer_offsets-1: leader for term 3 from offset 0 {}",
+          "11:09:25.287 heartwood-0 node 1: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:09:25.538 heartwood-0 node 1: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:09:25.560 heartwood-0 node 1: __consumer_offsets-7: leader for term 3 from offset 0 {}",
+          "11:09:25.640 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"wJQX3ZEaSOegSfJmzLF_Bg\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":28}",
+          "11:09:25.645 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.64:9192\",\"local\":\"10.244.0.65:35944\",\"failed_dials\":0}",
+          "11:09:25.646 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.60:9192\",\"local\":\"10.244.0.65:45984\",\"failed_dials\":0}",
+          "11:09:25.695 heartwood-0 node 1: hw-rolling-0: leader for term 2 from offset 823 {}",
+          "11:09:25.709 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.65:9192\",\"local\":\"10.244.0.60:34128\",\"failed_dials\":7}",
+          "11:09:25.717 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.65:9192\",\"local\":\"10.244.0.64:42820\",\"failed_dials\":7}",
+          "11:09:27.982 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.60:9192\",\"local\":\"10.244.0.65:45984\",\"error\":\"the peer closed the link\",\"up_ms\":2336,\"bytes_written\":18469,\"ms_since_last_good_write\":24}",
+          "11:09:27.986 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.60:9192\",\"local\":\"10.244.0.64:55662\",\"error\":\"the peer closed the link\",\"up_ms\":5901,\"bytes_written\":43634,\"ms_since_last_good_write\":31}",
+          "11:09:28.221 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:09:28.222 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:09:28.969 heartwood-2 node 3: metadata: leader for term 2 from offset 4 {}",
+          "11:09:28.970 heartwood-1 node 2: __consumer_offsets-3: leader for term 3 from offset 0 {}",
+          "11:09:28.998 heartwood-2 node 3: __consumer_offsets-7: leader for term 4 from offset 0 {}",
+          "11:09:29.056 heartwood-1 node 2: hw-rolling-0: leader for term 3 from offset 823 {}",
+          "11:09:29.068 heartwood-1 node 2: hw-rolling-2: leader for term 2 from offset 954 {}",
+          "11:09:29.147 heartwood-1 node 2: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:09:29.153 heartwood-2 node 3: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:09:29.272 heartwood-1 node 2: __consumer_offsets-6: leader for term 3 from offset 0 {}",
+          "11:09:29.415 heartwood-2 node 3: __consumer_offsets-4: leader for term 3 from offset 16 {}",
+          "11:09:29.670 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"wJQX3ZEaSOegSfJmzLF_Bg\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":14}",
+          "11:09:29.672 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.65:9192\",\"local\":\"10.244.0.66:35476\",\"failed_dials\":0}",
+          "11:09:29.676 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.64:9192\",\"local\":\"10.244.0.66:56368\",\"failed_dials\":0}",
+          "11:09:29.703 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.66:9192\",\"local\":\"10.244.0.64:51170\",\"failed_dials\":7}",
+          "11:09:29.726 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.66:9192\",\"local\":\"10.244.0.65:33724\",\"failed_dials\":7}",
+          "11:09:29.773 heartwood-2 node 3: hw-rolling-1: leader for term 3 from offset 702 {}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      },
+      {
+        "rep": 6,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 5131,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 2051,
+        "acks_per_10s": [
+          998,
+          1000,
+          735,
+          1255,
+          1001,
+          142
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:10:39.399 rollout restart",
+          "11:10:39.653 waiting for statefulset rolling update to complete 0 pods at revision heartwood-f69cc46db...",
+          "11:10:39.845 Waiting for 1 pods to be ready...",
+          "11:10:40.275 Waiting for 1 pods to be ready...",
+          "11:10:40.305 Waiting for 1 pods to be ready...",
+          "11:10:43.285 waiting for statefulset rolling update to complete 1 pods at revision heartwood-f69cc46db...",
+          "11:10:43.492 Waiting for 1 pods to be ready...",
+          "11:10:44.313 Waiting for 1 pods to be ready...",
+          "11:10:44.337 Waiting for 1 pods to be ready...",
+          "11:10:47.291 waiting for statefulset rolling update to complete 2 pods at revision heartwood-f69cc46db...",
+          "11:10:47.491 Waiting for 1 pods to be ready...",
+          "11:10:48.305 Waiting for 1 pods to be ready...",
+          "11:10:48.333 Waiting for 1 pods to be ready...",
+          "11:10:51.247 statefulset rolling update complete 3 pods at revision heartwood-f69cc46db..."
+        ],
+        "seconds_between_replacements": [
+          3.9,
+          4.0,
+          4.0
+        ],
+        "gap": {
+          "from": "11:10:47.267",
+          "to": "11:10:49.319"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.74",
+          "heartwood-0 10.244.0.79",
+          "heartwood-1 10.244.0.75",
+          "heartwood-1 10.244.0.78",
+          "heartwood-2 10.244.0.73",
+          "heartwood-2 10.244.0.77"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:10:43.186",
+              "11:10:46.314",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:10:47.365",
+              "11:10:47.365",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp 10.244.0.74:9644: connect: connection refused"
+            ],
+            [
+              "11:10:48.379",
+              "11:10:48.379",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:10:49.398",
+              "11:10:50.419",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:10:43.186",
+              "11:10:43.186",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:10:44.271",
+              "11:10:44.271",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:10:45.295",
+              "11:10:50.419",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:10:43.186",
+              "11:10:50.419",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:10:43.186",
+              "11:10:47.365",
+              "dns 10.244.0.74 / pod 10.244.0.74"
+            ],
+            [
+              "11:10:48.379",
+              "11:10:48.379",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.74"
+            ],
+            [
+              "11:10:49.398",
+              "11:10:50.419",
+              "dns 10.244.0.79 / pod 10.244.0.79"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:10:43.186",
+              "11:10:43.186",
+              "dns 10.244.0.75 / pod 10.244.0.75"
+            ],
+            [
+              "11:10:44.271",
+              "11:10:44.271",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.75"
+            ],
+            [
+              "11:10:45.295",
+              "11:10:50.419",
+              "dns 10.244.0.78 / pod 10.244.0.78"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:10:43.186",
+              "11:10:50.419",
+              "dns 10.244.0.77 / pod 10.244.0.77"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:10:39.543 heartwood-1 node 2: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.73:9192\",\"local\":\"10.244.0.75:58836\",\"error\":\"write tcp 10.244.0.75:58836->10.244.0.73:9192: write: connection reset by peer\",\"up_ms\":29961,\"bytes_written\":226674,\"ms_since_last_good_write\":3}",
+          "11:10:39.549 heartwood-0 node 1: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.73:9192\",\"local\":\"10.244.0.74:55450\",\"error\":\"the peer closed the link\",\"up_ms\":30131,\"bytes_written\":418906,\"ms_since_last_good_write\":60}",
+          "11:10:39.752 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.73:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:10:39.755 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.73:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:10:40.555 heartwood-1 node 2: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:10:40.929 heartwood-0 node 1: metadata: leader for term 2 from offset 4 {}",
+          "11:10:40.943 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"UP3oJ7k5SL6ExyYm0XFWJg\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":22}",
+          "11:10:40.953 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.74:9192\",\"local\":\"10.244.0.77:53020\",\"failed_dials\":0}",
+          "11:10:40.958 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.75:9192\",\"local\":\"10.244.0.77:43038\",\"failed_dials\":0}",
+          "11:10:40.962 heartwood-0 node 1: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:10:41.080 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.77:9192\",\"local\":\"10.244.0.74:48308\",\"failed_dials\":6}",
+          "11:10:41.084 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.77:9192\",\"local\":\"10.244.0.75:41582\",\"failed_dials\":6}",
+          "11:10:43.245 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.75:9192\",\"local\":\"10.244.0.74:53396\",\"error\":\"the peer closed the link\",\"up_ms\":33615,\"bytes_written\":566170,\"ms_since_last_good_write\":7}",
+          "11:10:43.248 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.75:9192\",\"local\":\"10.244.0.77:43038\",\"error\":\"the peer closed the link\",\"up_ms\":2288,\"bytes_written\":10710,\"ms_since_last_good_write\":17}",
+          "11:10:44.204 heartwood-0 node 1: __consumer_offsets-0: leader for term 3 from offset 0 {}",
+          "11:10:44.234 heartwood-2 node 3: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:10:44.448 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.75:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:10:44.454 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.75:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:10:44.697 heartwood-0 node 1: hw-rolling-1: leader for term 2 from offset 822 {}",
+          "11:10:44.708 heartwood-2 node 3: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:10:44.941 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"UP3oJ7k5SL6ExyYm0XFWJg\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":30}",
+          "11:10:44.944 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.74:9192\",\"local\":\"10.244.0.78:40984\",\"failed_dials\":0}",
+          "11:10:44.946 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.77:9192\",\"local\":\"10.244.0.78:37126\",\"failed_dials\":0}",
+          "11:10:45.072 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.78:9192\",\"local\":\"10.244.0.74:50360\",\"failed_dials\":3}",
+          "11:10:45.078 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.78:9192\",\"local\":\"10.244.0.77:44308\",\"failed_dials\":3}",
+          "11:10:47.269 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.74:9192\",\"local\":\"10.244.0.78:40984\",\"error\":\"read tcp 10.244.0.78:40984->10.244.0.74:9192: read: connection reset by peer\",\"up_ms\":2324,\"bytes_written\":24429,\"ms_since_last_good_write\":0}",
+          "11:10:47.270 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.74:9192\",\"local\":\"10.244.0.77:53020\",\"error\":\"read tcp 10.244.0.77:53020->10.244.0.74:9192: read: connection reset by peer\",\"up_ms\":6315,\"bytes_written\":67978,\"ms_since_last_good_write\":0}",
+          "11:10:48.226 heartwood-1 node 2: __consumer_offsets-1: leader for term 2 from offset 0 {}",
+          "11:10:48.302 heartwood-1 node 2: hw-rolling-2: leader for term 2 from offset 955 {}",
+          "11:10:48.329 heartwood-1 node 2: hw-rolling-1: leader for term 3 from offset 822 {}",
+          "11:10:48.469 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp 10.244.0.74:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:10:48.471 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp 10.244.0.74:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:10:48.717 heartwood-2 node 3: __consumer_offsets-3: leader for term 3 from offset 0 {}",
+          "11:10:48.798 heartwood-1 node 2: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:10:48.814 heartwood-1 node 2: __consumer_offsets-0: leader for term 4 from offset 0 {}",
+          "11:10:48.861 heartwood-2 node 3: __consumer_offsets-4: leader for term 2 from offset 16 {}",
+          "11:10:48.901 heartwood-1 node 2: metadata: leader for term 3 from offset 4 {}",
+          "11:10:48.953 heartwood-1 node 2: hw-rolling-0: leader for term 2 from offset 956 {}",
+          "11:10:48.959 heartwood-1 node 2: __consumer_offsets-7: leader for term 2 from offset 0 {}",
+          "11:10:49.008 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"UP3oJ7k5SL6ExyYm0XFWJg\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":20}",
+          "11:10:49.013 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.77:9192\",\"local\":\"10.244.0.79:51088\",\"failed_dials\":0}",
+          "11:10:49.014 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.78:9192\",\"local\":\"10.244.0.79:60194\",\"failed_dials\":0}",
+          "11:10:49.110 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.79:9192\",\"local\":\"10.244.0.78:42720\",\"failed_dials\":3}",
+          "11:10:49.112 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.79:9192\",\"local\":\"10.244.0.77:45356\",\"failed_dials\":3}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      },
+      {
+        "rep": 7,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 5127,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 2766,
+        "acks_per_10s": [
+          998,
+          1000,
+          854,
+          1132,
+          1000,
+          143
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:11:57.829 rollout restart",
+          "11:11:58.226 waiting for statefulset rolling update to complete 0 pods at revision heartwood-77dbd44855...",
+          "11:11:58.322 Waiting for 1 pods to be ready...",
+          "11:11:58.571 Waiting for 1 pods to be ready...",
+          "11:11:58.617 Waiting for 1 pods to be ready...",
+          "11:12:01.541 waiting for statefulset rolling update to complete 1 pods at revision heartwood-77dbd44855...",
+          "11:12:01.777 Waiting for 1 pods to be ready...",
+          "11:12:02.585 Waiting for 1 pods to be ready...",
+          "11:12:02.603 Waiting for 1 pods to be ready...",
+          "11:12:05.576 waiting for statefulset rolling update to complete 2 pods at revision heartwood-77dbd44855...",
+          "11:12:05.770 Waiting for 1 pods to be ready...",
+          "11:12:06.600 Waiting for 1 pods to be ready...",
+          "11:12:06.616 Waiting for 1 pods to be ready...",
+          "11:12:09.552 statefulset rolling update complete 3 pods at revision heartwood-77dbd44855..."
+        ],
+        "seconds_between_replacements": [
+          3.7,
+          4.0,
+          4.0
+        ],
+        "gap": {
+          "from": "11:12:05.569",
+          "to": "11:12:08.335"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.88",
+          "heartwood-0 10.244.0.92",
+          "heartwood-1 10.244.0.87",
+          "heartwood-1 10.244.0.91",
+          "heartwood-2 10.244.0.86",
+          "heartwood-2 10.244.0.90"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:12:01.608",
+              "11:12:04.685",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:12:05.707",
+              "11:12:05.707",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp 10.244.0.88:9644: connect: connection refused"
+            ],
+            [
+              "11:12:06.738",
+              "11:12:06.738",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:12:07.762",
+              "11:12:09.815",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:12:01.608",
+              "11:12:01.608",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp 10.244.0.87:9644: connect: connection refused"
+            ],
+            [
+              "11:12:02.626",
+              "11:12:02.626",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:12:03.649",
+              "11:12:09.815",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:12:01.608",
+              "11:12:09.815",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:12:01.608",
+              "11:12:05.707",
+              "dns 10.244.0.88 / pod 10.244.0.88"
+            ],
+            [
+              "11:12:06.738",
+              "11:12:06.738",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.88"
+            ],
+            [
+              "11:12:07.762",
+              "11:12:09.815",
+              "dns 10.244.0.92 / pod 10.244.0.92"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:12:01.608",
+              "11:12:01.608",
+              "dns 10.244.0.87 / pod 10.244.0.87"
+            ],
+            [
+              "11:12:02.626",
+              "11:12:02.626",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.87"
+            ],
+            [
+              "11:12:03.649",
+              "11:12:09.815",
+              "dns 10.244.0.91 / pod 10.244.0.91"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:12:01.608",
+              "11:12:09.815",
+              "dns 10.244.0.90 / pod 10.244.0.90"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:11:57.968 heartwood-0 node 1: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.86:9192\",\"local\":\"10.244.0.88:43304\",\"error\":\"the peer closed the link\",\"up_ms\":29339,\"bytes_written\":322001,\"ms_since_last_good_write\":33}",
+          "11:11:57.970 heartwood-1 node 2: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.86:9192\",\"local\":\"10.244.0.87:33120\",\"error\":\"the peer closed the link\",\"up_ms\":29999,\"bytes_written\":313018,\"ms_since_last_good_write\":28}",
+          "11:11:58.179 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.86:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:11:58.182 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.86:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:11:58.952 heartwood-0 node 1: hw-rolling-2: leader for term 2 from offset 700 {}",
+          "11:11:59.043 heartwood-0 node 1: __consumer_offsets-4: leader for term 2 from offset 13 {}",
+          "11:11:59.045 heartwood-0 node 1: __consumer_offsets-7: leader for term 2 from offset 0 {}",
+          "11:11:59.178 heartwood-1 node 2: __consumer_offsets-1: leader for term 2 from offset 0 {}",
+          "11:11:59.188 heartwood-1 node 2: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:11:59.278 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"S7F2baSzTCW-oTrkH-TrqA\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":36}",
+          "11:11:59.279 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.88:9192\",\"local\":\"10.244.0.90:39536\",\"failed_dials\":0}",
+          "11:11:59.281 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.87:9192\",\"local\":\"10.244.0.90:44630\",\"failed_dials\":0}",
+          "11:11:59.423 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.90:9192\",\"local\":\"10.244.0.88:55556\",\"failed_dials\":6}",
+          "11:11:59.457 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.90:9192\",\"local\":\"10.244.0.87:33924\",\"failed_dials\":6}",
+          "11:12:01.541 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.87:9192\",\"local\":\"10.244.0.90:44630\",\"error\":\"the peer closed the link\",\"up_ms\":2261,\"bytes_written\":11271,\"ms_since_last_good_write\":54}",
+          "11:12:01.552 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.87:9192\",\"local\":\"10.244.0.88:55618\",\"error\":\"the peer closed the link\",\"up_ms\":32923,\"bytes_written\":361571,\"ms_since_last_good_write\":44}",
+          "11:12:02.495 heartwood-0 node 1: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:12:02.728 heartwood-0 node 1: hw-rolling-1: leader for term 2 from offset 817 {}",
+          "11:12:02.745 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.87:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:12:02.756 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp 10.244.0.87:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:12:02.772 heartwood-0 node 1: __consumer_offsets-1: leader for term 3 from offset 0 {}",
+          "11:12:02.926 heartwood-0 node 1: metadata: leader for term 2 from offset 4 {}",
+          "11:12:02.952 heartwood-2 node 3: __consumer_offsets-6: leader for term 3 from offset 0 {}",
+          "11:12:03.227 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"S7F2baSzTCW-oTrkH-TrqA\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":20}",
+          "11:12:03.231 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.88:9192\",\"local\":\"10.244.0.91:41774\",\"failed_dials\":0}",
+          "11:12:03.241 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.90:9192\",\"local\":\"10.244.0.91:54932\",\"failed_dials\":0}",
+          "11:12:03.373 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.91:9192\",\"local\":\"10.244.0.90:56202\",\"failed_dials\":3}",
+          "11:12:03.378 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.91:9192\",\"local\":\"10.244.0.88:37978\",\"failed_dials\":3}",
+          "11:12:05.554 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.88:9192\",\"local\":\"10.244.0.91:41774\",\"error\":\"the peer closed the link\",\"up_ms\":2324,\"bytes_written\":31518,\"ms_since_last_good_write\":25}",
+          "11:12:05.556 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.88:9192\",\"local\":\"10.244.0.90:39536\",\"error\":\"the peer closed the link\",\"up_ms\":6275,\"bytes_written\":60926,\"ms_since_last_good_write\":25}",
+          "11:12:06.572 heartwood-1 node 2: hw-rolling-0: leader for term 2 from offset 951 {}",
+          "11:12:06.635 heartwood-1 node 2: hw-rolling-1: leader for term 3 from offset 951 {}",
+          "11:12:06.724 heartwood-2 node 3: __consumer_offsets-4: leader for term 3 from offset 13 {}",
+          "11:12:06.735 heartwood-1 node 2: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:12:06.756 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp 10.244.0.88:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:12:06.757 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp 10.244.0.88:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:12:06.801 heartwood-1 node 2: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:12:06.824 heartwood-1 node 2: metadata: leader for term 3 from offset 4 {}",
+          "11:12:06.911 heartwood-1 node 2: hw-rolling-2: leader for term 3 from offset 950 {}",
+          "11:12:06.923 heartwood-1 node 2: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:12:06.977 heartwood-2 node 3: __consumer_offsets-1: leader for term 4 from offset 0 {}",
+          "11:12:07.180 heartwood-1 node 2: __consumer_offsets-0: leader for term 3 from offset 0 {}",
+          "11:12:07.323 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"S7F2baSzTCW-oTrkH-TrqA\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":15}",
+          "11:12:07.328 heartwood-1 node 2: __consumer_offsets-7: leader for term 3 from offset 0 {}",
+          "11:12:07.330 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.91:9192\",\"local\":\"10.244.0.92:39046\",\"failed_dials\":0}",
+          "11:12:07.331 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.90:9192\",\"local\":\"10.244.0.92:38352\",\"failed_dials\":0}",
+          "11:12:07.422 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.92:9192\",\"local\":\"10.244.0.91:34078\",\"failed_dials\":3}",
+          "11:12:07.423 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.92:9192\",\"local\":\"10.244.0.90:47844\",\"failed_dials\":3}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      },
+      {
+        "rep": 8,
+        "client_status": "pass",
+        "client_detail": "",
+        "records_acknowledged": 5161,
+        "acknowledged_records_lost": 0,
+        "duplicates": 0,
+        "longest_gap_ms": 2607,
+        "acks_per_10s": [
+          997,
+          1000,
+          481,
+          1506,
+          999,
+          178
+        ],
+        "stalled": false,
+        "stale_links": [],
+        "rollout": [
+          "11:13:17.041 rollout restart",
+          "11:13:17.338 waiting for statefulset rolling update to complete 0 pods at revision heartwood-74cb446b8f...",
+          "11:13:17.492 Waiting for 1 pods to be ready...",
+          "11:13:17.877 Waiting for 1 pods to be ready...",
+          "11:13:17.900 Waiting for 1 pods to be ready...",
+          "11:13:20.873 waiting for statefulset rolling update to complete 1 pods at revision heartwood-74cb446b8f...",
+          "11:13:21.100 Waiting for 1 pods to be ready...",
+          "11:13:21.879 Waiting for 1 pods to be ready...",
+          "11:13:21.903 Waiting for 1 pods to be ready...",
+          "11:13:24.882 waiting for statefulset rolling update to complete 2 pods at revision heartwood-74cb446b8f...",
+          "11:13:25.094 Waiting for 1 pods to be ready...",
+          "11:13:25.926 Waiting for 1 pods to be ready...",
+          "11:13:25.965 Waiting for 1 pods to be ready...",
+          "11:13:28.857 statefulset rolling update complete 3 pods at revision heartwood-74cb446b8f..."
+        ],
+        "seconds_between_replacements": [
+          3.8,
+          4.0,
+          4.0
+        ],
+        "gap": {
+          "from": "11:13:24.874",
+          "to": "11:13:27.482"
+        },
+        "replacements_in_gap": 1,
+        "pod_ips": [
+          "heartwood-0 10.244.0.105",
+          "heartwood-0 10.244.0.99",
+          "heartwood-1 10.244.0.100",
+          "heartwood-1 10.244.0.104",
+          "heartwood-2 10.244.0.101",
+          "heartwood-2 10.244.0.103"
+        ],
+        "readyz_in_gap": {
+          "heartwood-0": [
+            [
+              "11:13:20.923",
+              "11:13:24.099",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:13:25.228",
+              "11:13:26.312",
+              "not ready: metrics: Get \"http://heartwood-0.heartwood:9644/metrics\": dial tcp: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:13:27.330",
+              "11:13:29.372",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:13:20.923",
+              "11:13:20.923",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ],
+            [
+              "11:13:21.986",
+              "11:13:21.986",
+              "not ready: metrics: Get \"http://heartwood-1.heartwood:9644/metrics\": dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host"
+            ],
+            [
+              "11:13:23.082",
+              "11:13:29.372",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:13:20.923",
+              "11:13:29.372",
+              "ready: ready: 12 Raft groups, each with a leader"
+            ]
+          ]
+        },
+        "dns_in_gap": {
+          "heartwood-0": [
+            [
+              "11:13:20.923",
+              "11:13:24.099",
+              "dns 10.244.0.99 / pod 10.244.0.99"
+            ],
+            [
+              "11:13:25.228",
+              "11:13:26.312",
+              "dns error: lookup heartwood-0.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.99"
+            ],
+            [
+              "11:13:27.330",
+              "11:13:29.372",
+              "dns 10.244.0.105 / pod 10.244.0.105"
+            ]
+          ],
+          "heartwood-1": [
+            [
+              "11:13:20.923",
+              "11:13:20.923",
+              "dns 10.244.0.100 / pod 10.244.0.100"
+            ],
+            [
+              "11:13:21.986",
+              "11:13:21.986",
+              "dns error: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host / pod 10.244.0.100"
+            ],
+            [
+              "11:13:23.082",
+              "11:13:29.372",
+              "dns 10.244.0.104 / pod 10.244.0.104"
+            ]
+          ],
+          "heartwood-2": [
+            [
+              "11:13:20.923",
+              "11:13:29.372",
+              "dns 10.244.0.103 / pod 10.244.0.103"
+            ]
+          ]
+        },
+        "broker_events_around_gap": [
+          "11:13:17.197 heartwood-0 node 1: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.101:9192\",\"local\":\"10.244.0.99:56376\",\"error\":\"the peer closed the link\",\"up_ms\":29927,\"bytes_written\":311460,\"ms_since_last_good_write\":5}",
+          "11:13:17.202 heartwood-1 node 2: peer link down {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.101:9192\",\"local\":\"10.244.0.100:46632\",\"error\":\"the peer closed the link\",\"up_ms\":29863,\"bytes_written\":332986,\"ms_since_last_good_write\":6}",
+          "11:13:17.402 heartwood-0 node 1: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.101:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:13:17.405 heartwood-1 node 2: peer dial failed {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"error\":\"dial tcp 10.244.0.101:9192: connect: connection refused\",\"failed_dials\":0}",
+          "11:13:18.208 heartwood-1 node 2: __consumer_offsets-1: leader for term 2 from offset 0 {}",
+          "11:13:18.363 heartwood-0 node 1: __consumer_offsets-4: leader for term 2 from offset 13 {}",
+          "11:13:18.392 heartwood-1 node 2: hw-rolling-1: leader for term 2 from offset 701 {}",
+          "11:13:18.410 heartwood-1 node 2: __consumer_offsets-7: leader for term 2 from offset 0 {}",
+          "11:13:18.548 heartwood-0 node 1: __consumer_offsets-5: leader for term 2 from offset 0 {}",
+          "11:13:18.553 heartwood-2 node 3: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"ceqxHPIVTV-9utYkXBrmGw\",\"node_id\":3,\"nodes\":3,\"recovery_ms\":34}",
+          "11:13:18.555 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.99:9192\",\"local\":\"10.244.0.103:35344\",\"failed_dials\":0}",
+          "11:13:18.559 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.100:9192\",\"local\":\"10.244.0.103:33472\",\"failed_dials\":0}",
+          "11:13:18.683 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.103:9192\",\"local\":\"10.244.0.100:55290\",\"failed_dials\":6}",
+          "11:13:18.687 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.103:9192\",\"local\":\"10.244.0.99:59508\",\"failed_dials\":6}",
+          "11:13:18.851 heartwood-0 node 1: __consumer_offsets-2: leader for term 2 from offset 0 {}",
+          "11:13:20.903 heartwood-2 node 3: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.100:9192\",\"local\":\"10.244.0.103:33472\",\"error\":\"the peer closed the link\",\"up_ms\":2343,\"bytes_written\":14586,\"ms_since_last_good_write\":7}",
+          "11:13:20.912 heartwood-0 node 1: peer link down {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.100:9192\",\"local\":\"10.244.0.99:41384\",\"error\":\"read tcp 10.244.0.99:41384->10.244.0.100:9192: read: connection reset by peer\",\"up_ms\":34467,\"bytes_written\":348308,\"ms_since_last_good_write\":11}",
+          "11:13:21.154 heartwood-2 node 3: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:13:21.154 heartwood-0 node 1: peer dial failed {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"error\":\"dial tcp: lookup heartwood-1.heartwood on 10.96.0.10:53: no such host\",\"failed_dials\":0}",
+          "11:13:22.095 heartwood-2 node 3: __consumer_offsets-3: leader for term 2 from offset 0 {}",
+          "11:13:22.107 heartwood-2 node 3: hw-rolling-0: leader for term 2 from offset 823 {}",
+          "11:13:22.168 heartwood-2 node 3: hw-rolling-1: leader for term 3 from offset 701 {}",
+          "11:13:22.185 heartwood-0 node 1: __consumer_offsets-6: leader for term 2 from offset 0 {}",
+          "11:13:22.194 heartwood-2 node 3: __consumer_offsets-7: leader for term 3 from offset 0 {}",
+          "11:13:22.224 heartwood-0 node 1: __consumer_offsets-1: leader for term 3 from offset 0 {}",
+          "11:13:22.549 heartwood-1 node 2: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"ceqxHPIVTV-9utYkXBrmGw\",\"node_id\":2,\"nodes\":3,\"recovery_ms\":28}",
+          "11:13:22.562 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.99:9192\",\"local\":\"10.244.0.104:36498\",\"failed_dials\":0}",
+          "11:13:22.567 heartwood-1 node 2: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.103:9192\",\"local\":\"10.244.0.104:37692\",\"failed_dials\":0}",
+          "11:13:22.640 heartwood-2 node 3: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.104:9192\",\"local\":\"10.244.0.103:48602\",\"failed_dials\":7}",
+          "11:13:22.647 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.104:9192\",\"local\":\"10.244.0.99:43872\",\"failed_dials\":7}",
+          "11:13:22.653 heartwood-0 node 1: __consumer_offsets-0: leader for term 2 from offset 0 {}",
+          "11:13:24.875 heartwood-2 node 3: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.99:9192\",\"local\":\"10.244.0.103:35344\",\"error\":\"the peer closed the link\",\"up_ms\":6318,\"bytes_written\":45885,\"ms_since_last_good_write\":3}",
+          "11:13:24.875 heartwood-1 node 2: peer link down {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.99:9192\",\"local\":\"10.244.0.104:36498\",\"error\":\"the peer closed the link\",\"up_ms\":2310,\"bytes_written\":15874,\"ms_since_last_good_write\":3}",
+          "11:13:25.911 heartwood-2 node 3: __consumer_offsets-0: leader for term 3 from offset 0 {}",
+          "11:13:26.075 heartwood-1 node 2: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp 10.244.0.99:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:13:26.077 heartwood-2 node 3: peer dial failed {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"error\":\"dial tcp 10.244.0.99:9192: i/o timeout\",\"failed_dials\":0}",
+          "11:13:26.141 heartwood-2 node 3: __consumer_offsets-4: leader for term 3 from offset 16 {}",
+          "11:13:26.282 heartwood-1 node 2: __consumer_offsets-6: leader for term 3 from offset 0 {}",
+          "11:13:26.337 heartwood-1 node 2: __consumer_offsets-1: leader for term 4 from offset 0 {}",
+          "11:13:26.337 heartwood-1 node 2: metadata: leader for term 2 from offset 4 {}",
+          "11:13:26.460 heartwood-2 node 3: __consumer_offsets-5: leader for term 3 from offset 0 {}",
+          "11:13:26.520 heartwood-2 node 3: __consumer_offsets-2: leader for term 3 from offset 0 {}",
+          "11:13:26.623 heartwood-1 node 2: hw-rolling-2: leader for term 2 from offset 954 {}",
+          "11:13:26.673 heartwood-0 node 1: heartwood started {\"listen\":\"[::]:9092\",\"data\":\"/var/lib/heartwood\",\"cluster_id\":\"ceqxHPIVTV-9utYkXBrmGw\",\"node_id\":1,\"nodes\":3,\"recovery_ms\":26}",
+          "11:13:26.676 heartwood-0 node 1: peer link up {\"peer\":3,\"addr\":\"heartwood-2.heartwood:9192\",\"remote\":\"10.244.0.103:9192\",\"local\":\"10.244.0.105:45280\",\"failed_dials\":0}",
+          "11:13:26.678 heartwood-0 node 1: peer link up {\"peer\":2,\"addr\":\"heartwood-1.heartwood:9192\",\"remote\":\"10.244.0.104:9192\",\"local\":\"10.244.0.105:51732\",\"failed_dials\":0}",
+          "11:13:26.708 heartwood-1 node 2: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.105:9192\",\"local\":\"10.244.0.104:58942\",\"failed_dials\":3}",
+          "11:13:26.709 heartwood-2 node 3: peer link up {\"peer\":1,\"addr\":\"heartwood-0.heartwood:9192\",\"remote\":\"10.244.0.105:9192\",\"local\":\"10.244.0.103:37818\",\"failed_dials\":3}"
+        ],
+        "stale_peer_sockets_in_gap": {}
+      }
+    ]
+  }
+}
