@@ -217,6 +217,9 @@ func (s *Session) dispatch(op string, a args) (any, bool, error) {
 			a.Limit = 500
 		}
 		ev := w.Events(a.Since, a.Limit)
+		if ev == nil {
+			ev = []sim.TraceEvent{} // [] rather than null for the caller
+		}
 		next := a.Since
 		if len(ev) > 0 {
 			next = ev[len(ev)-1].Index
@@ -227,6 +230,9 @@ func (s *Session) dispatch(op string, a args) (any, bool, error) {
 			a.Limit = 500
 		}
 		ops := w.Ops(a.Since, a.Limit)
+		if ops == nil {
+			ops = []sim.Op{}
+		}
 		pending := []int{}
 		for _, o := range w.Ops(0, 1<<30) {
 			if o.Pending {
@@ -242,6 +248,9 @@ func (s *Session) dispatch(op string, a args) (any, bool, error) {
 		if err != nil {
 			return nil, false, err
 		}
+		if recs == nil {
+			recs = []sim.LogRecord{}
+		}
 		return map[string]any{"node": a.Node, "group": a.Group, "records": recs}, false, nil
 	case "verdict":
 		if a.Context <= 0 {
@@ -249,7 +258,11 @@ func (s *Session) dispatch(op string, a args) (any, bool, error) {
 		}
 		return s.verdict(a.Context), false, nil
 	case "inputs":
-		return map[string]any{"seed": strconv.FormatUint(s.seed, 10), "profile": s.profile.Name, "plant": s.plant, "inputs": s.inputs}, false, nil
+		inputs := s.inputs
+		if inputs == nil {
+			inputs = []Input{}
+		}
+		return map[string]any{"seed": strconv.FormatUint(s.seed, 10), "profile": s.profile.Name, "plant": s.plant, "inputs": inputs}, false, nil
 	}
 	return nil, false, fmt.Errorf("no call %q", op)
 }

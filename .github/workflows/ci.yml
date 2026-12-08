@@ -7,8 +7,9 @@ name: ci
 # runs one; "compose" runs three brokers with Docker Compose and a franz-go client
 # inside their network; "kubernetes" restarts a three-pod StatefulSet on kind under
 # an acks=all producer and checks no acknowledged record was lost; "quickstart" runs
-# the README's quickstart commands, extracted from the README itself. Each of these
-# uploads a JSON report.
+# the README's quickstart commands, extracted from the README itself. Gate G6:
+# "wasm" builds the simulator for the browser and replays the native runs under
+# Node. Each of these uploads a JSON report.
 #
 # A push that changes only docs/ is skipped. README.md is rendered from
 # docs/README.tmpl.md, so a README change always runs everything, the quickstart
@@ -159,6 +160,34 @@ jobs:
         with:
           name: reports
           path: reports/*.json
+
+  wasm:
+    # Gate G6: the simulator built for the browser replays the native runs under
+    # Node, call for call (also part of the fast suite); this job keeps the report.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Versions
+        run: |
+          go version
+          node --version
+      - name: Build for GOOS=js GOARCH=wasm and compare with the native simulator
+        run: scripts/wasm.sh -report "$GITHUB_WORKSPACE/reports/wasm-ci.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wasm-report
+          path: |
+            reports/wasm-ci.json
+            .data/runs/wasm/*.json
 
   image:
     runs-on: ubuntu-24.04

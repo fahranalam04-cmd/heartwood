@@ -46,4 +46,7 @@ if grep -q '^require' go.mod; then echo "go.mod has acquired a dependency"; exit
 echo "== tests"
 go test "$@" ./...
 (cd matrix && go build ./... && go test ./runner)
+
+echo "== the browser build of the simulator replays the native one (needs Node)"
+scripts/wasm.sh
 echo "fast suite passed"
