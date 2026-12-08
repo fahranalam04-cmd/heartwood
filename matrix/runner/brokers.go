@@ -15,14 +15,21 @@ import (
 )
 
 // Ports. Deliberately not Kafka's defaults: other work on the machine may be using them.
+// Every fixed port of the runner (here, cluster.go, bench.go) is below 32768, the
+// start of Linux's ephemeral range (32768-60999), and below Windows' (49152 up).
+// Inside that range an outgoing connection can be handed the port as its local
+// end, and then the broker cannot bind it. That is the likely (unconfirmed: its
+// logs were not kept) reason node 2 of the CI clusters kept failing to start when
+// its ports were 39302/39312 and 39402/39412: Linux gives connect() even ports
+// first, and node 2's were the only even ones. ports_test.go keeps the rule.
 const (
-	kafkaClientPort   = 39092 // EXTERNAL listener; advertised as the proxy, so clients always go through it
-	kafkaCtrlPort     = 39093
-	kafkaInternalPort = 39094
-	kafkaRefPort      = 39095 // REF listener: the runner's own reader/writer, kept out of the captures
-	proxyPort         = 39192
-	heartwoodPort     = 39292
-	heartwoodProxy    = 39193 // Heartwood advertises this; clients reach it through the proxy too
+	kafkaClientPort   = 29092 // EXTERNAL listener; advertised as the proxy, so clients always go through it
+	kafkaCtrlPort     = 29093
+	kafkaInternalPort = 29094
+	kafkaRefPort      = 29095 // REF listener: the runner's own reader/writer, kept out of the captures
+	proxyPort         = 29192
+	heartwoodPort     = 29292
+	heartwoodProxy    = 29193 // Heartwood advertises this; clients reach it through the proxy too
 )
 
 // broker is a running broker under test.

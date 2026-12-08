@@ -23,8 +23,8 @@ import (
 
 const (
 	clusterNodes     = 3
-	hwClusterPort    = 39301 // client ports 39301..39303, peer ports 39311..39313
-	kafkaClusterPort = 39401 // broker ports 39401..39403, controller ports 39411..39413
+	hwClusterPort    = 29301 // client ports 29301..29303, peer ports 29311..29313
+	kafkaClusterPort = 29401 // broker ports 29401..29403, controller ports 29411..29413
 )
 
 type clusterNode struct {

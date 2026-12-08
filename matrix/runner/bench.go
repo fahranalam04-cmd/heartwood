@@ -39,9 +39,9 @@ import (
 //   - nothing in either configuration deletes anything during a run.
 
 const (
-	benchKafkaPort     = 39601
-	benchKafkaCtrlPort = 39602
-	benchHeartwoodPort = 39611
+	benchKafkaPort     = 29601
+	benchKafkaCtrlPort = 29602
+	benchHeartwoodPort = 29611
 	benchRecordSize    = 1024
 )
 
