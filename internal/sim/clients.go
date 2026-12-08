@@ -54,6 +54,7 @@ type base struct {
 	wake   func()
 	// patience is how long this client waits for an answer; 0 means requestTimeoutMs.
 	patience int64
+	op       int // the operation awaited, as an index into World.ops plus one (tracing only)
 }
 
 func (c *base) idle() bool { return c.corr == 0 }
@@ -66,6 +67,9 @@ func (c *base) send(node int, key, version int16, body kmsg.Message, then func(k
 	w.nextCorr++
 	w.nextConn++
 	req := &core.Request{Conn: c.conn, Key: key, Version: version, CorrelationID: c.corr, ClientID: fmt.Sprintf("sim-%d", c.id), Body: body}
+	if w.tracing {
+		c.op = w.opBegin(c.id, key, node, body)
+	}
 	if !w.lose() {
 		w.after(w.netDelay(), &event{kind: evRequest, node: node, req: req, client: c.id, corr: c.corr})
 	} else {
@@ -92,6 +96,9 @@ func (c *base) response(corr int32, body kmsg.Message) {
 	}
 	c.corr = 0
 	c.token++ // cancels the timeout
+	if c.w.tracing {
+		c.w.opEnd(c.op, body)
+	}
 	then := c.onBody
 	c.onBody = nil
 	then(body)
@@ -105,6 +112,9 @@ func (c *base) timer(token int) {
 		// Timed out: the outcome is unknown and the connection is abandoned.
 		c.w.after(0, &event{kind: evConnClosed, node: c.node, conn: c.conn})
 		c.corr = 0
+		if c.w.tracing {
+			c.w.opEnd(c.op, nil)
+		}
 		then := c.onBody
 		c.onBody = nil
 		then(nil)

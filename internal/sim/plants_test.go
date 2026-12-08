@@ -14,21 +14,6 @@ import (
 	"github.com/fahranalam04-cmd/heartwood/internal/testreport"
 )
 
-// plants are the planted bugs of gate G3: test-only flags on the core, each of
-// which the checker must catch.
-var plants = []struct {
-	name, what string
-	set        func(*core.Config)
-}{
-	{"ack-before-quorum", "acks=all is answered when the batch is durable on the leader alone", func(c *core.Config) { c.TestPlantAckBeforeQuorum = true }},
-	{"ack-before-sync", "a follower acknowledges entries without syncing them", func(c *core.Config) { c.TestPlantAckBeforeSync = true }},
-	{"no-term-check", "a node accepts AppendEntries from a leader of an older term", func(c *core.Config) { c.TestPlantNoTermCheck = true }},
-	{"no-dedup", "a retried idempotent batch is appended again", func(c *core.Config) { c.TestPlantNoDedup = true }},
-	{"commit-old-term", "a leader counts a quorum's match as committed before its own marker is part of it", func(c *core.Config) { c.TestPlantCommitOldTerm = true }},
-	{"vote-any-log", "a vote is granted without comparing last positions", func(c *core.Config) { c.TestPlantVoteAnyLog = true }},
-	{"no-read-barrier", "OffsetFetch is answered without confirming the coordinator still leads", func(c *core.Config) { c.TestPlantNoReadBarrier = true }},
-}
-
 func envInt(name string, def int) int {
 	if v, err := strconv.Atoi(os.Getenv(name)); err == nil && v > 0 {
 		return v
@@ -162,8 +147,8 @@ func TestPlantedBugs(t *testing.T) {
 	seeds := envInt("HEARTWOOD_SIM_PLANT_SEEDS", 12)
 	only := os.Getenv("HEARTWOOD_SIM_PLANT")
 	var rows []map[string]any
-	for _, pl := range plants {
-		if only != "" && !strings.Contains(only, pl.name) {
+	for _, pl := range Plants {
+		if only != "" && !strings.Contains(only, pl.Name) {
 			continue
 		}
 		total, caughtAll := 0, 0
@@ -172,7 +157,7 @@ func TestPlantedBugs(t *testing.T) {
 			caught, stuck := 0, 0
 			by := map[string]int{}
 			example := ""
-			for _, r := range runMany(prof, 1, seeds, pl.set) {
+			for _, r := range runMany(prof, 1, seeds, pl.Set) {
 				real := 0
 				inv := invariantsOf(r.Violations)
 				for _, n := range inv {
@@ -196,15 +181,15 @@ func TestPlantedBugs(t *testing.T) {
 					stuck++
 				}
 			}
-			t.Logf("%-18s %-13s caught in %4d of %d seeds; by invariant %v; not converged without a violation: %d; %.160s", pl.name, prof.Name, caught, seeds, by, stuck, example)
+			t.Logf("%-18s %-13s caught in %4d of %d seeds; by invariant %v; not converged without a violation: %d; %.160s", pl.Name, prof.Name, caught, seeds, by, stuck, example)
 			perProfile = append(perProfile, map[string]any{"profile": prof.Name, "seeds": seeds, "seeds_where_an_invariant_fired": caught,
 				"seeds_by_invariant": by, "seeds_not_converged_without_a_violation": stuck, "example": example})
 			total += seeds
 			caughtAll += caught
 		}
-		rows = append(rows, map[string]any{"planted_bug": pl.name, "what": pl.what, "seeds": total, "seeds_where_an_invariant_fired": caughtAll, "by_profile": perProfile})
-		if seeds >= 12 && caughtAll == 0 && pl.name != "commit-old-term" && pl.name != "no-read-barrier" && pl.name != "no-term-check" {
-			t.Errorf("planted bug %s was never caught in %d runs", pl.name, total)
+		rows = append(rows, map[string]any{"planted_bug": pl.Name, "what": pl.What, "seeds": total, "seeds_where_an_invariant_fired": caughtAll, "by_profile": perProfile})
+		if seeds >= 12 && caughtAll == 0 && pl.Name != "commit-old-term" && pl.Name != "no-read-barrier" && pl.Name != "no-term-check" {
+			t.Errorf("planted bug %s was never caught in %d runs", pl.Name, total)
 		}
 	}
 	if only == "" {

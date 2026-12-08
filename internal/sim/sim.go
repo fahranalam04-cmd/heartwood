@@ -186,6 +186,13 @@ type World struct {
 	hist    history
 	logs    []string // diagnostics of the nodes, kept only when Debug is set
 	Debug   bool
+	// What an interactive session reads (trace.go); recorded only when tracing is
+	// on, and never an input to the run: switching it on changes no hash.
+	tracing  bool
+	trace    []TraceEvent
+	flags    []Flag
+	ops      []Op
+	finished bool
 }
 
 // debugf records a line in the run's log when Debug is set (reproducing a seed).
@@ -200,6 +207,9 @@ func (w *World) Logs() []string { return w.logs }
 
 func (w *World) violate(format string, args ...any) {
 	w.debugf("VIOLATION "+format, args...)
+	if w.tracing {
+		w.flag(fmt.Sprintf(format, args...))
+	}
 	if len(w.res.Violations) < 20 {
 		w.res.Violations = append(w.res.Violations, fmt.Sprintf(format, args...))
 	}
@@ -484,6 +494,9 @@ func (w *World) note(e *event) {
 	put(16, uint64(e.corr)<<32|uint64(uint32(e.client)))
 	w.hash.Write(b[:])
 	w.hash.Write(e.data)
+	if w.tracing {
+		w.traceEvent(e)
+	}
 }
 
 // step processes the next event. It returns false when the queue is empty.
@@ -554,6 +567,18 @@ func (w *World) handle(e *event) {
 func (w *World) RunToEnd() {
 	for w.now < w.prof.RunMs*ms && w.step() {
 	}
+	w.Finish()
+}
+
+// Finish ends the fault phase wherever it has got to: it heals the cluster, waits
+// for it to converge, reads everything back and judges the run. RunToEnd calls it
+// at the end of the profile's fault phase; an interactive session calls it when
+// its user asks for the verdict.
+func (w *World) Finish() {
+	if w.finished {
+		return
+	}
+	w.finished = true
 	// Heal: no more faults, every link restored, every node restarted, and the
 	// clients finish what they have in hand and start nothing new.
 	w.healing, w.quiet = true, true
@@ -754,17 +779,5 @@ func (w *World) fault(e *event) {
 // an arbitrary part of what was not.
 func (w *World) crash(i int) {
 	n := w.nodes[i]
-	w.res.Stats.Crashes++
-	// The node cannot be held to an acknowledgement it replaced by truncating: keep
-	// the lower of what it acknowledged and what it holds right now.
-	for _, g := range n.core.Groups() {
-		name := g.Name()
-		end, epoch := g.Log.LastPosition()
-		if a, ok := n.acked[name]; ok && (end < a.offset || (end == a.offset && epoch < a.epoch)) {
-			n.acked[name] = pos{end, epoch}
-		}
-	}
-	n.core.Abandon()
-	n.core, n.up, n.inbox = nil, false, nil
-	n.fs.Crash(w.rnd, w.prof.Torn)
+	w.crashWith(i, func() { n.fs.Crash(w.rnd, w.prof.Torn) })
 }
