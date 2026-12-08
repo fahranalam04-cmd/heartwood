@@ -1,9 +1,9 @@
 {
   "meta": {
     "command": "scripts/k8s-stall-report.sh 48017438462 before 99a2d9e",
-    "date": "2026-12-08T11:01:07Z",
-    "git_commit": "b1ebefc8290cfa199dc9fb4104b3acac858d1ea6",
-    "git_dirty": true,
+    "date": "2026-12-08T11:01:25Z",
+    "git_commit": "9c20a025cdb1ab061ba077c40496ba4a74393a50",
+    "git_dirty": false,
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
     "cpus": 16,
