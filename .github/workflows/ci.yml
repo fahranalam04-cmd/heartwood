@@ -1,13 +1,22 @@
 name: ci
 
-# Two jobs. "test" is the fast suite and runs on every push. "matrix" is gate G1:
-# every client cell against real Apache Kafka and then against Heartwood, with the
-# same scripts used locally. On Linux the Kafka leg also covers topic deletion,
-# which cannot run on the Windows development machine.
+# On every push: "test" is the fast suite. "matrix" is gate G1: every client cell
+# against real Apache Kafka and then against Heartwood, with the same scripts used
+# locally (on Linux the Kafka leg also covers topic deletion, which cannot run on the
+# Windows development machine). Gate G5: "image" builds the container images and
+# runs one; "compose" runs three brokers with Docker Compose and a franz-go client
+# inside their network; "kubernetes" restarts a three-pod StatefulSet on kind under
+# an acks=all producer and checks no acknowledged record was lost; "quickstart" runs
+# the README's quickstart commands, extracted from the README itself. Each of these
+# uploads a JSON report.
+#
+# A push that changes only docs/ is skipped. README.md is rendered from
+# docs/README.tmpl.md, so a README change always runs everything, the quickstart
+# included.
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
+    paths-ignore: ["docs/**"]
   pull_request:
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
@@ -150,3 +159,75 @@ jobs:
         with:
           name: reports
           path: reports/*.json
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both images, run the broker image alone and check it
+        run: scripts/ci-image.sh -report "$GITHUB_WORKSPACE/reports/image-ci.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: image-report
+          path: reports/image-ci.json
+
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Three brokers with Compose, franz-go smoke client inside the network
+        run: scripts/ci-compose-smoke.sh -report "$GITHUB_WORKSPACE/reports/compose-ci.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compose-report
+          path: reports/compose-ci.json
+
+  kubernetes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rolling restart of the StatefulSet on kind under an acks=all producer
+        run: scripts/ci-k8s-rolling.sh -report "$GITHUB_WORKSPACE/reports/kubernetes-rolling-ci.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kubernetes-report
+          path: reports/kubernetes-rolling-ci.json
+
+  quickstart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Cache the pinned Kafka distribution
+        uses: actions/cache@v4
+        with:
+          path: .data/kafka_2.13-4.4.0
+          key: kafka-2.13-4.4.0
+      - name: Fetch Kafka's command-line tools and verify the checksum
+        run: scripts/fetch-kafka.sh
+      - name: Versions
+        run: |
+          go version
+          java -version
+          .data/kafka_2.13-4.4.0/bin/kafka-topics.sh --version
+      - name: The README quickstart, commands taken from README.md
+        run: scripts/quickstart.sh -report "$GITHUB_WORKSPACE/reports/quickstart-ci.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quickstart-report
+          path: reports/quickstart-ci.json
