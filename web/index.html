@@ -170,11 +170,11 @@ function render() {
   while (body.rows.length > 300) body.deleteRow(0);
   opsSeen = ops.next;
   const v = s.verdict(12);
-  $("verdict").className = "verdict " + (v.finished ? (v.passed ? "pass" : "fail") : v.flags.length ? "fail" : "open");
+  $("verdict").className = "verdict " + (v.finished ? (v.passed ? "pass" : "fail") : v.flags_total ? "fail" : "open");
   $("verdict").textContent = v.finished
-    ? (v.passed ? `passed: converged, no invariant broken (final hash ${v.hash})` : `failed: ${v.violations.length || v.flags.length} violation(s)${v.converged ? "" : ", did not converge"}`)
-    : v.flags.length ? `${v.flags.length} invariant flag(s) raised so far` : "running: no invariant broken so far";
-  $("flags").innerHTML = v.flags.slice(0, 20).map((f) => `<div><b>invariant ${f.invariant}</b> at event ${f.event}: ${esc(f.text)}</div>` +
+    ? (v.passed ? `passed: converged, no invariant broken (final hash ${v.hash})` : `failed: ${v.flags_total} invariant flag(s)${v.converged ? "" : ", did not converge"}`)
+    : v.flags_total ? `${v.flags_total} invariant flag(s) raised so far` : "running: no invariant broken so far";
+  $("flags").innerHTML = v.flags.slice(0, 20).map((f) => `<div><b>invariant ${f.invariant}</b>, about event ${f.event} (found at ${f.found_at_event}): ${esc(f.text)}</div>` +
     f.events.map((e) => `<div>   ${String(e.i).padStart(6)} ${e.node ? "n" + e.node : "  "} ${esc(e.text)}</div>`).join("")).join("");
   const inp = s.inputs();
   $("inputs").textContent = JSON.stringify(inp.inputs);

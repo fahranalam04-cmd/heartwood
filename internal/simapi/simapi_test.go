@@ -103,6 +103,14 @@ func TestInputLogReplays(t *testing.T) {
 	if a, b := s.World().Result().Hash, r.World().Result().Hash; a != b {
 		t.Errorf("replaying the input log gives hash %x, the session had %x", b, a)
 	}
+	for _, op := range []string{"step", "run", "run_to_end", "finish", "heal"} {
+		if _, err := s.Call(op, json.RawMessage(`{"ms":10}`)); err == nil {
+			t.Errorf("%s after finish was accepted", op)
+		}
+	}
+	if len(s.Inputs()) != len(calls)-1 {
+		t.Errorf("calls refused after finish were logged")
+	}
 	v, _ := s.Call("verdict", nil)
 	if !strings.Contains(string(v), `"finished":true`) {
 		t.Errorf("verdict after finish: %.200s", v)

@@ -168,6 +168,12 @@ func (s *Session) dispatch(op string, a args) (any, bool, error) {
 		return s.progress(w.EventCount() - before), true, nil
 	}
 	switch op {
+	case "step", "run", "run_to_end", "finish":
+		if w.Finished() {
+			return nil, false, fmt.Errorf("%s: the run is finished", op)
+		}
+	}
+	switch op {
 	// ---- calls that change the run
 	case "step":
 		if a.N <= 0 {
@@ -256,7 +262,10 @@ func (s *Session) dispatch(op string, a args) (any, bool, error) {
 		if a.Context <= 0 {
 			a.Context = 25
 		}
-		return s.verdict(a.Context), false, nil
+		if a.Limit <= 0 {
+			a.Limit = 50
+		}
+		return s.verdict(a.Context, a.Limit), false, nil
 	case "inputs":
 		inputs := s.inputs
 		if inputs == nil {
@@ -291,12 +300,13 @@ type Verdict struct {
 	Converged  bool             `json:"converged"`
 	Passed     bool             `json:"passed"` // finished, converged, no invariant broken
 	Violations []string         `json:"violations"`
-	Flags      []FlagWithEvents `json:"flags"`
+	Flags      []FlagWithEvents `json:"flags"` // the first of them, each with its context
+	FlagsTotal int              `json:"flags_total"`
 	Hash       string           `json:"hash"`
 	Stats      sim.Stats        `json:"stats"`
 }
 
-func (s *Session) verdict(context int) Verdict {
+func (s *Session) verdict(context, limit int) Verdict {
 	r := s.w.Result()
 	v := Verdict{Finished: s.w.Finished(), Converged: r.Converged, Violations: r.Violations, Stats: r.Stats,
 		Hash: fmt.Sprintf("%016x", s.w.RunningHash()), Flags: []FlagWithEvents{}}
@@ -307,7 +317,11 @@ func (s *Session) verdict(context int) Verdict {
 		v.Violations = []string{}
 	}
 	v.Passed = v.Finished && v.Converged && len(v.Violations) == 0
+	v.FlagsTotal = len(s.w.Flags())
 	for _, f := range s.w.Flags() {
+		if len(v.Flags) == limit {
+			break
+		}
 		v.Flags = append(v.Flags, FlagWithEvents{Flag: f, Events: s.w.EventsAround(f.Event, context)})
 	}
 	return v

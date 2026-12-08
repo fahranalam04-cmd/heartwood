@@ -27,10 +27,13 @@ type TraceEvent struct {
 	Text   string  `json:"text"`
 }
 
-// Flag is the moment an invariant was found broken.
+// Flag is an invariant found broken.
 type Flag struct {
-	Event     int     `json:"event"` // index of the last event delivered when it was found
-	AtMs      float64 `json:"t_ms"`
+	// Event is the event the violation is about: the acknowledgement that the final
+	// log contradicts, say, or else the last event delivered when it was found.
+	Event     int     `json:"event"`
+	FoundAt   int     `json:"found_at_event"`
+	AtMs      float64 `json:"t_ms"`      // when it was found
 	Invariant string  `json:"invariant"` // "0" is failure to converge, not an invariant
 	Text      string  `json:"text"`
 }
@@ -55,7 +58,7 @@ func (w *World) Trace() { w.tracing = true }
 
 func (w *World) virtualMs(t int64) float64 { return float64(t) / float64(ms) }
 
-func (w *World) flag(text string) {
+func (w *World) flag(event int, text string) {
 	inv := text
 	for i := 0; i < len(text); i++ {
 		if text[i] == ':' {
@@ -64,7 +67,7 @@ func (w *World) flag(text string) {
 		}
 	}
 	if len(w.flags) < 1000 {
-		w.flags = append(w.flags, Flag{Event: w.res.Stats.Events, AtMs: w.virtualMs(w.now), Invariant: inv, Text: text})
+		w.flags = append(w.flags, Flag{Event: event, FoundAt: w.res.Stats.Events, AtMs: w.virtualMs(w.now), Invariant: inv, Text: text})
 	}
 }
 

@@ -54,7 +54,7 @@ export class Session {
   events(since = 0, limit = 500) { return this.call("events", { since, limit }); }
   ops(since = 0, limit = 500) { return this.call("ops", { since, limit }); }
   log(node, group, from = 0, limit = 200) { return this.call("log", { node, group, from, limit }); }
-  verdict(context = 25) { return this.call("verdict", { context }); }
+  verdict(context = 25, limit = 50) { return this.call("verdict", { context, limit }); }
   inputs() { return this.call("inputs"); }
   close() { this.api.close(this.id); }
 }

@@ -33,6 +33,7 @@ type ack struct {
 	idempotent bool
 	sent       int64 // when the batch was first sent
 	acked      int64
+	event      int // the event in which the answer reached the client
 }
 
 type history struct {
@@ -313,14 +314,14 @@ func (w *World) judge() {
 			for j, id := range a.ids {
 				off := a.base + int64(j)
 				if off >= int64(len(log)) || log[off].id != id {
-					w.violate("1: partition %d: record %s was acknowledged (acks=all) at offset %d; the final log has %s there", p, id, off, at(off))
+					w.violateAt(a.event, "1: partition %d: record %s was acknowledged (acks=all) at offset %d; the final log has %s there", p, id, off, at(off))
 					break
 				}
 			}
 			for k := range h.acks {
 				b := &h.acks[k]
 				if b.partition == p && b.all && a.acked < b.sent && a.base >= b.base {
-					w.violate("2: partition %d: a batch acknowledged at offset %d before another was sent, which then got the lower offset %d", p, a.base, b.base)
+					w.violateAt(b.event, "2: partition %d: a batch acknowledged at offset %d before another was sent, which then got the lower offset %d", p, a.base, b.base)
 					break
 				}
 			}

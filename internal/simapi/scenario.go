@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 )
 
 // Timed is a call made when the run reaches a virtual time.
@@ -121,11 +122,18 @@ func Play(sc Scenario, sliceMs int64) (Played, error) {
 	}
 	p.Hash, p.Events, p.Passed = v.Hash, v.Stats.Events, v.Passed
 	seen := map[string]bool{}
-	for _, f := range v.Flags {
-		if !seen[f.Invariant] {
-			seen[f.Invariant] = true
-			p.Broken = append(p.Broken, f.Invariant)
+	note := func(text string) {
+		inv, _, _ := strings.Cut(text, ":")
+		if !seen[inv] {
+			seen[inv] = true
+			p.Broken = append(p.Broken, inv)
 		}
+	}
+	for _, f := range v.Flags {
+		note(f.Text)
+	}
+	for _, text := range v.Violations {
+		note(text)
 	}
 	sort.Strings(p.Broken)
 	if p.Broken == nil {

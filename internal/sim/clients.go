@@ -335,7 +335,7 @@ func (p *producer) produced(body kmsg.Message) {
 		w.res.Stats.ProduceAcked++
 		w.res.Stats.RecordsAcked += len(p.ids)
 		w.hist.acked(ack{client: p.id, partition: p.partition, base: pr.BaseOffset, ids: p.ids, all: p.acks == -1,
-			idempotent: p.idempotent, sent: p.firstSent, acked: w.now})
+			idempotent: p.idempotent, sent: p.firstSent, acked: w.now, event: w.res.Stats.Events})
 		p.seq += int32(len(p.ids))
 		p.batch, p.ids = nil, nil
 		p.sleep(1+int64(w.rnd.IntN(25)), p.step)

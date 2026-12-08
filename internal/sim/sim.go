@@ -206,9 +206,16 @@ func (w *World) debugf(format string, args ...any) {
 func (w *World) Logs() []string { return w.logs }
 
 func (w *World) violate(format string, args ...any) {
+	w.violateAt(w.res.Stats.Events, format, args...)
+}
+
+// violateAt is violate for a violation whose evidence is an earlier event (an
+// acknowledgement the final log contradicts): an interactive session shows the
+// events leading up to that one.
+func (w *World) violateAt(event int, format string, args ...any) {
 	w.debugf("VIOLATION "+format, args...)
 	if w.tracing {
-		w.flag(fmt.Sprintf(format, args...))
+		w.flag(event, fmt.Sprintf(format, args...))
 	}
 	if len(w.res.Violations) < 20 {
 		w.res.Violations = append(w.res.Violations, fmt.Sprintf(format, args...))
