@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heartwood simulator</title>
+<!-- The simulator's test page. Build first (scripts/wasm.sh), then serve this
+     directory over HTTP, for example: python -m http.server -d web 8000
+     and open http://localhost:8000/?seed=7&profile=manual-3 (add &plant=ack-before-quorum
+     to switch on a planted bug). The seed, profile and plant live in the URL. -->
+<style>
+  :root { --bg:#0f1311; --panel:#171d1a; --line:#2a332e; --ink:#e3e9e5; --dim:#8a978f; --wood:#c98b4a;
+          --ok:#5fbf7f; --bad:#e2665a; --warn:#d8b04a; --lead:#e0a85a; --mono: ui-monospace, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; }
+  header { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  h1 { font-size:17px; margin:0 12px 0 0; color:var(--wood); letter-spacing:.02em; }
+  label { color:var(--dim); font-size:12px; }
+  input, select, button { background:#0b0f0d; color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
+  button { cursor:pointer; } button:hover { border-color:var(--wood); }
+  button.primary { background:var(--wood); color:#1a1208; border-color:var(--wood); font-weight:600; }
+  main { display:grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap:14px; padding:14px 18px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 8px; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; }
+  .nodes { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:8px; }
+  .node { border:1px solid var(--line); border-radius:8px; padding:8px; overflow-x:auto; transition: border-color .3s, opacity .3s; }
+  .node.down { opacity:.45; border-style:dashed; }
+  .node.leads { border-color:var(--lead); box-shadow:0 0 0 1px var(--lead) inset; }
+  .node b { font-size:15px; } .tag { font-size:11px; padding:1px 6px; border-radius:9px; margin-left:4px; background:#26302a; color:var(--dim); }
+  .tag.bad { background:#3a1f1c; color:var(--bad); } .tag.warn { background:#3a321a; color:var(--warn); }
+  table { width:100%; border-collapse:collapse; font:12px var(--mono); }
+  td, th { padding:2px 4px; text-align:left; border-bottom:1px solid #212924; white-space:nowrap; }
+  th { color:var(--dim); font-weight:normal; }
+  .leader { color:var(--lead); } .follower { color:var(--ink); } .candidate { color:var(--warn); }
+  .scroll { max-height:300px; overflow:auto; }
+  .log { font:12px var(--mono); white-space:pre; }
+  .log div:nth-child(odd) { background:#141917; }
+  .verdict { font-weight:600; padding:8px; border-radius:6px; }
+  .verdict.pass { background:#18301f; color:var(--ok); } .verdict.fail { background:#3a1f1c; color:var(--bad); } .verdict.open { background:#222a25; color:var(--dim); }
+  .stat { font:12px var(--mono); color:var(--dim); }
+  .err { color:var(--bad); font:12px var(--mono); min-height:1.2em; }
+  .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Heartwood simulator</h1>
+  <label>seed <input id="seed" size="12"></label>
+  <label>profile <select id="profile"></select></label>
+  <label>planted bug <select id="plant"><option value="">none</option></select></label>
+  <button id="new" class="primary">New run</button>
+  <span class="stat" id="where"></span>
+</header>
+<main>
+  <section>
+    <h2>Drive</h2>
+    <div class="bar">
+      <button data-run="1">step</button><button data-run="10">+10 ms</button><button data-run="100">+100 ms</button>
+      <button data-run="1000">+1 s</button><button id="play">play</button>
+      <button id="finish">heal, settle and judge</button>
+    </div>
+    <div class="bar">
+      <label>node <select id="node"></select></label>
+      <select id="mode"><option value="power">crash: power loss</option><option value="torn">crash: torn write</option>
+        <option value="lose-unsynced">crash: lose every unsynced write</option></select>
+      <button id="crash">crash</button><button id="restart">restart</button>
+      <button id="slow">slow disk 300 ms</button><button id="stall">stop clock 800 ms</button>
+    </div>
+    <div class="bar">
+      <label>cut off nodes <input id="side" size="6" placeholder="1,2"></label>
+      <label><input type="checkbox" id="oneway"> one way</label>
+      <button id="partition">partition</button><button id="heal">heal</button>
+      <label>loss % <input id="drop" size="2" value="0"></label><label>dup % <input id="dup" size="2" value="0"></label>
+      <label>max delay ms <input id="delay" size="3" value="5"></label><button id="net">set network</button>
+    </div>
+    <div class="err" id="err"></div>
+    <h2>Nodes</h2>
+    <div class="nodes" id="nodes"></div>
+    <div class="stat" id="links"></div>
+  </section>
+  <section>
+    <h2>Verdict</h2>
+    <div class="verdict open" id="verdict">running</div>
+    <div class="scroll log" id="flags"></div>
+    <h2 style="margin-top:12px">Messages in flight</h2>
+    <div class="scroll log" id="flight"></div>
+  </section>
+  <section>
+    <h2>Events</h2>
+    <div class="scroll log" id="events"></div>
+  </section>
+  <section>
+    <h2>Client operations</h2>
+    <div class="scroll"><table id="ops"><thead><tr><th>#</th><th>t ms</th><th>client</th><th>api</th><th>node</th><th>request</th><th>outcome</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section class="wide">
+    <h2>Input log (replays this run exactly with the same seed, profile and plant)</h2>
+    <div class="scroll log" id="inputs"></div>
+  </section>
+</main>
+<script src="dist/wasm_exec.js"></script>
+<script type="module">
+import { loadSim } from "./sim.js";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const sim = await loadSim("dist/");
+for (const p of sim.profiles()) $("profile").add(new Option(`${p.Name} (${p.Nodes} nodes)`, p.Name));
+for (const p of sim.plants()) $("plant").add(new Option(p.name, p.name));
+const q = new URLSearchParams(location.search);
+$("seed").value = q.get("seed") || "7";
+$("profile").value = q.get("profile") || "manual-3";
+$("plant").value = q.get("plant") || "";
+
+let s = null, eventsSeen = 0, opsSeen = 0, playing = null;
+function start() {
+  if (s) s.close();
+  stop();
+  try {
+    s = sim.create($("seed").value.trim(), $("profile").value, $("plant").value);
+  } catch (e) { $("err").textContent = e.message; return; }
+  const u = new URLSearchParams({ seed: $("seed").value.trim(), profile: $("profile").value });
+  if ($("plant").value) u.set("plant", $("plant").value);
+  history.replaceState(null, "", "?" + u);
+  $("node").innerHTML = "";
+  for (let i = 1; i <= s.info.profile.Nodes; i++) $("node").add(new Option(String(i), String(i)));
+  eventsSeen = 0; opsSeen = 0;
+  $("events").innerHTML = ""; $("ops").tBodies[0].innerHTML = ""; $("err").textContent = "";
+  render();
+}
+function act(fn) {
+  try { fn(); $("err").textContent = ""; } catch (e) { $("err").textContent = e.message; }
+  render();
+}
+function stop() { if (playing) { clearInterval(playing); playing = null; $("play").textContent = "play"; } }
+
+function render() {
+  const st = s.state(30);
+  $("where").textContent = `t = ${st.now_ms.toFixed(0)} ms · ${st.events} events · hash ${st.hash}`;
+  $("nodes").innerHTML = st.nodes.map((n) => {
+    const leads = (n.groups || []).some((g) => g.role === "leader");
+    const tags = [!n.up && '<span class="tag bad">down</span>', n.slow_disk_until_ms && '<span class="tag warn">slow disk</span>',
+      n.clock_stalled_until_ms && '<span class="tag warn">clock stopped</span>'].filter(Boolean).join("");
+    const rows = (n.groups || []).map((g) => `<tr><td>${esc(g.name)}</td><td class="${g.role}">${g.role}${g.ready ? "" : g.role === "leader" ? "*" : ""}</td>
+      <td>${g.term}</td><td>${g.log_end}</td><td>${g.high_watermark}</td><td>${g.synced_to}</td></tr>`).join("");
+    return `<div class="node ${n.up ? "" : "down"} ${leads ? "leads" : ""}"><b>node ${n.id}</b>${tags}
+      <div class="stat">clock ${n.clock_ms.toFixed(0)} ms · incarnation ${n.incarnation}</div>
+      ${rows ? `<table><tr><th>group</th><th>role</th><th>term</th><th>end</th><th>hw</th><th>synced</th></tr>${rows}</table>` : ""}</div>`;
+  }).join("");
+  $("links").textContent = (st.cut_links && st.cut_links.length ? "cut links: " + st.cut_links.map(([a, b]) => `${a}→${b}`).join(" ") : "network whole") +
+    ` · loss ${st.network.drop_pct}% dup ${st.network.dup_pct}% delay ≤ ${st.network.max_delay_ms} ms · ${st.messages_in_flight} in flight`;
+  $("flight").innerHTML = (st.messages || []).map((m) => `<div>${m.t_ms.toFixed(1)}  ${m.from ? m.from + "→" : ""}${m.to || "client " + m.client}  ${esc(m.text)}</div>`).join("");
+  const ev = s.events(eventsSeen, 400);
+  if (ev.events.length) {
+    const box = $("events");
+    box.insertAdjacentHTML("beforeend", ev.events.map((e) => `<div>${String(e.i).padStart(6)} ${e.t_ms.toFixed(1).padStart(8)}  ${e.node ? "n" + e.node : "  "} ${esc(e.text)}</div>`).join(""));
+    while (box.childElementCount > 600) box.firstChild.remove();
+    box.scrollTop = box.scrollHeight;
+    eventsSeen = ev.next;
+  }
+  const ops = s.ops(Math.max(0, opsSeen - 50), 1000);
+  const body = $("ops").tBodies[0];
+  for (const o of ops.ops) {
+    let tr = document.getElementById("op" + o.id);
+    if (!tr) { tr = body.insertRow(); tr.id = "op" + o.id; }
+    tr.innerHTML = `<td>${o.id}</td><td>${o.sent_ms.toFixed(0)}</td><td>${o.client_kind} ${o.client}</td><td>${o.api}</td><td>${o.node}</td>
+      <td>${esc(o.request || "")}</td><td>${o.pending ? "…" : esc(o.outcome)}</td>`;
+  }
+  while (body.rows.length > 300) body.deleteRow(0);
+  opsSeen = ops.next;
+  const v = s.verdict(12);
+  $("verdict").className = "verdict " + (v.finished ? (v.passed ? "pass" : "fail") : v.flags_total ? "fail" : "open");
+  $("verdict").textContent = v.finished
+    ? (v.passed ? `passed: converged, no invariant broken (final hash ${v.hash})` : `failed: ${v.flags_total} invariant flag(s)${v.converged ? "" : ", did not converge"}`)
+    : v.flags_total ? `${v.flags_total} invariant flag(s) raised so far` : "running: no invariant broken so far";
+  $("flags").innerHTML = v.flags.slice(0, 20).map((f) => `<div><b>invariant ${f.invariant}</b>, about event ${f.event} (found at ${f.found_at_event}): ${esc(f.text)}</div>` +
+    f.events.map((e) => `<div>   ${String(e.i).padStart(6)} ${e.node ? "n" + e.node : "  "} ${esc(e.text)}</div>`).join("")).join("");
+  const inp = s.inputs();
+  $("inputs").textContent = JSON.stringify(inp.inputs);
+}
+
+$("new").onclick = start;
+document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => act(() => {
+  const ms = Number(b.dataset.run);
+  ms === 1 ? s.step(1) : s.run(ms);
+}));
+$("play").onclick = () => {
+  if (playing) return stop();
+  $("play").textContent = "pause";
+  playing = setInterval(() => act(() => { if (s.run(25).finished) stop(); }), 50);
+};
+$("finish").onclick = () => { stop(); act(() => s.finish()); };
+const node = () => Number($("node").value);
+$("crash").onclick = () => act(() => s.crash(node(), $("mode").value));
+$("restart").onclick = () => act(() => s.restart(node()));
+$("slow").onclick = () => act(() => s.slowDisk(node(), 300));
+$("stall").onclick = () => act(() => s.stallClock(node(), 800));
+$("partition").onclick = () => act(() => s.partition($("side").value.split(",").map((x) => Number(x.trim())).filter(Boolean), $("oneway").checked));
+$("heal").onclick = () => act(() => s.heal());
+$("net").onclick = () => act(() => s.network(Number($("drop").value), Number($("dup").value), Number($("delay").value)));
+start();
+</script>
+</body>
+</html>

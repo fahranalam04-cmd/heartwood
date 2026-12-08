@@ -1,0 +1,110 @@
+{
+  "generated_by": "web/tools/facts.mjs from reports/*.json",
+  "facts": {
+    "sim_seeds": {
+      "value": 40000,
+      "source": "reports/sim.json: campaign.total.seeds"
+    },
+    "sim_profiles": {
+      "value": 4,
+      "source": "reports/sim.json: campaign.profiles (count)"
+    },
+    "sim_operations": {
+      "value": 39636855,
+      "source": "reports/sim.json: campaign.total.client_operations_completed"
+    },
+    "sim_faults": {
+      "value": 32414445,
+      "source": "reports/sim.json: campaign.total.faults_injected"
+    },
+    "sim_violations": {
+      "value": 0,
+      "source": "reports/sim.json: campaign.total.seeds_with_invariant_violations"
+    },
+    "sim_not_converged": {
+      "value": 0,
+      "source": "reports/sim.json: campaign.total.seeds_not_converged_after_healing"
+    },
+    "determinism_pairs": {
+      "value": 400,
+      "source": "reports/sim.json: determinism.profile_seed_pairs"
+    },
+    "determinism_differing": {
+      "value": 0,
+      "source": "reports/sim.json: determinism.pairs_with_differing_runs"
+    },
+    "wasm_runs_same": {
+      "value": 9,
+      "source": "reports/wasm.json: native_vs_wasm.runs_same"
+    },
+    "wasm_runs": {
+      "value": 9,
+      "source": "reports/wasm.json: native_vs_wasm.runs (count)"
+    },
+    "wasm_bytes": {
+      "value": 6944905,
+      "source": "reports/wasm.json: wasm_bytes"
+    },
+    "wasm_gzip_bytes": {
+      "value": 1813121,
+      "source": "reports/wasm.json: wasm_gzip_bytes"
+    },
+    "matrix_passed": {
+      "value": 105,
+      "source": "reports/matrix.json: summary.passed + summary.passed_kafka_leg_proven_in_linux_ci"
+    },
+    "matrix_total": {
+      "value": 108,
+      "source": "reports/matrix.json: summary.total"
+    },
+    "matrix_failed": {
+      "value": 0,
+      "source": "reports/matrix.json: summary.failed"
+    },
+    "matrix_not_applicable": {
+      "value": 3,
+      "source": "reports/matrix.json: summary.not_applicable"
+    },
+    "matrix_clients": {
+      "value": 6,
+      "source": "reports/matrix.json: cells (distinct clients)"
+    }
+  },
+  "plants": {
+    "ack-before-quorum": {
+      "seeds": 2000,
+      "caught": 1795,
+      "source": "reports/sim.json: planted_bugs.bugs[planted_bug=ack-before-quorum]"
+    },
+    "ack-before-sync": {
+      "seeds": 2000,
+      "caught": 1000,
+      "source": "reports/sim.json: planted_bugs.bugs[planted_bug=ack-before-sync]"
+    },
+    "no-term-check": {
+      "seeds": 2000,
+      "caught": 122,
+      "source": "reports/sim.json: planted_bugs.bugs[planted_bug=no-term-check]"
+    },
+    "no-dedup": {
+      "seeds": 2000,
+      "caught": 1940,
+      "source": "reports/sim.json: planted_bugs.bugs[planted_bug=no-dedup]"
+    },
+    "commit-old-term": {
+      "seeds": 2000,
+      "caught": 0,
+      "source": "reports/sim.json: planted_bugs.bugs[planted_bug=commit-old-term]"
+    },
+    "vote-any-log": {
+      "seeds": 2000,
+      "caught": 1200,
+      "source": "reports/sim.json: planted_bugs.bugs[planted_bug=vote-any-log]"
+    },
+    "no-read-barrier": {
+      "seeds": 2000,
+      "caught": 104,
+      "source": "reports/sim.json: planted_bugs.bugs[planted_bug=no-read-barrier]"
+    }
+  }
+}

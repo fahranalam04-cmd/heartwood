@@ -8,7 +8,8 @@ call's result and the verdict to be identical.
 ```sh
 scripts/wasm.sh                          # builds web/dist/sim.wasm and runs the check
 python -m http.server -d web 8000        # any static server; the page fetches the .wasm
-# open http://localhost:8000/?seed=7&profile=manual-3   (add &plant=ack-before-quorum)
+# open http://localhost:8000/lab.html?seed=7&profile=manual-3   (add &plant=ack-before-quorum)
+# the demo page, web/index.html, runs the build in a Web Worker (web/app/worker.js)
 ```
 
 The build is **6,944,905 bytes, 1,813,121 gzipped**[^size]. Most of it is the generated Kafka
@@ -41,7 +42,8 @@ codec (`kmsg`) and `fmt`, which the simulated brokers and clients use as the rea
 Seeds are unsigned 64-bit decimal strings and hashes 16 hex digits: a JavaScript number
 cannot hold 64 bits exactly. Every result is one JSON string, parsed once by the caller.
 All calls are synchronous: a long `run` holds the page's thread for its duration, so the
-test page advances in slices of 25 virtual ms.
+test page (`web/lab.html`) advances in slices of 25 virtual ms; the demo page
+(`web/index.html`) makes its calls from a Web Worker so the page never waits on one.
 
 ## Sessions
 
