@@ -91,19 +91,35 @@ func (s *Server) peerSend(l *peerLink) {
 	if ip := net.ParseIP(s.cfg.PeerBind); ip != nil {
 		dialer.LocalAddr = &net.TCPAddr{IP: ip}
 	}
+	failedDials := 0
 	for {
 		nc, err := dialer.Dial("tcp", l.addr)
+		var upAt, lastWrite time.Time
+		var wrote uint64
 		if err == nil {
 			if tc, ok := nc.(*net.TCPConn); ok {
 				tc.SetNoDelay(true)
 			}
 			err = writeFrame(nc, hello)
+			upAt, lastWrite = time.Now(), time.Now()
+			s.log.Info("peer link up", "peer", l.id, "addr", l.addr, "remote", nc.RemoteAddr().String(),
+				"local", nc.LocalAddr().String(), "failed_dials", failedDials)
+			failedDials = 0
+		} else {
+			// A dial fails every 200 ms while a peer is away; the first failure and
+			// every 25th are enough to see what the name resolved to.
+			if failedDials%25 == 0 {
+				s.log.Info("peer dial failed", "peer", l.id, "addr", l.addr, "error", err.Error(), "failed_dials", failedDials)
+			}
+			failedDials++
 		}
 		for err == nil {
 			select {
 			case payload := <-l.out:
 				if err = writeFrame(nc, payload); err == nil {
 					s.metrics.peerBytesOut.Add(uint64(4 + len(payload)))
+					wrote += uint64(4 + len(payload))
+					lastWrite = time.Now()
 				}
 			case <-s.quit:
 				nc.Close()
@@ -111,6 +127,9 @@ func (s *Server) peerSend(l *peerLink) {
 			}
 		}
 		if nc != nil {
+			s.log.Info("peer link down", "peer", l.id, "addr", l.addr, "remote", nc.RemoteAddr().String(),
+				"error", err.Error(), "up_ms", time.Since(upAt).Milliseconds(), "bytes_written", wrote,
+				"ms_since_last_good_write", time.Since(lastWrite).Milliseconds())
 			nc.Close()
 		}
 		// What was queued for a dead link is stale by the time it is back.
@@ -173,9 +192,11 @@ func (s *Server) peerReceive(nc net.Conn) {
 		s.log.Warn("closing a peer connection from a node that is not in the cluster list", "node", from, "remote", nc.RemoteAddr().String())
 		return
 	}
+	s.log.Info("peer connection accepted", "peer", from, "remote", nc.RemoteAddr().String())
 	for {
 		frame, err := read()
 		if err != nil {
+			s.log.Info("peer connection closed", "peer", from, "remote", nc.RemoteAddr().String(), "error", err.Error())
 			return
 		}
 		msg, err := core.DecodePeer(frame)

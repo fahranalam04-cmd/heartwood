@@ -21,7 +21,9 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -53,6 +55,8 @@ var (
 	settle     = flag.Duration("settle", 15*time.Second, "keep producing this long after the last restart (rolling)")
 	ratePerSec = flag.Int("rate", 200, "records per second (rolling)")
 	reportPath = flag.String("report", "", "also write the report to this file")
+	maxGap     = flag.Duration("max-gap", 0, "fail if no record is acknowledged for longer than this (rolling; 0 means no bound)")
+	timeline   = flag.Bool("timeline", true, "print a TIMELINE line every second while watching the brokers (rolling)")
 )
 
 func main() {
@@ -327,13 +331,49 @@ func startTime(ctx context.Context, url string) (float64, error) {
 }
 
 func ready(ctx context.Context, url string) bool {
+	ok, _ := readyWhy(ctx, url)
+	return ok
+}
+
+// readyWhy asks a broker's /readyz and returns its verdict with the reason it gave.
+func readyWhy(ctx context.Context, url string) (bool, string) {
 	req, _ := http.NewRequestWithContext(ctx, "GET", url+"/readyz", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return false
+		return false, "unreachable: " + err.Error()
 	}
-	resp.Body.Close()
-	return resp.StatusCode == 200
+	defer resp.Body.Close()
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	json.NewDecoder(resp.Body).Decode(&body)
+	return resp.StatusCode == 200, body.Reason
+}
+
+// lookup resolves the host of an admin URL the way the brokers resolve each other:
+// through the cluster's DNS, with Go's resolver, which keeps no cache of its own.
+func lookup(ctx context.Context, admin string) []string {
+	u, err := url.Parse(admin)
+	if err != nil {
+		return []string{"bad url"}
+	}
+	lctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupHost(lctx, u.Hostname())
+	if err != nil {
+		return []string{"error: " + err.Error()}
+	}
+	sort.Strings(ips)
+	return ips
+}
+
+// timelineBroker is one broker in one TIMELINE line.
+type timelineBroker struct {
+	Host   string   `json:"host"`
+	Up     bool     `json:"metrics_ok"`
+	Ready  bool     `json:"ready"`
+	Reason string   `json:"reason"`
+	DNS    []string `json:"dns"`
 }
 
 func rolling(rep *report) error {
@@ -384,6 +424,7 @@ func rolling(rep *report) error {
 	acked := map[int]time.Time{}
 	unknown := 0
 	consumed := map[int]bool{}
+	var consumedAt []time.Time // when each record was first consumed, for the time series
 	sent := 0
 	began := time.Now()
 	stopProduce := make(chan struct{})
@@ -434,7 +475,10 @@ func rolling(rep *report) error {
 			fs.EachRecord(func(r *kgo.Record) {
 				if n, ok := parseKey(r.Key); ok {
 					mu.Lock()
-					consumed[n] = true
+					if !consumed[n] {
+						consumed[n] = true
+						consumedAt = append(consumedAt, time.Now())
+					}
 					mu.Unlock()
 				}
 			})
@@ -448,11 +492,14 @@ func rolling(rep *report) error {
 	for {
 		time.Sleep(time.Second)
 		allRestarted, allReady := true, true
+		var line []timelineBroker
 		for _, b := range brokers {
 			st, err := startTime(ctx, b.URL)
+			tb := timelineBroker{Host: b.URL, Up: err == nil}
 			if err != nil {
 				b.DownPolls++
 				allReady = false
+				tb.Reason = "metrics: " + err.Error()
 			} else if st != b.StartTimes[len(b.StartTimes)-1] {
 				b.StartTimes = append(b.StartTimes, st)
 				b.Restarted = true
@@ -460,9 +507,24 @@ func rolling(rep *report) error {
 				logf("%s restarted", b.URL)
 			}
 			allRestarted = allRestarted && b.Restarted
-			if err == nil && !ready(ctx, b.URL) {
-				allReady = false
+			if err == nil {
+				tb.Ready, tb.Reason = readyWhy(ctx, b.URL)
+				if !tb.Ready {
+					allReady = false
+				}
 			}
+			if *timeline {
+				tb.DNS = lookup(ctx, b.URL)
+			}
+			line = append(line, tb)
+		}
+		if *timeline {
+			mu.Lock()
+			nAcked, nConsumed, nSent := len(acked), len(consumedAt), sent
+			mu.Unlock()
+			out, _ := json.Marshal(map[string]any{"t": time.Now().UTC().Format(time.RFC3339Nano),
+				"ms": time.Since(began).Milliseconds(), "sent": nSent, "acked": nAcked, "consumed": nConsumed, "brokers": line})
+			fmt.Println("TIMELINE " + string(out))
 		}
 		if allRestarted && allReady && time.Since(lastRestart) >= *settle && time.Since(began) >= *minRun {
 			break
@@ -472,6 +534,7 @@ func rolling(rep *report) error {
 			break
 		}
 	}
+	stoppedAt := time.Now()
 	close(stopProduce)
 	// Let the group catch up with everything acknowledged.
 	deadline := time.Now().Add(2 * time.Minute)
@@ -517,18 +580,18 @@ func rolling(rep *report) error {
 		}
 	}
 	// How acknowledgements were spread over the run, in 10-second buckets, so the
-	// report shows production carried on through the restarts.
+	// report shows production carried on through the restarts. The longest gap is
+	// measured over the acknowledgement times plus the moment production stopped, so
+	// acknowledgements that stop and never resume before the end still count as a gap.
 	sort.Slice(ackTimes, func(i, j int) bool { return ackTimes[i].Before(ackTimes[j]) })
-	var buckets []int
+	buckets := per10s(began, ackTimes)
+	points := append(append([]time.Time{}, ackTimes...), stoppedAt)
+	sort.Slice(points, func(i, j int) bool { return points[i].Before(points[j]) })
 	longestGap := time.Duration(0)
-	for i, at := range ackTimes {
-		b := int(at.Sub(began) / (10 * time.Second))
-		for len(buckets) <= b {
-			buckets = append(buckets, 0)
-		}
-		buckets[b]++
-		if i > 0 {
-			longestGap = max(longestGap, at.Sub(ackTimes[i-1]))
+	var gapFrom, gapTo time.Time
+	for i := 1; i < len(points); i++ {
+		if g := points[i].Sub(points[i-1]); g > longestGap {
+			longestGap, gapFrom, gapTo = g, points[i-1], points[i]
 		}
 	}
 	f := rep.Facts
@@ -536,7 +599,12 @@ func rolling(rep *report) error {
 	f["acknowledged_records_lost"], f["duplicates"], f["records_in_topic"] = lost, duplicates, total
 	f["acknowledged_records_not_consumed_by_group"] = notConsumed
 	f["acks_per_10s"], f["longest_gap_between_acks_ms"] = buckets, longestGap.Milliseconds()
-	f["produce_seconds"] = time.Since(began).Seconds()
+	f["consumed_per_10s"] = per10s(began, consumedAt)
+	if longestGap > 0 {
+		f["longest_gap_from"], f["longest_gap_to"] = gapFrom.UTC().Format(time.RFC3339Nano), gapTo.UTC().Format(time.RFC3339Nano)
+	}
+	f["max_gap_ms"] = maxGap.Milliseconds()
+	f["produce_seconds"] = stoppedAt.Sub(began).Seconds()
 	switch {
 	case watchErr != nil:
 		return watchErr
@@ -548,6 +616,8 @@ func rolling(rep *report) error {
 		return fmt.Errorf("%d acknowledged records lost, %d duplicates", lost, duplicates)
 	case notConsumed > 0:
 		return fmt.Errorf("the group never consumed %d acknowledged records", notConsumed)
+	case *maxGap > 0 && longestGap > *maxGap:
+		return fmt.Errorf("no record was acknowledged for %d ms, longer than the bound of %d ms", longestGap.Milliseconds(), maxGap.Milliseconds())
 	}
 	for _, b := range brokers {
 		if !b.Ready {
@@ -556,4 +626,17 @@ func rolling(rep *report) error {
 	}
 	logf("%d acknowledged, 0 lost, 0 duplicates, %d with unknown outcome; every broker restarted", len(acked), unknown)
 	return nil
+}
+
+// per10s counts times in 10-second buckets from began.
+func per10s(began time.Time, times []time.Time) []int {
+	var buckets []int
+	for _, at := range times {
+		b := max(int(at.Sub(began)/(10*time.Second)), 0)
+		for len(buckets) <= b {
+			buckets = append(buckets, 0)
+		}
+		buckets[b]++
+	}
+	return buckets
 }

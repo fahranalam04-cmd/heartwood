@@ -2,7 +2,9 @@
 # hw-smoke produces with acks=all and consumes in a group while it watches every
 # broker's start time; once all three have been restarted and are ready again it
 # stops and checks, with an independent read, that no acknowledged record was lost
-# or duplicated. Its verdict is the REPORT line of its log.
+# or duplicated and that acknowledgements never stopped for longer than -max-gap.
+# Its verdict is the REPORT line of its log; a TIMELINE line each second records
+# every broker's /readyz reason and what the cluster DNS answers for its name.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -27,3 +29,6 @@ spec:
             - -rate=100
             - -settle=20s
             - -max-duration=15m
+            # The longest the brokers may go without acknowledging anything while
+            # one pod at a time is replaced (docs/DESIGN.md 10.2 derives it).
+            - -max-gap=15s

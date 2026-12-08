@@ -1,0 +1,38 @@
+# Repeats the Kubernetes rolling restart of the `kubernetes` job in ci.yml N times in
+# one job (one kind cluster, a fresh StatefulSet each time) and keeps every piece of
+# evidence, passed or not: pod logs, the client's per-second /readyz reasons and DNS
+# answers, pods and EndpointSlices over time, events, and the brokers' peer sockets.
+# It exists to study the acknowledgement stall of BUILD_NOTES 26. Manual only.
+name: k8s-stall
+
+on:
+  workflow_dispatch:
+    inputs:
+      reps:
+        description: "Repetitions of the rolling restart"
+        default: "7"
+
+permissions:
+  contents: read
+
+env:
+  HEARTWOOD_DATA: ${{ github.workspace }}/.data
+
+jobs:
+  rolling:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rolling restart, repeated
+        run: scripts/ci-k8s-rolling.sh -reps "${{ inputs.reps }}" -report "$GITHUB_WORKSPACE/reports/kubernetes-stall-ci.json"
+      - name: Pack the evidence
+        if: always()
+        run: tar -czf k8s-evidence.tgz -C "$HEARTWOOD_DATA/k8s" evidence || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k8s-stall-evidence
+          path: |
+            reports/kubernetes-stall-ci.json
+            k8s-evidence.tgz
