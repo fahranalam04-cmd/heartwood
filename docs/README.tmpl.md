@@ -361,7 +361,7 @@ would ask, from the code.
 - No transactions.
 - **A rolling restart on Kubernetes can stall producers for over a minute.** In one of
   the @K8S_RUNS@ recorded runs of the `kubernetes` job, no record was acknowledged for
-  @STALL_GAP_MS@ ms after the third pod was replaced, although the client kept sending;
+  @STALL_GAP_MS@ ms from the moment the third pod was replaced, although the client kept sending;
   in the job's log Kubernetes itself reports all three pods not ready (`/readyz` failing)
   for about 70 s over the same stretch, so the brokers, not the client's bookkeeping,
   were unavailable. Nothing was lost and nothing duplicated, and the test passed, because

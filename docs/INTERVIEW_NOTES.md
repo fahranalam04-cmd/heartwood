@@ -481,16 +481,18 @@ backlog draining. Then two independent witnesses. The client's watch loop waits 
 every `/readyz` answers 200, and it took 107 s against 53 to 60 s in the other runs,
 while `/metrics` answered throughout. And Kubernetes' own `rollout status` in the job's
 log waited for 3 pods to be ready from 05:46:41 to 05:47:50: for about 70 s no pod passed
-`/readyz`, so on every node some Raft group had no known leader.
+`/readyz`. Which of `snapshot.readiness`'s reasons it gave (no known leader, a failed
+group, a new leader without its first commit, or a timed-out snapshot) was not recorded.
 
 **What I cannot tell you.** Why. The pods' logs are only printed when the job fails. The
-broker code is identical across the four runs and the pods were replaced about 4 s apart
-in the clean runs too. Hypotheses, untested: cluster DNS answering with a replaced pod's
+broker code is identical across the four runs. The third pod followed the second about
+4 s later in the stalled run and in one clean run, about 11 to 12 s later in the other
+two, so the pace is not the whole story, but four runs cannot rule it out. Hypotheses, untested: cluster DNS answering with a replaced pod's
 old IP for a while, and `peerSend` (`internal/server/peers.go`) noticing a dead
 connection only when a write fails. Whether consumers stalled too is not in the report.
 One run in four is all the frequency data there is.
 
-**What I would do.** Keep the pods' logs on success, report the gap as a failure past a
+**What I would do.** Keep the pods' logs on success, record `/readyz`'s reason as the client polls, report the gap as a failure past a
 threshold, and log each Raft group's leader changes with timestamps so the next stall
 can be laid against the elections. Until then the README says it plainly: no
 zero-downtime claim.

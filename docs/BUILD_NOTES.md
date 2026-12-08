@@ -439,16 +439,21 @@ loop only stops once every broker answers `/readyz`; its `produce_seconds` was 1
 the other runs' were 53 to 60, while `/metrics` answered throughout (`polls_unreachable`
 is 1 per broker). Second, and independent of the client, Kubernetes said so: in the
 job's log (job 147248580782), `kubectl rollout status` printed "Waiting for 3 pods to be
-ready..." at 05:46:41, right after the third pod was replaced, and "Waiting for 2 pods"
-only at 05:47:50. For about 70 s no pod passed `/readyz`, which means some Raft group
-on every node had no known leader. In the three later runs the longest gaps were 37,
+ready..." at 05:46:41, as the third pod was being replaced (the client's last
+acknowledgement before the gap came a second or two before that pod's new process
+started), and "Waiting for 2 pods" only at 05:47:50. For about 70 s no pod passed
+`/readyz`. Which of its reasons applied (a group with no known leader, a failed group, a
+leader that had not committed its first entry, or a snapshot that timed out) was not
+recorded. In the three later runs the longest gaps were 37,
 50 and 1,812 ms and `rollout status` never waited for more than one pod.
 
 What cannot be concluded: why. The pods' logs are only printed when the job fails, and
 this run passed. The broker code is the same in all four runs (`git diff dcd4420
-420a2a7` is empty for `internal`, `cmd`, `deploy`, `Dockerfile` and `matrix/smoke`), and
-the pods were replaced about 4 s apart in the clean runs too, so neither a code change
-nor the pace of the rollout explains it. Hypotheses, none tested: a replaced pod gets a
+420a2a7` is empty for `internal`, `cmd`, `deploy`, `Dockerfile` and `matrix/smoke`), so
+it is not a code change. The pace of the rollout does not explain it by itself: the third
+pod followed the second about 4 s later both in the stalled run and in run 48009512786
+(longest gap 1,812 ms), against about 11 and 12 s in the other two runs; four runs cannot
+rule the pace out either. Hypotheses, none tested: a replaced pod gets a
 new IP while the cluster DNS may still answer with the old one for a while, and a peer
 link (`internal/server/peers.go`, `peerSend`) only notices a dead connection when a
 write to it fails. The report has no time series for the consumer, so whether
@@ -457,5 +462,5 @@ consuming stalled too is not known. Nor do I know how often this happens: once i
 So the test is weaker than its name: it would pass a minute-long outage. What it does
 show is that a stall of 73 s lost and duplicated nothing. The README states the stall
 among its limits and makes no zero-downtime claim. Next steps, not done: keep the pods'
-logs on success too, add a bound on the gap (or at least report it as a failure past
+logs on success too, record `/readyz`'s reason while the client watches, add a bound on the gap (or at least report it as a failure past
 some threshold), and put a consumer time series in the report.

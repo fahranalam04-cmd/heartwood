@@ -889,8 +889,8 @@ authentication, like the peer port, and must not be reachable from outside.
   times, every time without loss or duplicates, but in its first run
   (`reports/kubernetes-rolling-ci-47996516515.json`) no record was acknowledged for
   73,211 ms (`longest_gap_between_acks_ms`), and Kubernetes reported all three pods not
-  ready for about 70 s of it: after the third pod was replaced, some Raft group on every
-  node had no known leader. The cause is unknown (BUILD_NOTES 26). The readiness rule
+  ready for about 70 s of it, starting as the third pod was replaced. Which readiness
+  condition failed was not recorded. The cause is unknown (BUILD_NOTES 26). The readiness rule
   above makes the rollout wait for a known leader, not for a replica that has caught up,
   and nothing in the test bounds the gap; both are open questions, not known causes.
 
