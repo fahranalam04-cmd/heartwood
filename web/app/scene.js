@@ -96,7 +96,7 @@ export class Scene {
       hit.className = "hit";
       hit.type = "button";
       hit.dataset.node = id;
-      hit.addEventListener("click", (e) => { if (e.detail === 0) this.cb.menu(id); });
+      hit.addEventListener("click", (e) => { if (e.detail === 0) this.cb.menu(id, true); });
       this.hits.appendChild(hit);
       this.nodes.set(id, { id, hit, bark, cracks, st: null, g: null, up: true, core: 0, sap: 0, crack: 0, gray: 0, crown: 0,
         crownT: -1e9, pulseT: -1e9, beatT: -1e9, truncT: -1e9, restartT: -1e9, off: [0, 0], iso: 0, dragOff: null, lastBeat: 0 });
@@ -134,6 +134,8 @@ export class Scene {
     const left = [], right = [];
     for (const id of ids) (/fetch|hunt|read/.test(this.clientKinds[id] || "") ? right : left).push(id);
     if (!ids.some((id) => this.clientKinds[id])) { left.length = 0; right.length = 0; ids.forEach((id, i) => (i % 2 ? right : left).push(id)); }
+    const minDx = this.ringR * (this.n === 3 ? 0.94 : 0.95) + this.R + 26;
+    if (minDx > this.w / 2 - 22) return this.layoutClientsRows(ids);
     const place = (list, side) => {
       const n = list.length;
       const rx = Math.min(this.w * 0.46, Math.max(this.ringR * 1.75, this.w * 0.43));
@@ -142,7 +144,8 @@ export class Scene {
         const c = this.clients.get(id);
         const f = n > 1 ? i / (n - 1) : 0.5;
         const a = (side < 0 ? Math.PI : 0) + (-0.8 + f * 1.6) * (side < 0 ? -1 : 1);
-        c.tx = this.cx + Math.cos(a) * rx;
+        // never sweep in over the brokers: keep each pod outside the outermost node
+        c.tx = this.cx + side * Math.max(minDx, Math.abs(Math.cos(a)) * rx);
         c.ty = this.cy + Math.sin(a) * ry;
         if (c.x === undefined || c.x === this.cx) { c.x = c.tx; c.y = c.ty; }
       });
@@ -341,6 +344,7 @@ export class Scene {
   // ---------------------------------------------------------------- effects
   crash(nd, now) {
     nd.crashT = now;
+    this.fx.push({ type: "stamp", nd, t0: now, dur: 1700, text: (nd.downMode || "crash").toUpperCase() });
     this.fx.push({ type: "shock", nd, t0: now, dur: 700, color: this.col.ember });
     this.debris(nd, now, this.col.bark, 18);
     this.debris(nd, now, this.col.sap, 8);
@@ -369,6 +373,20 @@ export class Scene {
     if (!this.reduced) for (let i = 0; i < 10; i++) this.fx.push({ type: "spark", a: na, b: nb, t0: now, dur: 500 + Math.random() * 400, ang: Math.random() * TAU, v: 0.05 + Math.random() * 0.12 });
   }
   mend(now) { this.fx.push({ type: "mend", t0: now, dur: 900 }); }
+  // The verdict lands: leaves for a pass, splinters for a violation.
+  celebrate(now = performance.now()) {
+    for (const nd of this.nodes.values()) {
+      this.fx.push({ type: "shock", nd, t0: now, dur: 1200, color: this.col.leaf });
+      if (this.reduced) continue;
+      for (let i = 0; i < 22; i++) this.fx.push({ type: "leaf", nd, t0: now + Math.random() * 250, dur: 1400 + Math.random() * 700, a: Math.random() * TAU, v: 0.05 + Math.random() * 0.09, rot: Math.random() * TAU, color: i % 2 ? this.col.leaf : this.col["leaf-2"] });
+    }
+  }
+  shatter(now = performance.now()) {
+    for (const nd of this.nodes.values()) {
+      this.fx.push({ type: "shock", nd, t0: now, dur: 900, color: this.col.ember });
+      this.debris(nd, now, this.col.ember, 10);
+    }
+  }
   sparks(n, now) {
     const links = [];
     for (const k of this.cut) { const [a, b] = k.split(">").map(Number); links.push([this.nodes.get(a), this.nodes.get(b)]); }
@@ -388,6 +406,7 @@ export class Scene {
     const stage = this.c.parentElement;
     const at = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     stage.addEventListener("pointerdown", (e) => {
+      this.hintUntil = 0;
       if (e.button !== 0 || this.peeking || !this.n) return;
       if (e.target.closest(".menu, .verdict, .peekbar, .hud > *, .loader")) return;
       const [x, y] = at(e);
@@ -576,7 +595,7 @@ export class Scene {
       }
       ctx.beginPath();
       ctx.moveTo(g.ax, g.ay); ctx.quadraticCurveTo(g.qx, g.qy, g.bx, g.by);
-      ctx.setLineDash([]);
+      ctx.setLineDash(a.up && b.up ? [] : [2, 6]);
       ctx.strokeStyle = stretch > 0.05 ? mix(this.col["line-2"], this.col.ember, Math.min(1, stretch)) : this.col["line-2"];
       ctx.lineWidth = Math.max(1, 3 - stretch * 1.6);
       ctx.stroke();
@@ -864,6 +883,24 @@ export class Scene {
     const sag = nd.up ? 14 * (1 - taut) : 26;
     ctx.quadraticCurveTo((sx + px) / 2, (sy + py) / 2 + sag, px, py);
     ctx.strokeStyle = taut > 0.98 ? col.ember : mix(col["ink-dim"], col.ember, taut); ctx.lineWidth = 2; ctx.stroke();
+    // the first time round, the leader's plug says what it is for
+    if (nd.up && nd.crown > 0.5 && this.w >= 560 && this.hintUntil && performance.now() < this.hintUntil && !d) {
+      const bob = Math.sin(performance.now() / 260) * 3;
+      const right = Math.cos(a) > 0;
+      const tx = px + (right ? 16 : -16) + (right ? bob : -bob);
+      ctx.font = `600 11px ${this.fontMono}`; ctx.textAlign = right ? "left" : "right"; ctx.textBaseline = "middle";
+      const label = "drag me: pull the plug";
+      const tw = ctx.measureText(label).width;
+      // keep the label on the stage: if it would run off an edge, slide it in and drop it under the plug
+      let bx = right ? tx - 6 : tx - tw - 6, by = py - 11;
+      const cl = Math.max(4, Math.min(this.w - tw - 16, bx));
+      if (cl !== bx) { bx = cl; by = py + 16; }
+      ctx.fillStyle = col.ink; ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx, by, tw + 12, 22, 11) : ctx.rect(bx, by, tw + 12, 22);
+      ctx.fill();
+      ctx.textAlign = "left";
+      ctx.fillStyle = col.paper; ctx.fillText(label, bx + 6, by + 11.5);
+    }
     ctx.save(); ctx.translate(px, py); ctx.rotate(a + Math.PI / 2 + (nd.up ? 0 : 0.9));
     ctx.fillStyle = nd.up ? col.ink : col.ash;
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-6, -5, 12, 11, 3) : ctx.rect(-6, -5, 12, 11); ctx.fill();
@@ -903,6 +940,18 @@ export class Scene {
         const d = f.v * el;
         ctx.beginPath(); ctx.moveTo(x + Math.cos(f.ang) * d * 0.6, y + Math.sin(f.ang) * d * 0.6); ctx.lineTo(x + Math.cos(f.ang) * d, y + Math.sin(f.ang) * d + 0.0002 * el * el);
         ctx.strokeStyle = withA(f.small ? this.col.sap : this.col.ember, 1 - t); ctx.lineWidth = f.small ? 1.2 : 2; ctx.stroke();
+      } else if (f.type === "stamp") {
+        const [x, y] = this.pos(f.nd);
+        const s = t < 0.12 ? 1.7 - (t / 0.12) * 0.7 : 1;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(-0.16); ctx.scale(s, s);
+        ctx.globalAlpha = t > 0.7 ? (1 - t) / 0.3 : 1;
+        ctx.font = `700 ${Math.max(10, Math.round(this.R * 0.2))}px ${this.fontMono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        const tw = ctx.measureText(f.text).width + 14;
+        const th = Math.max(16, this.R * 0.36);
+        ctx.fillStyle = withA(this.col.card, 0.85); ctx.fillRect(-tw / 2, -th / 2, tw, th);
+        ctx.strokeStyle = this.col.ember; ctx.lineWidth = 2.5; ctx.strokeRect(-tw / 2, -th / 2, tw, th);
+        ctx.fillStyle = this.col.ember; ctx.fillText(f.text, 0, 1);
+        ctx.restore();
       } else if (f.type === "tear") {
         const g = this.linkGeom(f.a, f.b);
         const [x, y] = this.qpt(g, 0.5);

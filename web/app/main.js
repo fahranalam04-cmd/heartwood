@@ -41,7 +41,7 @@ const app = {
 // ------------------------------------------------------------------ setup
 const stage = $("stage");
 const scene = new Scene($("scene"), $("hits"), {
-  menu: (id) => openMenu(id),
+  menu: (id, byKey) => openMenu(id, byKey),
   plug: (id) => crash(id, app.plugMode),
   isolate: (id) => doInput("partition", { nodes: [id], one_way: $("oneway").checked }),
   shake: () => { stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); },
@@ -104,6 +104,7 @@ async function boot() {
     await startRun({ ...shared, autoplay: false, shared: true });
   } else {
     await startRun({ seed: "7", profile: "manual-3", plant: "", autoplay: !reduced() });
+    scene.hintUntil = performance.now() + 16000;
   }
   $("loader").classList.add("gone");
   requestAnimationFrame(loop);
@@ -475,6 +476,10 @@ function showVerdict(v) {
   app.verdictOpen = true;
   if (!v.passed) {
     stage.classList.remove("shake"); void stage.offsetWidth; if (!reduced()) stage.classList.add("shake");
+    stage.classList.add("broken");
+    scene.shatter();
+  } else {
+    scene.celebrate();
   }
   $("verdict").querySelector("[data-close]")?.focus({ preventScroll: true });
 }
@@ -484,7 +489,7 @@ function groupBroken(v) {
   for (const f of v.flags || []) b[f.invariant] = 1;
   return b;
 }
-function hideVerdict() { $("verdict").hidden = true; app.verdictOpen = false; }
+function hideVerdict() { $("verdict").hidden = true; app.verdictOpen = false; stage.classList.remove("broken"); }
 
 $("verdict").addEventListener("click", (e) => {
   const t = e.target.closest("button");
@@ -549,8 +554,9 @@ function endPeek(restore = true) {
 }
 
 // ------------------------------------------------------------------ node menu
-function openMenu(id) {
+function openMenu(id, byKey = false) {
   closeMenu();
+  app.menuByKey = byKey;
   if (!app.st || app.peek) return;
   const n = app.st.nodes.find((x) => x.id === id);
   if (!n) return;
@@ -601,13 +607,13 @@ function openMenu(id) {
   });
   m.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(true); });
   app.menuFor = id;
-  (m.querySelector(".btns button") || m.querySelector("button")).focus({ preventScroll: true });
+  if (byKey) (m.querySelector(".btns button") || m.querySelector("button")).focus({ preventScroll: true });
 }
 function closeMenu(refocus) {
   const m = $("menu");
   if (!m) return;
   m.remove();
-  if (refocus && app.menuFor) scene.nodes.get(app.menuFor)?.hit.focus({ preventScroll: true });
+  if (refocus && app.menuByKey && app.menuFor) scene.nodes.get(app.menuFor)?.hit.focus({ preventScroll: true });
   app.menuFor = null;
 }
 
