@@ -1,9 +1,9 @@
 {
   "meta": {
     "command": "scripts/quickstart.sh",
-    "date": "2026-12-08T05:29:55Z",
-    "git_commit": "99b05776f26b523140cba9316baaf965342fbc23",
-    "git_dirty": true,
+    "date": "2026-12-08T05:40:33Z",
+    "git_commit": "2d4252cf5ef1ed6786d053cfbed119ac67569b67",
+    "git_dirty": false,
     "go": "go1.27.4",
     "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
     "cpus": 16,
@@ -27,5 +27,5 @@
     "kafka_launchers": "bin/windows/*.bat"
   },
   "passed": true,
-  "seconds": 50
+  "seconds": 39
 }
