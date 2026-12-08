@@ -876,10 +876,23 @@ authentication, like the peer port, and must not be reachable from outside.
 - **Compose** (`deploy/compose.yaml`): the same three nodes on one Docker network, each
   console published on the host.
 - **Evidence.** None of these files has been run on the development laptop, which has no
-  Docker. CI runs them on every push (`image`, `compose`, `kubernetes` jobs); until a run
-  of those jobs is recorded, the only evidence of the rolling restart is its rehearsal on
-  three local processes (`scripts/rolling-local.sh`, `reports/rolling-local.json`), with
-  plain process kills in place of Kubernetes.
+  Docker; CI runs them on every push. In run 48009512786 (`420a2a7`): the image is
+  13.0 MB and runs as user 65532 (`reports/image-ci.json`, `image_bytes`, `image_user`);
+  compose's three nodes served the smoke client 1,000 records, each consumed once
+  (`reports/compose-ci.json`, `smoke.facts`); and the `kubernetes` job replaced the three
+  pods of the StatefulSet on a single-node kind cluster inside the CI runner, each after
+  the previous one passed `/readyz`, under an `acks=all` producer and a group consumer
+  running in a pod: 5,212 records acknowledged, 0 lost, 0 duplicates
+  (`reports/kubernetes-rolling-ci.json`, `rolling.facts`). That is a restart with the
+  same image on one machine, not an upgrade on a real cluster.
+- **The rolling restart is not free of downtime.** The `kubernetes` job has run four
+  times, every time without loss or duplicates, but in its first run
+  (`reports/kubernetes-rolling-ci-47996516515.json`) no record was acknowledged for
+  73,211 ms (`longest_gap_between_acks_ms`), and Kubernetes reported all three pods not
+  ready for about 70 s of it: after the third pod was replaced, some Raft group on every
+  node had no known leader. The cause is unknown (BUILD_NOTES 26). The readiness rule
+  above makes the rollout wait for a known leader, not for a replica that has caught up,
+  and nothing in the test bounds the gap; both are open questions, not known causes.
 
 ## 11. Failure handling summary
 
@@ -982,10 +995,15 @@ running; it is not evidence about large clusters.
 
 Stated here so that nobody has to discover them:
 
-- The container image, the compose file, the Kubernetes manifests and the CI jobs that
-  use them had not run anywhere when milestone 5 was finished: the development laptop has
-  no Docker, and their first execution is the first CI run after the push. The rolling
-  restart has been rehearsed with three local processes only (10.2).
+- The container image, the compose file and the Kubernetes manifests have run only in
+  GitHub Actions (the development laptop has no Docker), Kubernetes only as a
+  single-node kind cluster. Their jobs have passed in all four runs so far (10.2).
+- A rolling restart on Kubernetes stalled acknowledgements for 73 s in one of four runs,
+  with every pod failing `/readyz` for about 70 s; nothing was lost, the cause is not
+  known (10.2, BUILD_NOTES 26). No zero-downtime claim is made.
+- The `matrix` job's three-broker step lost a node at start-up in three runs; the
+  cause was never captured, and the port move made since is an untested guess
+  (BUILD_NOTES 25).
 - The admin listener and the console have no authentication; the console's produce form
   writes to any topic. Bind `--admin` to a private address.
 - The StatefulSet's cluster list names three pods: changing `replicas` is not supported.
@@ -1010,7 +1028,8 @@ Stated here so that nobody has to discover them:
   be reachable by anything but the cluster.
 - The chaos test on the development machine kills processes. The variant with network
   partitions between real processes (`scripts/chaos-partitions.sh`, iptables on Linux)
-  can only run in CI, on request; one run is recorded (`reports/chaos-partitions-ci.json`).
+  can only run in CI, on request; it has run twice and passed twice, and the later run is
+  committed (`reports/chaos-partitions-ci.json`).
   Everything else known about partitions comes from the simulator.
 - Consumer groups: the classic protocol only; no static-membership semantics, no expiry
   of old offsets, no DeleteGroups (section 7).

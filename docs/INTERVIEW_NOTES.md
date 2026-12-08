@@ -402,8 +402,10 @@ the campaign report describes, so any instrumentation that changed a run would f
 replays every input through the API (`web/test/determinism.mjs`) and compares every
 result: 9 of 9 identical.
 
-**Limits.** The check has run on this Windows laptop only; the `wasm` CI job is written
-and has never run. The page was checked by hand. There are no browser timings, because
+**Limits.** The check runs on this Windows laptop and in the `wasm` CI job on Linux,
+where it also gave 9 of 9 the same (`reports/wasm-ci.json`). The demo page itself is
+checked by `scripts/web-e2e.sh` in headless Chromium: 6 of 6 runs played through the
+page give the same hash and verdict as the native replay (`reports/web-e2e.json`). There are no browser timings, because
 timings in this project go only through `scripts/bench.sh`. The build is 6.9 MB (1.8 MB
 gzipped), mostly the generated codec and `fmt`. Node's bundled `wasm_exec_node.js`
 reported a deadlock when the Go program parked waiting for calls, so the test drives
@@ -428,14 +430,72 @@ parallel and publishes not-ready addresses, because the brokers must find each o
 elect leaders before any of them can be ready; `--node-id auto` takes the id from the
 pod's ordinal.
 
-**Limits, plainly.** The rolling restart that has run is `scripts/rolling-local.sh`:
-three local processes on the laptop, each hard-killed and restarted only after `/readyz`
-said the last was ready, under a franz-go producer and group consumer: 2,509 records
-acknowledged, none lost or duplicated. The Dockerfile, the compose file, the Kubernetes
-manifests and the three CI jobs that use them (image, compose and kubernetes,
-`scripts/ci-*.sh`) are written and have never run anywhere.
+**Limits, plainly.** "Has a known leader" is weaker than "has caught up": a restarted
+node can be ready while its log is still behind, and the rollout then takes the next
+node away. Raft keeps that safe (a lagging node cannot win an election against a more
+up-to-date log), but not necessarily quick; question 20 is the run where it was not
+quick, and nobody yet knows whether this rule is part of why.
 
-### 19. How was Heartwood compared with Kafka, and what does the comparison not show?
+### 19. What did the container and Kubernetes jobs actually show?
+
+**What.** Five CI jobs (`.github/workflows/ci.yml`), each calling a script that writes a
+report. `image` (`scripts/ci-image.sh`) builds the `Dockerfile`, a static binary on a
+distroless base, and runs it alone: 13.0 MB, user 65532, and 7 of 7 checks pass,
+including the Docker health check, which runs `heartwood probe` because the image has no
+shell (`reports/image-ci.json`). `compose` (`scripts/ci-compose-smoke.sh`) starts the
+three nodes of `deploy/compose.yaml` and runs `hw-smoke smoke` inside their network:
+1,000 records produced and consumed in a group, none missing or duplicated, 12 of 12
+Raft groups with a leader (`reports/compose-ci.json`). `quickstart` runs the README's
+commands as written (14 commands, 46 s, `reports/quickstart-ci.json`).
+
+**The Kubernetes test, exactly.** `scripts/ci-k8s-rolling.sh` creates a kind cluster: one
+Docker container on the CI runner playing a single Kubernetes node. It applies
+`deploy/k8s/heartwood.yaml` (a 3-replica StatefulSet, headless service, PDB of one),
+starts `hw-smoke rolling` as a Job in the cluster (`deploy/k8s/rolling-test-job.yaml`,
+code in `matrix/smoke/main.go`, function `rolling`), lets it produce at 100 records/s
+with `acks=all` and consume in a group for 20 s, then runs `kubectl rollout restart`.
+The StatefulSet replaces pods one at a time, highest ordinal first, each only once the
+previous one passes the `/readyz` readiness probe. The client watches each broker's
+`heartwood_start_time_seconds` until all three have changed and are ready, then reads the
+topic back independently. In run 48009512786: 3 pods replaced, 5,212 records
+acknowledged, 0 lost, 0 duplicates, longest gap between acknowledgements 1,812 ms
+(`reports/kubernetes-rolling-ci.json`).
+
+**What it is not.** Not a production cluster: one machine, two CPUs, no real network
+between nodes. Not an upgrade: `rollout restart` brings back the same image. Not an
+availability test: the verdict is about loss and duplicates only, which is why the
+next question could happen inside a passing run.
+
+### 20. The Kubernetes rolling restart passed. Was it free of downtime?
+
+**No, not always.** The job has run four times (`reports/kubernetes-rolling-ci*.json`),
+all passing. In the first, run 47996516515 at `dcd4420`, the acknowledgements per 10
+seconds were `[999, 999, 834, 0, 0, 0, 0, 0, 0, 0, 7770]`: no record was acknowledged for
+73,211 ms (`longest_gap_between_acks_ms`), then 7,770 arrived at once (entry 26).
+
+**How I know it was the brokers and not the client's arithmetic.** The producer sends on
+a ticker with asynchronous `Produce` calls and the time recorded is when the
+acknowledgement callback runs, so the zeros are missing acknowledgements, not missing
+sends: `records_sent` was 10,602, about 106 s at 100/s, and the last bucket is the
+backlog draining. Then two independent witnesses. The client's watch loop waits until
+every `/readyz` answers 200, and it took 107 s against 53 to 60 s in the other runs,
+while `/metrics` answered throughout. And Kubernetes' own `rollout status` in the job's
+log waited for 3 pods to be ready from 05:46:41 to 05:47:50: for about 70 s no pod passed
+`/readyz`, so on every node some Raft group had no known leader.
+
+**What I cannot tell you.** Why. The pods' logs are only printed when the job fails. The
+broker code is identical across the four runs and the pods were replaced about 4 s apart
+in the clean runs too. Hypotheses, untested: cluster DNS answering with a replaced pod's
+old IP for a while, and `peerSend` (`internal/server/peers.go`) noticing a dead
+connection only when a write fails. Whether consumers stalled too is not in the report.
+One run in four is all the frequency data there is.
+
+**What I would do.** Keep the pods' logs on success, report the gap as a failure past a
+threshold, and log each Raft group's leader changes with timestamps so the next stall
+can be laid against the elections. Until then the README says it plainly: no
+zero-downtime claim.
+
+### 21. How was Heartwood compared with Kafka, and what does the comparison not show?
 
 **What.** One node against one node on the development laptop, Kafka's own perf tools
 with identical arguments, five interleaved runs of 1,000,000 records of 1 KiB, medians
@@ -461,7 +521,7 @@ crash" while profiling was Go 1.27.4's CPU profiler on Windows faulting inside
 `runtime.profileLoop` while walking a thread in a file sync; no Heartwood frame was
 involved, and profiles were taken with `--fsync never` from then on.
 
-### 20. How do you test compatibility with real clients?
+### 22. How do you test compatibility with real clients?
 
 **What.** A matrix (`matrix/`): six unmodified clients (Kafka's Java tools, franz-go,
 Sarama, confluent-kafka-python, kafka-python, KafkaJS) times 18 operations, each run
@@ -493,14 +553,25 @@ cause is argued from the source and the shape of the failure, not shown; 48 of 4
 runs and three CI runs since are evidence the wait does no harm, not proof the race is
 gone.
 
+**The one that is still open (entry 25).** The three-broker step of the `matrix` job then
+failed in three runs (47573844850, and 47996516515 twice): Kafka's node 2 each time, and
+once Heartwood's node 2 too, "process exited during start-up". The runner deleted the run
+directory, so the dead broker's log was gone and the cause was never captured. Two
+changes followed: start-up failures now quote the broker's own log and the job uploads
+the run directory on failure (`22c8f29`, `bfe2f9e`); and every fixed port moved from 39xxx
+to 29xxx (`c49fc1c`), out of Linux's ephemeral range, on the guess that the kernel had
+handed node 2's even-numbered port to an outgoing connection. Three runs have passed
+since, but the first of them still had the old ports, so the failure was intermittent
+anyway. Root cause: unconfirmed. If it comes back, the job's output will now say why.
+
 ## Looking back
 
-### 21. What is missing, and what would you do differently?
+### 23. What is missing, and what would you do differently?
 
-- **Never run:** the container images, compose file, Kubernetes manifests and the new CI
-  jobs (image, compose, kubernetes, quickstart, wasm). The scripts print versions and
-  logs on failure and always write a report, so the first failure should explain
-  itself, but they are unproven.
+- **Run only in CI:** the container image, compose file and Kubernetes manifests, four
+  runs each on GitHub's runners, Kubernetes as a single-node kind cluster. One of the
+  four rolling restarts stalled for 73 s with its cause unknown (question 20), and the
+  matrix job's start-up failure is unexplained (question 22).
 - **Not built:** compaction of replicated offsets partitions; transactions; zero-copy
   fetch; a three-node head-to-head with Kafka.
 - **Single-core core.** To scale past one CPU, the plan in `docs/DESIGN.md` 12 is to
@@ -511,7 +582,7 @@ gone.
   hunt for specific windows (a stale coordinator at the moment of hand-over) rather than
   only random load.
 
-### 22. Was this built with AI, and how do you know the code is right?
+### 24. Was this built with AI, and how do you know the code is right?
 
 Yes, and the README's first section says so: it was built by its owner directing AI
 coding agents (Anthropic's Claude, through Claude Code), and the commits carry that
