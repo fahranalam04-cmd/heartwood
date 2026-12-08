@@ -1,0 +1,192 @@
+{
+  "meta": {
+    "command": "scripts/wasm.sh -report reports/wasm.json",
+    "date": "2026-12-08T05:14:18Z",
+    "git_commit": "5bfdb2a7a92e8bccce725cfcfbdeaee2a0b4aaa1",
+    "git_dirty": false,
+    "go": "go1.27.4",
+    "machine": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz, 16 logical CPUs, 16 GB RAM, MINGW64_NT",
+    "cpus": 16,
+    "os": "windows/amd64",
+    "ci_run": "",
+    "ci_sha": "",
+    "written_by": "scripts/report.py",
+    "node": "v24.12.0"
+  },
+  "wasm_bytes": 6940233,
+  "wasm_gzip_bytes": 1810809,
+  "build": "GOOS=js GOARCH=wasm go build -trimpath -ldflags \"-s -w\" ./cmd/simwasm",
+  "native_vs_wasm": {
+    "node": "v24.12.0",
+    "runs": [
+      {
+        "name": "calm-3 seed 1, the profile's whole run",
+        "slice_ms": 0,
+        "inputs": 1,
+        "events": 16396,
+        "virtual_ms": 4282,
+        "native_hash": "38fd2f9f19323ed9",
+        "wasm_hash": "38fd2f9f19323ed9",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "everything-5 seed 2, the profile's whole run",
+        "slice_ms": 0,
+        "inputs": 1,
+        "events": 14754,
+        "virtual_ms": 8981,
+        "native_hash": "698753fc16cc9d01",
+        "wasm_hash": "698753fc16cc9d01",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "manual-3 seed 7, every kind of fault by hand",
+        "slice_ms": 50,
+        "inputs": 85,
+        "events": 5600,
+        "virtual_ms": 3756,
+        "native_hash": "f40d474214a1aea1",
+        "wasm_hash": "f40d474214a1aea1",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "manual-3 seed 7, every kind of fault by hand",
+        "slice_ms": 500,
+        "inputs": 31,
+        "events": 5600,
+        "virtual_ms": 3756,
+        "native_hash": "f40d474214a1aea1",
+        "wasm_hash": "f40d474214a1aea1",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "manual-3 seed 7, every kind of fault by hand",
+        "slice_ms": 7,
+        "inputs": 521,
+        "events": 5600,
+        "virtual_ms": 3756,
+        "native_hash": "f40d474214a1aea1",
+        "wasm_hash": "f40d474214a1aea1",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "manual-3 seed 1, each node cut off in turn, a clock stall and a crash",
+        "slice_ms": 100,
+        "inputs": 40,
+        "events": 9280,
+        "virtual_ms": 3246,
+        "native_hash": "a2c128ee983725e9",
+        "wasm_hash": "a2c128ee983725e9",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "manual-3 seed 1, each node cut off in turn, a clock stall and a crash",
+        "slice_ms": 1000,
+        "inputs": 20,
+        "events": 9280,
+        "virtual_ms": 3246,
+        "native_hash": "a2c128ee983725e9",
+        "wasm_hash": "a2c128ee983725e9",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "the same with the planted bug ack-before-quorum",
+        "slice_ms": 100,
+        "inputs": 40,
+        "events": 10858,
+        "virtual_ms": 3261,
+        "native_hash": "dc3ff01838409acf",
+        "wasm_hash": "dc3ff01838409acf",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      },
+      {
+        "name": "the same with the planted bug ack-before-quorum",
+        "slice_ms": 1000,
+        "inputs": 20,
+        "events": 10858,
+        "virtual_ms": 3261,
+        "native_hash": "dc3ff01838409acf",
+        "wasm_hash": "dc3ff01838409acf",
+        "calls_differing": 0,
+        "verdict_same": true,
+        "same": true
+      }
+    ],
+    "runs_same": 9,
+    "runs_different": 0,
+    "result_sizes": {
+      "run_to_end": {
+        "calls": 2,
+        "max_result_bytes": 90
+      },
+      "verdict": {
+        "calls": 9,
+        "max_result_bytes": 323584
+      },
+      "state": {
+        "calls": 9,
+        "max_result_bytes": 4794
+      },
+      "events": {
+        "calls": 9,
+        "max_result_bytes": 51758
+      },
+      "ops": {
+        "calls": 9,
+        "max_result_bytes": 98805
+      },
+      "run": {
+        "calls": 672,
+        "max_result_bytes": 90
+      },
+      "crash": {
+        "calls": 13,
+        "max_result_bytes": 86
+      },
+      "partition": {
+        "calls": 18,
+        "max_result_bytes": 86
+      },
+      "stall_clock": {
+        "calls": 7,
+        "max_result_bytes": 86
+      },
+      "slow_disk": {
+        "calls": 3,
+        "max_result_bytes": 84
+      },
+      "heal": {
+        "calls": 18,
+        "max_result_bytes": 86
+      },
+      "restart": {
+        "calls": 13,
+        "max_result_bytes": 86
+      },
+      "network": {
+        "calls": 6,
+        "max_result_bytes": 86
+      },
+      "finish": {
+        "calls": 7,
+        "max_result_bytes": 88
+      }
+    }
+  }
+}
