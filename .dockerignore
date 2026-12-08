@@ -1,0 +1,13 @@
+.git
+.data
+.github
+reports
+conformance
+protocol/captures
+web/dist
+**/node_modules
+**/.venv
+*.exe
+*.wasm
+heartwood-data
+data-*

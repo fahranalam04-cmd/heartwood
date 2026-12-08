@@ -1,0 +1,69 @@
+# A three-node Heartwood cluster.
+#   docker compose -f deploy/compose.yaml up -d --wait
+# Clients on the same Docker network bootstrap from heartwood-1:9092 (the nodes
+# advertise their service names, which only resolve inside the network). The
+# consoles are published on the host at http://localhost:9644, 9645 and 9646.
+# The CI job (scripts/ci-compose-smoke.sh) runs the franz-go smoke client inside
+# the network:
+#   docker compose -f deploy/compose.yaml --profile test run --rm smoke smoke -bootstrap heartwood-1:9092,heartwood-2:9092,heartwood-3:9092
+
+x-heartwood: &heartwood
+  image: heartwood:dev
+  build:
+    context: ..
+    target: broker
+  restart: unless-stopped
+  environment: &env
+    HEARTWOOD_CLUSTER: "1=heartwood-1:9092/heartwood-1:9192,2=heartwood-2:9092/heartwood-2:9192,3=heartwood-3:9092/heartwood-3:9192"
+    HEARTWOOD_PEER_LISTEN: "0.0.0.0:9192"
+    # In a cluster the address advertised to clients comes from HEARTWOOD_CLUSTER.
+    HEARTWOOD_ADVERTISE: ""
+  healthcheck:
+    test: ["CMD", "/heartwood", "probe", "http://127.0.0.1:9644/readyz"]
+    interval: 2s
+    timeout: 3s
+    retries: 60
+    start_period: 60s
+
+services:
+  heartwood-1:
+    <<: *heartwood
+    hostname: heartwood-1
+    environment:
+      <<: *env
+      HEARTWOOD_NODE_ID: "1"
+    volumes: ["data-1:/var/lib/heartwood"]
+    ports: ["9644:9644"]
+  heartwood-2:
+    <<: *heartwood
+    hostname: heartwood-2
+    environment:
+      <<: *env
+      HEARTWOOD_NODE_ID: "2"
+    volumes: ["data-2:/var/lib/heartwood"]
+    ports: ["9645:9644"]
+  heartwood-3:
+    <<: *heartwood
+    hostname: heartwood-3
+    environment:
+      <<: *env
+      HEARTWOOD_NODE_ID: "3"
+    volumes: ["data-3:/var/lib/heartwood"]
+    ports: ["9646:9644"]
+
+  # The test client, only with --profile test.
+  smoke:
+    image: hw-smoke:dev
+    build:
+      context: ..
+      target: smoke
+    profiles: ["test"]
+    depends_on:
+      heartwood-1: {condition: service_healthy}
+      heartwood-2: {condition: service_healthy}
+      heartwood-3: {condition: service_healthy}
+
+volumes:
+  data-1:
+  data-2:
+  data-3:
