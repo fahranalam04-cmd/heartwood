@@ -177,19 +177,98 @@ for name in k8s_runs:
     f = reports[name]["rolling"]["facts"]
     assert reports[name]["passed"] is True and f["acknowledged_records_lost"] == 0 and f["duplicates"] == 0, name
     assert f["sends_with_unknown_outcome"] == 0 and f["acknowledged_records_not_consumed_by_group"] == 0, name
+k8s_runs.sort(key=lambda k: reports[k]["meta"]["date"])
 stall = max(k8s_runs, key=lambda k: reports[k]["rolling"]["facts"]["longest_gap_between_acks_ms"])
+assert stall == k8s_runs[0], "the README says the stalled run was the job's first"
+assert len({reports[k]["meta"]["ci_run"] for k in k8s_runs}) == len(k8s_runs), "a Kubernetes run is committed twice"
+assert reports["kubernetes-rolling-ci"]["meta"]["date"] == reports[k8s_runs[-1]]["meta"]["date"],     "reports/kubernetes-rolling-ci.json must be the latest run"
 sf = reports[stall]["rolling"]["facts"]
+
+
+def run_list(names, gap=True):
+    out = []
+    for k in names:
+        m, f = reports[k]["meta"], reports[k]["rolling"]["facts"]
+        out.append(f"{m['ci_run']} at `{str(m['ci_sha'])[:7]}`" + (f" ({f['longest_gap_between_acks_ms']:,} ms)" if gap else ""))
+    return ", ".join(out)
+
+
+# Runs whose client bounded the gap (rolling.facts.max_gap_ms) are the ones on the fixed
+# peer links: the bound and the fix reached the ci workflow together (BUILD_NOTES 26).
+# Where the history is at hand (not in CI's shallow clone), that is checked against git.
+bounded = [k for k in k8s_runs if "max_gap_ms" in reports[k]["rolling"]["facts"]]
+unbounded = [k for k in k8s_runs if k not in bounded]
+assert bounded and unbounded and k8s_runs.index(bounded[0]) == len(unbounded), "bounded runs follow unbounded ones"
+import subprocess
+def has_fix(sha):
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", "38fbe41", sha], cwd=root, capture_output=True)
+    return None if r.returncode not in (0, 1) else r.returncode == 0
+for k in k8s_runs:
+    fixed = has_fix(reports[k]["meta"]["ci_sha"])
+    if fixed is not None:
+        assert fixed == (k in bounded), f"{k}: bounded client and fixed peer links should go together"
+for k in bounded:
+    f = reports[k]["rolling"]["facts"]
+    assert f["longest_gap_between_acks_ms"] <= f["max_gap_ms"], k
 values.update({
     "K8S_RUNS": str(len(k8s_runs)),
+    "K8S_OLD_COUNT": {1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}.get(len(unbounded), str(len(unbounded))),
+    "K8S_OLD_LIST": run_list(unbounded),
+    "K8S_NEW_COUNT": str(len(bounded)),
+    "K8S_NEW_LIST": run_list(bounded),
+    "K8S_NEW_MAX_GAP": f"{max(reports[k]['rolling']['facts']['longest_gap_between_acks_ms'] for k in bounded):,}",
+    "M5_DATE": str(get("kubernetes-rolling-ci:meta.date"))[:10],
     "STALL_REPORT": stall,
     "STALL_RUN": str(reports[stall]["meta"]["ci_run"]),
     "STALL_SHA": str(reports[stall]["meta"]["ci_sha"])[:7],
     "STALL_GAP_MS": f"{sf['longest_gap_between_acks_ms']:,}",
     "STALL_ACKED": f"{sf['records_acknowledged']:,}",
     "STALL_BUCKETS": ", ".join(f"{b:,}" for b in sf["acks_per_10s"]),
-    "OTHER_GAPS": ", ".join(f"{reports[k]['rolling']['facts']['longest_gap_between_acks_ms']:,}"
-                            for k in k8s_runs if k != stall),
 })
+
+# Every recorded run of the chaos-partitions job (reports/chaos-partitions-ci*.json, the
+# latest without a run number): all passed, and the README lists them.
+cp = "legs.heartwood.extras.chaos-partitions"
+cp_runs = sorted((k for k in reports if k.startswith("chaos-partitions-ci")), key=lambda k: get(k + ":" + cp + ".meta.date"))
+assert cp_runs[-1] == "chaos-partitions-ci", "reports/chaos-partitions-ci.json must be the latest run"
+assert len({get(k + ":" + cp + ".meta.ci_run") for k in cp_runs}) == len(cp_runs), "a chaos-partitions run is committed twice"
+for k in cp_runs:
+    c = get(k + ":" + cp)
+    assert c["status"] == "pass" and c["acknowledged_records_lost"] == 0 and c["duplicates"] == 0, k
+values.update({
+    "CP_RUNS": str(len(cp_runs)),
+    "CP_RUN_LIST": "; ".join(
+        f"run {get(k + ':' + cp + '.meta.ci_run')} at `{str(get(k + ':' + cp + '.meta.ci_sha'))[:7]}`, "
+        f"{get(k + ':' + cp + '.records_acknowledged'):,} records acknowledged" for k in cp_runs),
+})
+
+
+# The commit each local report was made at, for the results table's last column.
+def at(*paths):
+    shas = []
+    for path in paths:
+        sha = str(get(path))[:7]
+        if sha not in shas:
+            shas.append(sha)
+    return ", ".join(f"`{s}`" for s in shas)
+
+
+values.update({
+    "AT_MATRIX": at("matrix:legs.kafka.meta.git_commit", "matrix:legs.heartwood.meta.git_commit"),
+    "AT_MATRIX_HW": at("matrix:legs.heartwood.meta.git_commit"),
+    "AT_CHAOS": at(hw + "chaos.meta.git_commit"),
+    "AT_PROTOCOL": at("protocol:meta.git_commit"),
+    "AT_STORAGE": at("storage-recovery:meta.git_commit"),
+    "AT_CORE": at("core:meta.git_commit"),
+    "AT_SIM": at("sim:meta.git_commit"),
+    "AT_ROLL": at("rolling-local:meta.git_commit"),
+    "AT_WASM": at("wasm:meta.git_commit"),
+})
+for name in ("protocol", "storage-recovery", "core", "sim", "rolling-local", "wasm", "quickstart"):
+    assert str(get(name + ":meta.git_dirty")).lower() == "false", f"{name}: made from a dirty tree"
+for leg in ("kafka", "heartwood"):
+    assert get(f"matrix:legs.{leg}.meta.git_dirty") is False
+assert get(hw + "chaos.meta.git_dirty") is False
 # The stall's investigation (BUILD_NOTES 26): runs of the k8s-stall workflow, each the
 # repeated rolling restart, summarised by scripts/k8s-stall-evidence.py, before and
 # after the peer-link fix (reports/kubernetes-stall-{before,after}-<run>.json).
@@ -309,6 +388,10 @@ for label, metric, digits in bench_rows:
     rows.append(f"| {label} | " + " | ".join(cell(k, metric, digits) for k in keys) + " |")
 values["BENCH_TABLE"] = "\n".join(rows)
 values["BENCH_RUNS"] = str(bench["settings"]["runs"])
+values["BENCH_SHA"] = str(bench["meta"]["git_commit"])[:7]
+values["BENCH_DATE"] = str(bench["meta"]["date"])[:10]
+values["OPT_A_SHA"] = str(reports["optimisation-pipelining"]["meta"]["git_commit"])[:7]
+values["OPT_B_SHA"] = str(reports["optimisation-coalesced-writes"]["meta"]["git_commit"])[:7]
 values["BENCH_RECORDS"] = f"{bench['settings']['records_per_test']:,}"
 loads = [s["cpu_load_percent_30s_before"] for s in bench["sessions"]]
 quiet = bench["settings"]["quiet_cpu_load_percent"]

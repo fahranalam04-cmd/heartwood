@@ -1,45 +1,45 @@
 {
   "meta": {
-    "command": "scripts/ci-k8s-rolling.sh",
-    "date": "2026-12-08T07:22:12Z",
-    "git_commit": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "command": "scripts/ci-k8s-rolling.sh -reps 1",
+    "date": "2026-12-08T12:16:55Z",
+    "git_commit": "7f236555a24b2002811a378b94a27d42755132dc",
     "git_dirty": false,
     "go": "go1.27.4",
-    "machine": "AMD EPYC 7763 64-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
+    "machine": "AMD EPYC 9V74 80-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
     "cpus": 2,
     "os": "linux/x86_64",
-    "ci_run": "48009512786",
-    "ci_sha": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "ci_run": "48057278539",
+    "ci_sha": "7f236555a24b2002811a378b94a27d42755132dc",
     "written_by": "scripts/report.py",
     "kind": "kind v0.33.0 go1.26.7 linux/amd64",
     "kubernetes": "v1.37.0"
   },
   "passed": true,
-  "last_step": "the client's verdict",
+  "last_step": "done",
   "job": "succeeded",
   "rolling": {
     "mode": "rolling",
     "status": "pass",
-    "started": "2026-12-08T07:21:11.464541177Z",
-    "seconds": 58.242604027,
+    "started": "2026-12-08T12:15:48.267287195Z",
+    "seconds": 62.310897867,
     "facts": {
       "acknowledged_records_lost": 0,
       "acknowledged_records_not_consumed_by_group": 0,
       "acks_per_10s": [
-        998,
-        1000,
-        784,
-        1213,
-        999,
-        218
+        978,
+        1020,
+        788,
+        1180,
+        984,
+        365
       ],
       "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
       "brokers": [
         {
           "url": "http://heartwood-0.heartwood:9644",
           "start_times_seen": [
-            1796714467.421,
-            1796714507.332
+            1796732143.15,
+            1796732184.641
           ],
           "restarted": true,
           "ready_at_end": true,
@@ -48,8 +48,8 @@
         {
           "url": "http://heartwood-1.heartwood:9644",
           "start_times_seen": [
-            1796714467.528,
-            1796714503.327
+            1796732143.239,
+            1796732181.112
           ],
           "restarted": true,
           "ready_at_end": true,
@@ -58,20 +58,31 @@
         {
           "url": "http://heartwood-2.heartwood:9644",
           "start_times_seen": [
-            1796714468.345,
-            1796714499.293
+            1796732143.251,
+            1796732176.453
           ],
           "restarted": true,
           "ready_at_end": true,
           "polls_unreachable": 2
         }
       ],
+      "consumed_per_10s": [
+        978,
+        1020,
+        788,
+        1180,
+        984,
+        365
+      ],
       "duplicates": 0,
-      "longest_gap_between_acks_ms": 1812,
-      "produce_seconds": 53.192188964,
-      "records_acknowledged": 5212,
-      "records_in_topic": 5212,
-      "records_sent": 5212,
+      "longest_gap_between_acks_ms": 5531,
+      "longest_gap_from": "2026-12-08T12:16:23.390068609Z",
+      "longest_gap_to": "2026-12-08T12:16:28.921827384Z",
+      "max_gap_ms": 20000,
+      "produce_seconds": 53.366769009,
+      "records_acknowledged": 5315,
+      "records_in_topic": 5315,
+      "records_sent": 5315,
       "sends_with_unknown_outcome": 0,
       "topic": "hw-rolling"
     }

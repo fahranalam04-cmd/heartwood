@@ -1,15 +1,15 @@
 {
   "meta": {
     "command": "scripts/ci-compose-smoke.sh",
-    "date": "2026-12-08T07:20:29Z",
-    "git_commit": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "date": "2026-12-08T12:14:13Z",
+    "git_commit": "7f236555a24b2002811a378b94a27d42755132dc",
     "git_dirty": false,
     "go": "go1.27.4",
-    "machine": "INTEL(R) XEON(R) PLATINUM 8573C, 2 logical CPUs, 8 GB RAM, Linux",
+    "machine": "AMD EPYC 9V45 96-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
     "cpus": 2,
     "os": "linux/x86_64",
-    "ci_run": "48009512786",
-    "ci_sha": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "ci_run": "48057278539",
+    "ci_sha": "7f236555a24b2002811a378b94a27d42755132dc",
     "written_by": "scripts/report.py",
     "docker": "28.0.4",
     "compose": "2.38.2"
@@ -19,8 +19,8 @@
   "smoke": {
     "mode": "smoke",
     "status": "pass",
-    "started": "2026-12-08T07:20:19.490305146Z",
-    "seconds": 9.494315672,
+    "started": "2026-12-08T12:14:02.344312322Z",
+    "seconds": 10.663665894,
     "facts": {
       "bootstrap": "heartwood-1:9092,heartwood-2:9092,heartwood-3:9092",
       "committed_offsets_sum": 1000,
@@ -28,7 +28,7 @@
       "missing": 0,
       "records_acknowledged": 1000,
       "records_consumed_by_group": 1000,
-      "topic": "hw-smoke-1796714419"
+      "topic": "hw-smoke-1796732042"
     }
   },
   "raft_groups": 12,

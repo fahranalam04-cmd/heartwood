@@ -1,15 +1,15 @@
 {
   "meta": {
     "command": "scripts/quickstart.sh",
-    "date": "2026-12-08T07:19:50Z",
-    "git_commit": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "date": "2026-12-08T12:13:47Z",
+    "git_commit": "7f236555a24b2002811a378b94a27d42755132dc",
     "git_dirty": false,
     "go": "go1.27.4",
-    "machine": "Intel(R) Xeon(R) 6975P-C, 2 logical CPUs, 8 GB RAM, Linux",
+    "machine": "AMD EPYC 9V74 80-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
     "cpus": 2,
     "os": "linux/x86_64",
-    "ci_run": "48009512786",
-    "ci_sha": "420a2a7e15b49bfda4e43e737706f7333bcf6a3f",
+    "ci_run": "48057278539",
+    "ci_sha": "7f236555a24b2002811a378b94a27d42755132dc",
     "written_by": "scripts/report.py",
     "kafka_tools": "Apache Kafka 4.4.0",
     "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS"
@@ -27,5 +27,5 @@
     "kafka_launchers": "bin/*.sh"
   },
   "passed": true,
-  "seconds": 46
+  "seconds": 51
 }

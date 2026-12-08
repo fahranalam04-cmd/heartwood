@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "command": "scripts/ci-k8s-rolling.sh -reps 1",
+    "date": "2026-12-08T11:27:19Z",
+    "git_commit": "e0cdf0954a9912701481243750cebcaadaf866a6",
+    "git_dirty": false,
+    "go": "go1.27.4",
+    "machine": "AMD EPYC 7763 64-Core Processor, 2 logical CPUs, 8 GB RAM, Linux",
+    "cpus": 2,
+    "os": "linux/x86_64",
+    "ci_run": "48049307889",
+    "ci_sha": "e0cdf0954a9912701481243750cebcaadaf866a6",
+    "written_by": "scripts/report.py",
+    "kind": "kind v0.33.0 go1.26.7 linux/amd64",
+    "kubernetes": "v1.37.0"
+  },
+  "passed": true,
+  "last_step": "done",
+  "job": "succeeded",
+  "rolling": {
+    "mode": "rolling",
+    "status": "pass",
+    "started": "2026-12-08T11:26:15.256529421Z",
+    "seconds": 57.719692874,
+    "facts": {
+      "acknowledged_records_lost": 0,
+      "acknowledged_records_not_consumed_by_group": 0,
+      "acks_per_10s": [
+        998,
+        1000,
+        474,
+        1509,
+        1000,
+        165
+      ],
+      "bootstrap": "heartwood-0.heartwood:9092,heartwood-1.heartwood:9092,heartwood-2.heartwood:9092",
+      "brokers": [
+        {
+          "url": "http://heartwood-0.heartwood:9644",
+          "start_times_seen": [
+            1796729171.559,
+            1796729210.759
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 2
+        },
+        {
+          "url": "http://heartwood-1.heartwood:9644",
+          "start_times_seen": [
+            1796729170.464,
+            1796729206.67
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 2
+        },
+        {
+          "url": "http://heartwood-2.heartwood:9644",
+          "start_times_seen": [
+            1796729171.606,
+            1796729202.675
+          ],
+          "restarted": true,
+          "ready_at_end": true,
+          "polls_unreachable": 1
+        }
+      ],
+      "consumed_per_10s": [
+        998,
+        1000,
+        474,
+        1509,
+        1000,
+        165
+      ],
+      "duplicates": 0,
+      "longest_gap_between_acks_ms": 2752,
+      "longest_gap_from": "2026-12-08T11:26:48.998539602Z",
+      "longest_gap_to": "2026-12-08T11:26:51.751319244Z",
+      "max_gap_ms": 20000,
+      "produce_seconds": 51.638441969,
+      "records_acknowledged": 5146,
+      "records_in_topic": 5146,
+      "records_sent": 5146,
+      "sends_with_unknown_outcome": 0,
+      "topic": "hw-rolling"
+    }
+  }
+}
