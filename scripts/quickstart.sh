@@ -27,7 +27,7 @@ DIR="$REPO_ROOT"; REPORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -dir) DIR="$(cd "$2" && pwd)"; shift 2 ;;
-    -report) REPORT="$2"; shift 2 ;;
+    -report) REPORT="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
     *) echo "usage: $0 [-dir checkout] [-report file]" >&2; exit 2 ;;
   esac
 done
@@ -124,8 +124,9 @@ secs=$(( $(date +%s) - start ))
 echo "quickstart: exit $status after ${secs}s"
 if [ -n "$REPORT" ]; then
   ok=false; [ "$status" = 0 ] && ok=true
-  "$PY" "$REPO_ROOT/scripts/report.py" "$REPORT" "scripts/quickstart.sh" \
+  # Run from the checkout under test: the meta block records its commit.
+  (cd "$DIR" && "$PY" "$REPO_ROOT/scripts/report.py" "$REPORT" "scripts/quickstart.sh" \
     extracted="$WORK/extracted.json" passed:="$ok" seconds:="$secs" \
-    "meta.kafka_tools=Apache Kafka $KAFKA_VERSION" "meta.java=$(java -version 2>&1 | head -1)"
+    "meta.kafka_tools=Apache Kafka $KAFKA_VERSION" "meta.java=$(java -version 2>&1 | head -1)")
 fi
 exit "$status"

@@ -16,10 +16,12 @@ if [ "${1:-}" = "-report" ]; then REPORT="$2"; fi
 CLUSTER=hw-ci
 OUT="$HEARTWOOD_DATA/k8s"
 mkdir -p "$OUT"
+echo null > "$OUT/rolling.json"
+result=""; reached="start"
 on_exit() {
   status=$?
   if [ "$status" != 0 ]; then
-    echo "--- failed (exit $status): pods, events and logs"
+    echo "--- failed (exit $status) at: $reached; pods, events and logs"
     kubectl get all,pvc -o wide || true
     kubectl describe statefulset heartwood || true
     kubectl describe pods || true
@@ -29,6 +31,14 @@ on_exit() {
       echo "--- previous logs of $p"; kubectl logs "$p" --previous --tail 100 2>/dev/null || true
     done
     echo "--- logs of the test job"; kubectl logs job/hw-rolling --tail 300 || true
+  fi
+  if [ -n "$REPORT" ]; then
+    passed=false; [ "$status" = 0 ] && [ "$result" = succeeded ] && passed=true
+    [ -s "$OUT/rolling.json" ] || echo null > "$OUT/rolling.json"
+    python3 scripts/report.py "$REPORT" "scripts/ci-k8s-rolling.sh" \
+      passed:="$passed" last_step:="\"$reached\"" job:="\"${result:-did not finish}\"" rolling="$OUT/rolling.json" \
+      "meta.kind=$(kind version 2>/dev/null)" \
+      "meta.kubernetes=$(kubectl version -o json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])' 2>/dev/null)" || true
   fi
   kind delete cluster --name "$CLUSTER" || true
 }
@@ -40,6 +50,7 @@ kubectl version --client
 docker version --format 'docker {{.Server.Version}}'
 
 echo "--- cluster and images"
+reached="cluster and images"
 kind create cluster --name "$CLUSTER" --wait 180s
 kubectl version
 docker build --build-arg VERSION="${GITHUB_SHA:-dev}" -t heartwood:dev .
@@ -47,6 +58,7 @@ docker build -t hw-smoke:dev --target smoke .
 kind load docker-image heartwood:dev hw-smoke:dev --name "$CLUSTER"
 
 echo "--- three brokers"
+reached="three brokers"
 kubectl apply -f deploy/k8s/heartwood.yaml
 kubectl rollout status statefulset/heartwood --timeout=300s
 kubectl get pods -o wide
@@ -54,6 +66,7 @@ before=$(kubectl get pods -l app.kubernetes.io/name=heartwood -o jsonpath='{rang
 echo "pods before: $before"
 
 echo "--- the client, then the rolling restart under it"
+reached="rolling restart under the client"
 kubectl apply -f deploy/k8s/rolling-test-job.yaml
 for _ in $(seq 1 120); do
   kubectl logs job/hw-rolling 2>/dev/null | grep -q 'waiting for every broker to restart' && break
@@ -68,7 +81,7 @@ echo "pods after: $after"
 [ "$before" != "$after" ]
 
 echo "--- the client's verdict"
-result=""
+reached="the client's verdict"
 for _ in $(seq 1 450); do
   succeeded=$(kubectl get job hw-rolling -o jsonpath='{.status.succeeded}')
   failed=$(kubectl get job hw-rolling -o jsonpath='{.status.failed}')
@@ -76,16 +89,10 @@ for _ in $(seq 1 450); do
   if [ "${failed:-0}" -ge 1 ]; then result=failed; break; fi
   sleep 2
 done
-kubectl logs job/hw-rolling > "$OUT/rolling.out"
-grep -v '^REPORT ' "$OUT/rolling.out" | tail -40
-grep '^REPORT ' "$OUT/rolling.out" | tail -1 | cut -c8- > "$OUT/rolling.json"
+kubectl logs job/hw-rolling > "$OUT/rolling.out" || true
+grep -v '^REPORT ' "$OUT/rolling.out" | tail -40 || true
+grep '^REPORT ' "$OUT/rolling.out" | tail -1 | cut -c8- > "$OUT/rolling.json" || true
 cat "$OUT/rolling.json"; echo
 echo "job: ${result:-did not finish}"
-if [ -n "$REPORT" ] && [ -s "$OUT/rolling.json" ]; then
-  passed=false; [ "$result" = succeeded ] && passed=true
-  python3 scripts/report.py "$REPORT" "scripts/ci-k8s-rolling.sh" \
-    rolling="$OUT/rolling.json" passed:="$passed" \
-    "meta.kind=$(kind version)" "meta.kubernetes=$(kubectl version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
-fi
 [ "$result" = succeeded ]
 echo "kubernetes rolling restart: passed"
