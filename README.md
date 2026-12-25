@@ -433,9 +433,7 @@ from the handler table.
   survive a restart for the same reason the records do.
 
 [`docs/DESIGN.md`](docs/DESIGN.md) is the full design. [`docs/BUILD_NOTES.md`](docs/BUILD_NOTES.md)
-records what went wrong during the build and how each problem was found, and
-[`docs/INTERVIEW_NOTES.md`](docs/INTERVIEW_NOTES.md) answers the questions an interviewer
-would ask, from the code.
+records what went wrong during the build and how each problem was found.
 
 ## Limits, stated plainly
 

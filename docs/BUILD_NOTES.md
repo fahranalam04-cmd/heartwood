@@ -1,8 +1,7 @@
 # Build notes: what broke and how it was found
 
 A running record of things that actually went wrong during the build, written down while
-fresh. It is the raw material for `docs/INTERVIEW_NOTES.md` (final milestone). Each entry
-says what happened, how it was noticed, and what changed. Commit hashes are in `git log`.
+fresh. Each entry says what happened, how it was noticed, and what changed. Commit hashes are in `git log`.
 
 ## Milestone 1
 
